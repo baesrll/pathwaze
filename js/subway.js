@@ -114,5 +114,7 @@ export function parseSubway(bytes) {
       out.lines.add(line); if (stops.length) out.trains.push({ line, north: m[2] === 'N', origin: +m[1], start: str(t, 3), set: !!(own && one(own, 2)), id: id + str(t, 3), stops });
     }
   }
+  // the feeds keep listing some trips long after they ended, and some that never ran
+  const old = out.at - 600; out.trains = out.trains.filter(r => r.stops.at(-1).arr > old && (r.set || r.stops[0].dep > old));
   for (const r of out.trains) r.at = at[r.id]; return out;
 }

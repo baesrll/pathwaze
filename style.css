@@ -136,14 +136,14 @@ h3+.row,.hero+.row,.card>.row:first-child{border-top:0}
 #card em{display:block;margin:8px 0 12px;font:700 60px/.9 var(--head);font-variant-numeric:tabular-nums}#card em small{font-size:20px}
 .run{height:8px;border-radius:4px;background:color-mix(in srgb,var(--on) 28%,transparent);overflow:hidden}.run i{display:block;height:100%;border-radius:4px;background:var(--on);transition:width 1s linear}
 .stops{list-style:none;margin:16px 0 0;padding:0}
-.stops li{position:relative;display:flex;justify-content:space-between;gap:10px;padding:0 0 0 30px;min-height:40px;align-items:flex-start;font-size:15px}
+.stops li{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:0 0 0 30px;min-height:40px;align-items:flex-start;font-size:15px}
 .stops li::before{content:"";position:absolute;left:6px;top:11px;bottom:-11px;width:7px;background:var(--c1)}
 .stops li:nth-child(even)::before{background:var(--c2,var(--c1))}
 .stops li:last-child::before{display:none}
 .stops li::after{content:"";position:absolute;left:1px;top:3px;width:17px;height:17px;border-radius:50%;background:var(--card);border:3px solid var(--ink)}
 .stops li.past{color:var(--dim)}.stops li.past::after{border-color:var(--dim)}
 .stops li.next{font-weight:700}.stops li.next::after{background:var(--ink)}
-.stops .link{min-height:0;margin:0;padding:0 14px 18px 0;color:inherit;font-weight:inherit}
+.stops .link{justify-self:start;overflow-wrap:anywhere;text-align:left;min-height:0;margin:0;padding:0 14px 18px 0;color:inherit;font-weight:inherit}
 .stops span{font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* trips, alerts */
