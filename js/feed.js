@@ -1,6 +1,7 @@
 import { parseRidepath, parseRazza } from './trains.js';
 import { parseLive } from './mnr.js';
-import { FEEDS } from './feeds.js';
+import { parseSubway } from './subway.js';
+import { FEEDS, gather } from './feeds.js';
 const NATIVE = !!globalThis.Capacitor?.isNativePlatform?.(); // the iPhone app can read the feeds itself
 const feed = name => NATIVE ? FEEDS['/api/' + name] : 'api/' + name;
 // PATH sources are tried in order; the first that answers is used until it fails.
@@ -45,19 +46,21 @@ export async function alerts() {
   } catch { return null; }
 }
 
-/* ---------- Metro-North, from the MTA through the same relay ---------- */
+/* ---------- Metro-North and the subway, from the MTA through the same relay ---------- */
 
-export async function pollMetroNorth() {
-  try {
-    const r = await fetch(feed('mnr'), { signal: AbortSignal.timeout(12000), cache: 'no-store' }); if (!r.ok) return null;
-    const f = parseLive(new Uint8Array(await r.arrayBuffer())); return f.trains.length && Date.now() / 1000 - f.at < 600 ? f : null;
-  } catch { return null; }
+async function getBytes(url) { const r = await fetch(url, { signal: AbortSignal.timeout(12000), cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }
+async function pollMTA(name, parse) {
+  try { const f = parse(await gather(feed(name), getBytes)); return f.trains.length && Date.now() / 1000 - f.at < 600 ? f : null; } catch { return null; }
 }
+export const pollMetroNorth = () => pollMTA('mnr', parseLive);
+export const pollSubway = () => pollMTA('subway', parseSubway);
 // Alerts in force now, newest first, or null when they can't be read.
-export async function metroNorthAlerts() {
+export async function mtaAlerts(name) {
   try {
-    const j = await getJSON(feed('mnr-alerts')), t = Date.now() / 1000, en = x => (x?.translation || []).find(y => y.language === 'en')?.text || x?.translation?.[0]?.text || '';
-    return (j.entity || []).filter(e => e.alert && (e.alert.active_period || []).some(p => (p.start || 0) <= t && (!p.end || p.end > t)))
-      .map(e => ({ title: en(e.alert.header_text), text: en(e.alert.description_text), at: ((e.alert['transit_realtime.mercury_alert'] || {}).updated_at || e.alert.active_period[0].start || 0) * 1000 })).filter(a => a.title || a.text).sort((a, b) => b.at - a.at);
+    const j = await getJSON(feed(name)), t = Date.now() / 1000, en = x => (x?.translation || []).find(y => y.language === 'en')?.text || x?.translation?.[0]?.text || '';
+    return (j.entity || []).filter(e => e.alert && (e.alert.active_period || []).some(p => (p.start || 0) <= t && (!p.end || p.end > t))).map(e => {
+      const own = e.alert['transit_realtime.mercury_alert'] || {}, lines = [...new Set((e.alert.informed_entity || []).map(x => x.route_id && 'S_' + x.route_id.replace(/X$/, '')).filter(Boolean))];
+      return { title: en(e.alert.header_text), text: en(e.alert.description_text), kind: own.alert_type || '', lines, at: (own.updated_at || e.alert.active_period[0].start || 0) * 1000 };
+    }).filter(a => a.title || a.text).sort((a, b) => b.at - a.at);
   } catch { return null; }
 }

@@ -1,7 +1,8 @@
 import { createScene, along } from './scene.js';
 import { LINES, WALKS, scheduled, reconstruct, locate, visible, options } from './trains.js';
 import { metroNorth, mergeLive } from './mnr.js';
-import { poll, alerts, pollMetroNorth, metroNorthAlerts } from './feed.js';
+import { subway } from './subway.js';
+import { poll, alerts, pollMetroNorth, pollSubway, mtaAlerts } from './feed.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = id => document.getElementById(id), now = () => Date.now() / 1000;
@@ -28,17 +29,23 @@ async function start() {
   let live = [], events = null, liveAt = 0, sched = [], schedAt = 0, trains = [], future = [];
   let mn = null, mnBase = [], mnNow = [], mnFeed = null, mnFeedAt = 0, mnDirty = true, mnState = 'loading'; // Metro-North, once its map has loaded
   const mnLive = () => !!mnFeed && now() - mnFeedAt < 150;
+  let sub = null, subNow = [], subFeed = null, subFeedAt = 0, subDirty = true, subState = 'loading'; // the subway, likewise
+  const subLive = () => !!subFeed && now() - subFeedAt < 150;
   function refresh() {
     const t = now();
-    if (t - schedAt > 60) { sched = scheduled(t - 60, t + 7200); schedAt = t; mnDirty = true; }
+    if (t - schedAt > 60) { sched = scheduled(t - 60, t + 7200); schedAt = t; mnDirty = subDirty = true; }
     if (mn && mnDirty) { mnBase = mn.between(t - 60, t + 14400); mnNow = mnLive() ? mergeLive(mnBase, mnFeed, mn, Math.min(t, mnFeedAt + 1), { track: p => scene.paths[p], xy: (la, lo) => [(lo - net.origin[1]) * 111320 * Math.cos(net.origin[0] * Math.PI / 180), (la - net.origin[0]) * 110950] }).trains : mnBase; mnDirty = false; }
+    if (sub && subDirty) {
+      subNow = sub.between(t - 60, t + 10800); if (subLive()) { subNow = sub.merge(subNow, subFeed, Math.min(t, subFeedAt + 1)).trains; for (const x of subNow) if (x.path[0] === 'D') { seqs[x.path] = sub.seqs[x.path]; sub.track(sub.info[x.path]); } }
+      subDirty = false;
+    }
     const on = events && t - liveAt < 120;
     if (on) {
       live = reconstruct(events, seqs, t, live);
       const last = {}; for (const x of live) last[x.path] = Math.max(last[x.path] ?? 0, x.v);
       future = live.concat(sched.filter(x => x.v > Math.max(last[x.path] ?? 0, t) + 240)); trains = live;
     } else { live = []; future = trains = sched; }
-    if (mn) { trains = trains.concat(mnNow); future = future.concat(mnNow); }
+    if (mn) { trains = trains.concat(mnNow); future = future.concat(mnNow); } if (sub) { trains = trains.concat(subNow); future = future.concat(subNow); }
     const s = $('status'); s.classList.toggle('live', !!on); $('state').textContent = on ? 'Live' : 'Estimated';
     $('clock').innerHTML = `<b>${clock(t).replace(' ', '</b> <span>')}</span>`;
     $('date').textContent = new Date(t * 1000).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric' });
@@ -54,7 +61,12 @@ async function start() {
     setTimeout(pullMN, mnLive() ? 20000 : 60000);
   }
 
-  let notices = null, mnNotices = null;
+  async function pullSub() {
+    if (!document.hidden) { const f = await pollSubway(); if (f) { subFeed = f; subFeedAt = now(); subDirty = true; refresh(); if (!tracked) recall(); } else if (!subLive()) subDirty = true; }
+    setTimeout(pullSub, subLive() ? 25000 : 60000);
+  }
+
+  let notices = null, mnNotices = null, subNotices = null;
   // The tracked train outlives the panel view: it stays marked while you look at other things, and across a reload.
   let tracked = null;
   const recall = () => { try { const k = JSON.parse(localStorage.getItem('pathwaze-track')); if (seqs[k.path] && k.arr.length === seqs[k.path].length && k.arr.at(-1) > now()) tracked = k; } catch {} };
@@ -66,80 +78,113 @@ async function start() {
     tracked.lost = !same; if (same) tracked = { ...same, lost: false }; keep();
   }
   const done = tr => now() > tr.arr.at(-1) + 40;
-  async function pullAlerts() { if (!document.hidden) [notices, mnNotices] = await Promise.all([alerts(), mn ? metroNorthAlerts() : null]); setTimeout(pullAlerts, notices ? 60000 : 300000); }
+  async function pullAlerts() { if (!document.hidden) [notices, mnNotices, subNotices] = await Promise.all([alerts(), mn ? mtaAlerts('mnr-alerts') : null, sub ? mtaAlerts('subway-alerts') : null]); setTimeout(pullAlerts, notices || mnNotices || subNotices ? 90000 : 300000); }
 
   /* ---------- views ---------- */
   const box = $('view');
   let mode = { name: 'home' }, from = 'HOB', to = 'WTC', html = '', lock = false, picking = false, sys = 'PATH';
-  try { if (localStorage.getItem('pathwaze-railroad') === 'MN') sys = 'MN'; } catch {}
-  try { const s = JSON.parse(localStorage.getItem('pathwaze-trip')); if (ST[s[0]] && ST[s[1]]) [from, to] = s; } catch {}
+  try { const v = localStorage.getItem('pathwaze-railroad'); if (v === 'MN' || v === 'SUB') sys = v; } catch {}
+  const lastTrip = () => { try { const s = JSON.parse(localStorage.getItem('pathwaze-trip')); if (s && [0, 1].every(i => ST[s[i]] && (!s[i + 2] || s[i + 2] === ST[s[i]].name))) [from, to] = s; } catch {} }; // names too: a station's number can change with a new timetable
+  lastTrip();
   const PATHS = ['NWK', 'HAR', 'JSQ', 'GRV', 'EXP', 'WTC', 'NEW', 'HOB', 'CHR', '09S', '14S', '23S', '33S'], order = [...PATHS]; // order: every station on the map
-  const pickList = (id, v) => { const opts = list => list.map(k => `<option value="${k}"${k === v ? ' selected' : ''}>${ST[k].name}</option>`).join(''); return `<select id="${id}">${mn ? `<optgroup label="PATH">${opts(PATHS)}</optgroup><optgroup label="Metro-North">${opts(mn.keys)}</optgroup>` : opts(PATHS)}</select>`; };
+  const NAME = { PATH: 'PATH', MN: 'Metro-North', SUB: 'Subway' }, sysOf = l => LINES[l].sys || 'PATH', net3 = k => ({ PATH: true, MN: mn, SUB: sub })[k];
+  const badge = l => `<u class="rt" style="background:${LINES[l].colors[0]};color:${LINES[l].on}">${LINES[l].badge}</u>`;
+  // a station list, filled in by fillLists: with every railroad it runs to 580 names
+  const pickList = (id, v) => `<select id="${id}" data-v="${v}" data-n="${!!sub}${!!mn}"></select>`;
+  function fillLists() {
+    for (const el of box.querySelectorAll('select')) {
+      const n = el.dataset.n; if (el._n !== n) { el._n = n; el.innerHTML = [['PATH', PATHS], ['SUB', sub?.keys], ['MN', mn?.keys]].map(([k, list]) => list ? `<optgroup label="${NAME[k]}">${list.map(k => `<option value="${k}">${ST[k].name}${ST[k].sys === 'SUB' ? ` (${ST[k].lines.map(l => LINES[l].badge).join(' ')})` : ''}</option>`).join('')}</optgroup>` : '').join(''); }
+      if (el.value !== el.dataset.v) el.value = el.dataset.v;
+    }
+  }
   const back = '<button class="link" data-go="home" data-k="back">All lines</button>';
-  const timing = tr => tr.sys === 'MN' ? (!tr.live ? ', scheduled' : tr.late > 90 ? `, ${Math.round(tr.late / 60)} min late` : ', on time') : live.length && !tr.live ? ', estimated' : '';
-  const trainRow = (tr, i, t, first) => `<button class="row${first ? ' hero' : ''}" data-train="${tr.id}" data-k="t${tr.id}" ${style(tr.line)}><s></s><span><b>${dest(tr)}</b><small>${clock(tr.arr[i])}${timing(tr)}</small></span><em>${mins((i ? tr.arr[i] : tr.dep[0]) - t)}</em></button>`;
+  const timing = tr => tr.sys === 'SUB' ? (tr.live ? '' : ', scheduled') : tr.sys === 'MN' ? (!tr.live ? ', scheduled' : tr.late > 90 ? `, ${Math.round(tr.late / 60)} min late` : ', on time') : live.length && !tr.live ? ', estimated' : '';
+  const trainRow = (tr, i, t, first) => `<button class="row${first ? ' hero' : ''}${tr.sys === 'SUB' ? ' sub' : ''}" data-train="${tr.id}" data-k="t${tr.id}" ${style(tr.line)}>${tr.sys === 'SUB' && !first ? badge(tr.line) : '<s></s>'}<span><b>${tr.sys === 'SUB' && first ? `${LINES[tr.line].badge} to ` : ''}${dest(tr)}</b><small>${clock(tr.arr[i])}${timing(tr)}</small></span><em>${mins((i ? tr.arr[i] : tr.dep[0]) - t)}</em></button>`;
   const ALIAS = { '33S': 'herald square midtown', '23S': 'chelsea flatiron', '14S': 'union square', '09S': 'ninth greenwich village', CHR: 'west village', WTC: 'wtc lower manhattan oculus', NWK: 'penn station', JSQ: 'jsq jersey city', GRV: 'jersey city', EXP: 'jersey city', NEW: 'jersey city pavonia', HOB: 'terminal' };
   const serves = Object.fromEntries(PATHS.map(k => [k, Object.keys(LINES).filter(l => l !== 'JSQ_33_HOB' && seqs[l + ':NY']?.includes(k))]));
-  const dots = k => `<span class="dots">${serves[k].filter((l, i, a) => a.findIndex(o => LINES[o].colors[0] === LINES[l].colors[0]) === i).map(l => `<u style="background:${LINES[l].colors[0]}"></u>`).join('')}</span>`;
-  const lineRow = (k, run) => { const n = run.filter(x => x.line === k).length; return `<div class="line${n ? '' : ' idle'}" data-hl="${k}" ${style(k)}><button data-line="${k}" data-k="l${k}"><b>${LINES[k].name}</b><span>${n ? `${n} train${n === 1 ? '' : 's'}` : LINES[k].sys && !mn.spots[k] ? 'Buses for now' : 'None now'}</span></button>${LINES[k].sys && !mn.spots[k] ? '' : strip(k)}</div>`; };
+  const dots = k => ST[k].sys === 'SUB' ? `<span class="dots">${serves[k].map(badge).join('')}</span>` : `<span class="dots">${serves[k].filter((l, i, a) => a.findIndex(o => LINES[o].colors[0] === LINES[l].colors[0]) === i).map(l => `<u style="background:${LINES[l].colors[0]}"></u>`).join('')}</span>`;
+  const spots = l => (LINES[l].sys === 'SUB' ? sub : LINES[l].sys ? mn : null)?.spots[l];
+  const lineRow = (k, run) => { const n = run.filter(x => x.line === k).length; return `<div class="line${n ? '' : ' idle'}" data-hl="${k}" ${style(k)}><button data-line="${k}" data-k="l${k}"><b>${LINES[k].name}</b><span>${n ? `${n} train${n === 1 ? '' : 's'}` : LINES[k].sys && !spots(k) ? 'Buses for now' : 'None now'}</span></button>${LINES[k].sys && !spots(k) ? '' : strip(k)}</div>`; };
   // each line drawn as a strip, stations at their true spacing, with its trains moving along it
   const span = path => { const a = scene.paths[path].at; return [a[0], a.at(-1) - a[0]]; };
-  const strip = k => { if (LINES[k].sys) return `<div class="strip" data-strip="${k}">${Object.values(mn.spots[k]).map(f => `<i style="left:${(f * 100).toFixed(2)}%"></i>`).join('')}</div>`; const at = scene.paths[k + ':NY'].at, [a, L] = span(k + ':NY'); return `<div class="strip" data-strip="${k}">${at.map(s => `<i style="left:${((s - a) / L * 100).toFixed(2)}%"></i>`).join('')}</div>`; };
+  const strip = k => { if (LINES[k].sys) return `<div class="strip" data-strip="${k}">${Object.values(spots(k)).map(f => `<i style="left:${(f * 100).toFixed(2)}%"></i>`).join('')}</div>`; const at = scene.paths[k + ':NY'].at, [a, L] = span(k + ':NY'); return `<div class="strip" data-strip="${k}">${at.map(s => `<i style="left:${((s - a) / L * 100).toFixed(2)}%"></i>`).join('')}</div>`; };
   function moveStrips() {
     for (const el of box.querySelectorAll('[data-strip]')) {
       const m = el._m ||= new Map(), here = new Set();
       for (const x of shown) if (x.line === el.dataset.strip) {
-        const ny = x.path.endsWith('NY'), pos = mn?.spots[x.line]; here.add(x.id); let f;
-        if (pos) { const q = seqs[x.path], a = pos[q[x.leg]], b = pos[q[x.leg + 1]]; f = a + (b - a) * x.f; if (!ny) f = 1 - f; } else { const [a, L] = span(x.path); f = Math.min(1, Math.max(0, (x.s - a) / L)); }
-        let b = m.get(x.id); if (!b) { b = document.createElement('button'); b.className = ny ? 'ny' : 'nj'; b.dataset.train = x.id; b.dataset.k = 'm' + x.id; el.append(b); m.set(x.id, b); }
+        const ny = x.path.endsWith('NY'), pos = spots(x.line); let f;
+        if (pos) { const q = seqs[x.path], a = pos[q[x.leg]], b = pos[q[x.leg + 1]]; f = a + (b - a) * x.f; if (!Number.isFinite(f)) continue; // on a detour, off its own line
+          if (!ny) f = 1 - f; } else { const [a, L] = span(x.path); f = Math.min(1, Math.max(0, (x.s - a) / L)); }
+        here.add(x.id); let b = m.get(x.id); if (!b) { b = document.createElement('button'); b.className = ny ? 'ny' : 'nj'; b.dataset.train = x.id; b.dataset.k = 'm' + x.id; el.append(b); m.set(x.id, b); }
         b.style.left = ((ny ? f : 1 - f) * 100).toFixed(2) + '%'; b.classList.toggle('on', !!tracked && tracked.id === x.id);
         const name = `Track the train to ${ST[seqs[x.path].at(-1)].name}, next stop ${ST[seqs[x.path][x.next]].name}`; if (b.title !== name) { b.title = name; b.setAttribute('aria-label', name); }
       }
       for (const [id, b] of m) if (!here.has(id)) { b.remove(); m.delete(id); }
     }
   }
-  const tabs = () => `<div class="tabs" role="group" aria-label="Railroad">${[['PATH', 'PATH'], ['MN', 'Metro-North']].map(([k, n]) => `<button data-sys="${k}" data-k="sys${k}" aria-pressed="${sys === k}">${n}</button>`).join('')}</div>`;
+  const tabs = () => `<div class="tabs" role="group" aria-label="Railroad">${Object.entries({ PATH: 'PATH', SUB: 'Subway', MN: 'Metro-North' }).map(([k, n]) => `<button data-sys="${k}" data-k="sys${k}" aria-pressed="${sys === k}">${n}</button>`).join('')}</div>`;
   const side = (tr, d) => (tr === 'MN' ? (d === 'NY' ? 'Toward Grand Central' : 'Away from Grand Central') : d === 'NY' ? 'Toward Manhattan' : 'Toward New Jersey');
+  // subway lines go by where their trains end up, since north and south mean little on many of them
+  const ends = list => { const n = {}; for (const tr of list) n[end(tr)] = (n[end(tr)] || 0) + 1; const e = Object.keys(n).sort((a, b) => n[b] - n[a]); return e.length ? 'To ' + e.slice(0, 3).join(', ') + (e.length > 3 ? ' and beyond' : '') : ''; };
+  const board = running => { // every subway line at a glance
+    const n = {}; for (const x of running) n[x.line] = (n[x.line] || 0) + 1; const late = new Set((subNotices || []).filter(a => /delay|suspend/i.test(a.kind) && !/planned/i.test(a.kind)).flatMap(a => a.lines));
+    const button = l => { const short = { S_GS: '42 St', S_FS: 'Franklin', S_H: 'Rockaway' }[l], c = n[l] || 0; return `<button data-line="${l}" data-hl="${l}" data-k="l${l}" ${style(l)} class="${c ? '' : 'idle'}" aria-label="${LINES[l].name}, ${c || 'no'} trains${late.has(l) ? ', delays' : ''}" title="${LINES[l].name}"><b>${LINES[l].badge}</b><small>${late.has(l) ? 'Delays' : short || c}</small></button>`; };
+    return ['1 2 3 7', '4 5 6 G', 'A C E L', 'B D F M', 'N Q R W', 'J Z SI', 'GS FS H'].map(g => `<div class="routes${g[0] === 'G' ? ' wide' : ''}">${g.split(' ').map(r => button('S_' + r)).join('')}</div>`).join('') + '<p class="note">The number is how many trains are running.</p>';
+  };
+  const SCANNER = 'https://www.broadcastify.com/listen/feed/1189';
+  const scanner = () => `<section class="card scan"><h2>NYPD transit radio</h2><p class="note">Police scanner for the subway in the Bronx and Manhattan. It opens on Broadcastify, usually after a short ad.</p><button class="act" data-scan data-k="scan"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="1.6" fill="currentColor"/><path d="M6.4 13.6a5 5 0 0 1 0-7.2M13.6 6.4a5 5 0 0 1 0 7.2M3.6 16.4a9 9 0 0 1 0-12.8M16.4 3.6a9 9 0 0 1 0 12.8"/></svg>Listen on Broadcastify</button></section>`;
   const headline = n => `<h2 id="count"><b>${n}</b> train${n === 1 ? '' : 's'} running now</h2>`;
   const tripForm = () => `<div class="trip"><label>From${pickList('from', from)}</label><label>To${pickList('to', to)}</label>
         <button id="swap" aria-label="Swap from and to"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V3M1 7l4-4 4 4M13 2v17M9 15l4 4 4-4"/></svg></button></div>`;
-  let memo = {}; const planned = t => { const k = [from, to, Math.floor(t / 10)].join(); if (memo.k !== k || memo.f !== !!mn) memo = { k, f: !!mn, v: options(future, seqs, from, to, t) }; return memo.v; };
+  let memo = {}; const planned = t => { const k = [from, to, Math.floor(t / 10)].join(); if (memo.k !== k || memo.f !== `${!!mn}${!!sub}`) memo = { k, f: `${!!mn}${!!sub}`, v: options(future, seqs, from, to, t) }; return memo.v; };
   const PATH_ALERTS = '<a href="https://www.panynj.gov/path/en/alerts.html">Check PATH service alerts</a>';
   const set = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
-  const every = () => [...(notices || []).map(n => ({ ...n, sys: 'PATH' })), ...(mnNotices || []).map(n => ({ ...n, sys: 'Metro-North' }))].sort((a, b) => b.at - a.at);
+  const every = () => [...(notices || []).map(n => ({ ...n, sys: 'PATH' })), ...(mnNotices || []).map(n => ({ ...n, sys: 'Metro-North' })), ...(subNotices || []).map(n => ({ ...n, sys: 'Subway' }))].sort((a, b) => b.at - a.at);
+  // MTA alerts name lines as [A]: show them as badges, or as plain letters in the strip above the map
+  const BY_BADGE = Object.fromEntries(Object.keys(LINES).filter(l => LINES[l].sys === 'SUB').map(l => [LINES[l].badge, l]));
+  const plain = t => t.replace(/\]\[/g, '] [').replace(/\[(\w+)\]/g, '$1').replace(/\[([\w ]+) icon\]/g, '').replace(/\s+/g, ' '), rich = t => esc(t.replace(/\[([\w ]+) icon\]/g, '')).replace(/\[(\w+)\]/g, (m, b) => BY_BADGE[b] ? badge(BY_BADGE[b]) : b);
   function page() { // the headline under the map and the alert strip above it
-    const run = trains.filter(x => visible(x, now())), n = run.length, m = run.filter(x => x.sys).length, on = !!live.length, all = every();
-    set($('lead'), phone.matches ? '' : `<p><span class="tag${on ? '' : ' est'}">${on ? 'Live' : 'Estimated'}</span>${on ? `Updated ${clock(liveAt)}` : 'From the usual timetable'}</p>${headline(n)}<p>${mn ? `${n - m} PATH and ${m} Metro-North${mnLive() ? '' : ' (from its timetable)'}. ` : ''}${n ? 'Tap a train to track it.' : 'Tap a station to see what’s coming.'}</p>`);
-    set($('news'), all.length ? `<button data-go="alerts"><b>${all.length} alert${all.length === 1 ? '' : 's'}</b><span>${all[0].sys}: ${esc(all[0].title || all[0].text)}</span></button>` : notices ? `<span>No ${mnNotices ? '' : 'PATH '}service alerts</span>` : PATH_ALERTS);
+    const run = trains.filter(x => visible(x, now())), n = run.length, m = run.filter(x => x.sys === 'MN').length, u = run.filter(x => x.sys === 'SUB').length, on = !!live.length, all = every();
+    set($('lead'), phone.matches ? '' : `<p><span class="tag${on ? '' : ' est'}">${on ? 'Live' : 'Estimated'}</span>${on ? `Updated ${clock(liveAt)}` : 'From the usual timetable'}</p>${headline(n)}<p>${mn || sub ? [`${n - m - u} PATH`, sub && `${u} subway${subLive() ? '' : ' (timetable)'}`, mn && `${m} Metro-North${mnLive() ? '' : ' (timetable)'}`].filter(Boolean).join(', ') + '. ' : ''}${n ? 'Tap a train to track it.' : 'Tap a station to see what’s coming.'}</p>`);
+    set($('news'), all.length ? `<button data-go="alerts"><b>${all.length} alert${all.length === 1 ? '' : 's'}</b><span>${all[0].sys}: ${esc(plain(all[0].title || all[0].text))}</span></button>` : notices ? `<span>No ${mnNotices && subNotices ? '' : 'PATH '}service alerts</span>` : PATH_ALERTS);
   }
   const VIEWS = {
     home(t) {
-      const running = trains.filter(x => visible(x, t)), of = Object.keys(LINES).filter(k => mn || !LINES[k].sys);
+      const running = trains.filter(x => visible(x, t)), of = Object.keys(LINES).filter(k => net3(sysOf(k)));
       const words = $('q').value.toLowerCase().trim().split(/\s+/).filter(Boolean), hit = x => words.every(w => x.toLowerCase().includes(w));
       if (words.length) {
-        const st = order.filter(k => hit(ST[k].name + ' ' + (ALIAS[k] || ''))), ln = of.filter(k => hit(LINES[k].name + ' ' + LINES[k].short + (LINES[k].sys ? ' metro-north mnr' : ' path')));
-        return st.map(k => `<button class="row find" data-stop="${k}" data-k="f${k}">${dots(k)}<span><b>${ST[k].name}</b><small>${ST[k].sys ? 'Metro-North' : 'PATH'}</small></span></button>`).join('') + ln.map(k => lineRow(k, running)).join('') || '<p class="note">No station or line matches that.</p>';
+        const st = order.filter(k => hit(ST[k].name + ' ' + (ALIAS[k] || ''))).slice(0, 40), ln = of.filter(k => hit(LINES[k].name + ' ' + LINES[k].short + ({ MN: ' metro-north mnr', SUB: ' subway mta' }[LINES[k].sys] || ' path')));
+        return st.map(k => ST[k].sys === 'SUB' ? `<button class="row find sub" data-stop="${k}" data-k="f${k}"><span><b>${ST[k].name}</b><small>Subway</small></span>${dots(k)}</button>` : `<button class="row find" data-stop="${k}" data-k="f${k}">${dots(k)}<span><b>${ST[k].name}</b><small>${NAME[ST[k].sys || 'PATH']}</small></span></button>`).join('') + ln.map(k => lineRow(k, running)).join('') || '<p class="note">No station or line matches that.</p>';
       }
       return (phone.matches ? headline(running.length) : '') + `<section class="card"><h2>Lines</h2>${tabs()}` +
-        (sys === 'MN' && !mn ? `<p class="note">${mnState === 'failed' ? 'The Metro-North map could not load. Reload the page to try again.' : 'Loading the Metro-North map…'}</p>` : of.filter(k => (LINES[k].sys || 'PATH') === sys && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('')) +
-        `</section><section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>`;
+        (!net3(sys) ? `<p class="note">${(sys === 'MN' ? mnState : subState) === 'failed' ? `The ${NAME[sys]} map could not load. Reload the page to try again.` : `Loading the ${NAME[sys]} map…`}</p>` : sys === 'SUB' ? board(running) : of.filter(k => sysOf(k) === sys && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('')) +
+        `</section>${sys === 'SUB' ? scanner() : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${sys === 'SUB' ? '' : scanner()}`;
     },
     alerts() {
-      const all = every(), list = all.map(n => `<article><b>${n.sys}: ${esc(n.title || n.text)}</b>${n.title && n.text ? `<p>${esc(n.text)}</p>` : ''}${n.at ? `<small>${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>` : ''}</article>`).join('');
-      return `${back}<h2>Service alerts</h2>${list}` + (notices ? '' : `<p class="note">PATH alerts can’t be loaded here at the moment. ${PATH_ALERTS}</p>`) + (mnNotices ? '' : '<p class="note">Metro-North alerts can’t be loaded here at the moment. <a href="https://www.mta.info/alerts/metro-north">Check Metro-North alerts</a></p>') + (notices && mnNotices && !all.length ? '<p class="note">No service alerts right now.</p>' : '');
+      const all = every(), list = all.map(n => `<article><b>${n.sys}: ${rich(n.title || n.text)}</b>${n.title && n.text ? `<p>${rich(n.text)}</p>` : ''}${n.at ? `<small>${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>` : ''}</article>`).join('');
+      return `${back}<h2>Service alerts</h2>${list}` + (notices ? '' : `<p class="note">PATH alerts can’t be loaded here at the moment. ${PATH_ALERTS}</p>`) + (mnNotices ? '' : '<p class="note">Metro-North alerts can’t be loaded here at the moment. <a href="https://www.mta.info/alerts/metro-north">Check Metro-North alerts</a></p>') + (subNotices ? '' : '<p class="note">Subway alerts can’t be loaded here at the moment. <a href="https://www.mta.info/alerts">Check subway alerts</a></p>') + (notices && mnNotices && subNotices && !all.length ? '<p class="note">No service alerts right now.</p>' : '');
     },
     station(t) {
       const k = mode.id, by = { NY: [], NJ: [] };
       for (const tr of future) { const i = seqs[tr.path].indexOf(k); if (i >= 0 && i < tr.arr.length - 1 && (i ? tr.dep[i] : tr.dep[0]) > t) by[tr.path.split(':')[1]].push([tr, i]); }
       const list = d => by[d].sort((a, b) => a[0].arr[a[1]] - b[0].arr[b[1]]).slice(0, 5).map(([tr, i], n) => trainRow(tr, i, t, !n)).join('') || '<p class="note">Nothing due in the next two hours.</p>';
-      const S = ST[k], ends = S.sys ? (S.name === 'Grand Central' ? 'NJ' : !by.NJ.length && by.NY.length ? 'NY' : 0) : { NWK: 'NY', JSQ: 0, HOB: 0, WTC: 'NJ', '33S': 'NJ' }[k];
+      const S = ST[k]; if (S.sys === 'SUB') {
+        const half = d => { const l = by[d].sort((a, b) => a[0].arr[a[1]] - b[0].arr[b[1]]).slice(0, 7); return l.length ? `<h3>${ends(l.map(x => x[0]))}</h3>${l.map(([tr, i], n) => trainRow(tr, i, t, !n)).join('')}` : ''; };
+        return `<div class="bar">${back}<button class="link" data-from="${k}" data-k="dir">Trip from here</button></div><h2>${S.name}</h2>${dots(k)}${half('NY') + half('NJ') || '<p class="note">Nothing due in the next few hours.</p>'}`;
+      }
+      const only = S.sys ? (S.name === 'Grand Central' ? 'NJ' : !by.NJ.length && by.NY.length ? 'NY' : 0) : { NWK: 'NY', JSQ: 0, HOB: 0, WTC: 'NJ', '33S': 'NJ' }[k];
       return `<div class="bar">${back}<button class="link" data-from="${k}" data-k="dir">Trip from here</button></div><h2>${S.name}</h2>${S.sys ? `<p class="note">Metro-North, ${serves[k].map(l => LINES[l].name).join(', ')}</p>` : ''}` +
-        (ends === 'NJ' ? '' : `<h3>${side(S.sys, 'NY')}</h3>${list('NY')}`) + (ends === 'NY' ? '' : `<h3>${side(S.sys, 'NJ')}</h3>${list('NJ')}`);
+        (only === 'NJ' ? '' : `<h3>${side(S.sys, 'NY')}</h3>${list('NY')}`) + (only === 'NY' ? '' : `<h3>${side(S.sys, 'NJ')}</h3>${list('NJ')}`);
     },
     line(t) {
       const on = trains.filter(x => x.line === mode.line && visible(x, t)), group = d => on.filter(x => x.path.endsWith(d)).sort((a, b) => b.v - a.v).map(tr => {
         const l = locate(tr, t); return `<button class="row" data-train="${tr.id}" data-k="t${tr.id}"><s ${style(tr.line)}></s><span><b>${l.stopped ? 'At' : 'Next stop'} ${ST[seqs[tr.path][l.next]].name}</b><small>To ${end(tr)}, ${clock(tr.arr.at(-1))}${tr.sys ? timing(tr) : ''}</small></span><span class="go">Track</span></button>`; }).join('') || '<p class="note">No trains running this way.</p>';
-      const S = LINES[mode.line].sys; if (S && !mn.spots[mode.line]) return `${back}<h2>${LINES[mode.line].name}</h2><p class="note">Metro-North is running buses in place of trains on this branch, so there is nothing to show on the map.</p>`;
+      const S = LINES[mode.line].sys;
+      if (S === 'SUB') {
+        const told = (subNotices || []).filter(a => a.lines.includes(mode.line)).slice(0, 4), way = d => ends(on.filter(x => x.path.endsWith(d)));
+        return `${back}<h2 class="title">${badge(mode.line)} ${LINES[mode.line].name}</h2>${on.length ? `<div class="fine" ${style(mode.line)}>${strip(mode.line)}</div>` : '<p class="note">No trains running now.</p>'}${told.map(a => `<article>${rich(a.title || a.text)}</article>`).join('')}${on.length ? ['NY', 'NJ'].map(d => way(d) ? `<h3>${way(d)}</h3>${group(d)}` : '').join('') : ''}`;
+      }
+      if (S && !mn.spots[mode.line]) return `${back}<h2>${LINES[mode.line].name}</h2><p class="note">Metro-North is running buses in place of trains on this branch, so there is nothing to show on the map.</p>`;
       return `${back}<h2>${LINES[mode.line].name}</h2><h3>${side(S, 'NY')}</h3>${group('NY')}<h3>${side(S, 'NJ')}</h3>${group('NJ')}`;
     },
     train(t) {
@@ -148,7 +193,7 @@ async function start() {
       if (done(tr)) return `${back}<h2>Arrived at ${end(tr)}</h2><p class="note">This train has finished its trip.</p>`;
       const l = locate(tr, t), nx = l.next, wait = !visible(tr, t), away = Math.round((l.stopped && !wait ? tr.dep[nx] : tr.arr[nx]) - t);
       const time = away < 0 ? 'Now' : away < 60 ? `${away}<small> sec</small>` : `${Math.floor(away / 60)}<small> min</small> ${String(away % 60).padStart(2, '0')}<small> sec</small>`;
-      return `<div class="bar">${back}<button class="link" data-untrack data-k="untrack">Stop tracking</button></div><h2>To ${dest(tr)}</h2>${tr.sys ? `<p class="note">${LINES[tr.line].name}, train ${esc(tr.no)}${timing(tr)}${tr.gps ? '. Position from its GPS.' : ''}</p>` : ''}
+      return `<div class="bar">${back}<button class="link" data-untrack data-k="untrack">Stop tracking</button></div><h2>To ${dest(tr)}</h2>${tr.sys === 'SUB' ? `<p class="note">${badge(tr.line)} ${LINES[tr.line].name}${tr.live ? ', live' : ', scheduled'}</p>` : tr.sys ? `<p class="note">${LINES[tr.line].name}, train ${esc(tr.no)}${timing(tr)}${tr.gps ? '. Position from its GPS.' : ''}</p>` : ''}
         <div id="card" ${style(tr.line)}><p><span>${wait ? 'Leaves' : l.stopped && nx < last ? 'Leaving' : l.stopped ? 'At' : 'Next stop'}<b>${ST[seq[nx]].name}</b></span><em>${l.stopped && nx === last ? 'Here' : time}</em></p>
         <div class="run"><i style="width:${((nx === last && l.stopped ? last : l.leg + l.f) / last * 100).toFixed(1)}%"></i></div></div>
         ${tr.lost ? '<p class="note">This train dropped out of the live feed. Times are from its last report.</p>' : ''}
@@ -160,7 +205,7 @@ async function start() {
       return `${back}<h2>Plan a trip</h2>${tripForm()}` + (from === to ? '<p class="note">Pick two different stations.</p>' : opts.map(legs => {
         const a = legs[0].dep, b = legs.at(-1).arr, ride = legs.find(l => l.train);
         return `<button class="opt" ${ride ? `data-train="${ride.train.id}"` : 'disabled'} data-k="o${a}"><span class="bar"><b>${clock(a)} to ${clock(b)}</b><span>${Math.round((b - a) / 60)} min</span></span>` +
-          legs.map((l, i) => l.walk ? `<span class="leg walk"><s></s><span>Walk to ${ST[l.to].name}, about ${Math.round(l.walk / 60)} min</span></span>` : `<span class="leg"><s ${style(l.train.line)}></s><span>${i && !legs[i - 1].walk ? 'Change at' : 'Board at'} ${ST[l.from].name}, ${clock(l.dep)}<br>${dest(l.train)} train to ${ST[l.to].name}, ${clock(l.arr)}</span></span>`).join('') + '</button>';
+          legs.map((l, i) => l.walk ? `<span class="leg walk"><s></s><span>Walk to ${ST[l.to].name}, about ${Math.round(l.walk / 60)} min</span></span>` : `<span class="leg"><s ${style(l.train.line)}></s><span>${i && !legs[i - 1].walk ? 'Change at' : 'Board at'} ${ST[l.from].name}, ${clock(l.dep)}<br>${l.train.sys === 'SUB' ? badge(l.train.line) + ' ' : ''}${dest(l.train)} train to ${ST[l.to].name}, ${clock(l.arr)}</span></span>`).join('') + '</button>';
       }).join('') || '<p class="note">No trains found in the next few hours.</p>') + '<p class="note">Changes allow two minutes to reach the next train.</p>';
     },
     about() {
@@ -168,8 +213,9 @@ async function start() {
       return `${back}<h2>${on ? 'Live trains' : 'Estimated trains'}</h2><p class="note">${on
         ? 'Arrival times come from the Port Authority. PATH does not publish train positions, so each train is placed between stations from its next arrival time. Distances on the map are along the track.'
         : 'The live PATH feed can’t be reached from this page, so trains follow PATH’s typical timetable. Expect real trains to differ by several minutes, and more during delays.'}</p>
+        <h3>Subway</h3><p class="note">${subLive() ? 'Trains come from the MTA’s live feeds and are placed between stations from their next arrival time. Trains on a detour are drawn on the track they are using.' : 'The MTA’s live feeds can’t be reached right now, so trains follow the official timetable and won’t show delays or detours.'}</p>
         <h3>Metro-North</h3><p class="note">${mnLive() ? 'Trains are placed by their own GPS where they report it, and by the MTA’s live arrival times where they don’t.' : 'The MTA’s live feed can’t be reached right now, so trains follow the official timetable and won’t show delays.'} Buses are left out, and so are the Port Jervis and Pascack Valley lines, which NJ Transit runs.</p>
-        <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH or the MTA. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
+        <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH, the MTA, the NYPD or Broadcastify. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
     },
   };
   // Change only what differs, so buttons keep their focus and stay put under a finger while the countdown runs.
@@ -177,7 +223,7 @@ async function start() {
     if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return; }
     for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
     for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
-    if (!a.dataset?.strip) patchAll(a, b); // the trains on a strip are moved separately
+    if (!a.dataset?.strip && a.nodeName !== 'SELECT') patchAll(a, b); // the trains on a strip are moved separately
   }
   function patchAll(a, b) {
     const was = [...a.childNodes], will = [...b.childNodes];
@@ -194,7 +240,7 @@ async function start() {
     const a = document.activeElement; if (!top && a?.tagName === 'SELECT' && box.contains(a)) return; // don't close an open list
     const k = box.contains(a) && (a.dataset.k || a.id); html = h;
     if (top || fresh) box.innerHTML = h; else { const n = document.createElement('div'); n.innerHTML = h; patchAll(box, n); }
-    moveStrips();
+    fillLists(); moveStrips();
     if (k && !fresh) (box.querySelector(`[data-k="${CSS.escape(k)}"]`) || $(k))?.focus({ preventScroll: true });
   }
   function go(name, o = {}) {
@@ -231,15 +277,20 @@ async function start() {
   box.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.go) { go(d.go); }
-    else if (d.sys) { sys = d.sys; try { localStorage.setItem('pathwaze-railroad', sys); } catch {} render(true); frameUp(); }
+    else if (d.sys) { sys = d.sys; ranking(); try { localStorage.setItem('pathwaze-railroad', sys); } catch {} render(true); frameUp(); }
+    else if ('scan' in d) open(SCANNER, '_blank', `popup,noopener,width=480,height=760,left=${Math.max(0, screenX + outerWidth - 500)},top=${Math.max(0, screenY + 60)}`);
     else if (d.train) toTrain(d.train); else if (d.stop) toStation(d.stop);
-    else if (d.line) { clearSearch(); go('line', { line: d.line }); }
+    else if (d.line) { clearSearch(); go('line', { line: d.line });
+      if (LINES[d.line].sys === 'SUB') { // show the whole line
+        const at = Object.keys(sub.spots[d.line]).map(k => ST[k]), [x0, x1] = [Math.min(...at.map(s => s.x)), Math.max(...at.map(s => s.x))], [y0, y1] = [Math.min(...at.map(s => s.y)), Math.max(...at.map(s => s.y))], a = map.clientWidth / map.clientHeight;
+        lock = false; pitch(.5); goal.yaw = 0; fly((x0 + x1) / 2, (y0 + y1) / 2, Math.max(2600, 1.75 * Math.max(y1 - y0, (x1 - x0) / a) * (phone.matches ? 1.35 : 1)));
+      } }
     else if ('untrack' in d) untrack();
     else if (d.from) { from = d.from; if (to === from) to = from === 'WTC' ? '33S' : 'WTC'; save(); go('trip'); }
     else if ('lock' in d) { lock = true; render(); }
     else if (b.id === 'swap') { [from, to] = [to, from]; save(); render(true); }
   });
-  const save = () => { try { localStorage.setItem('pathwaze-trip', JSON.stringify([from, to])); } catch {} };
+  const save = () => { try { localStorage.setItem('pathwaze-trip', JSON.stringify([from, to, ST[from].name, ST[to].name])); } catch {} };
   box.addEventListener('change', e => { if (e.target.id === 'from') from = e.target.value; if (e.target.id === 'to') to = e.target.value; save(); const id = e.target.id; render(true); $(id)?.focus({ preventScroll: true }); });
   $('near').onclick = locateMe;
   for (const id of ['top', 'ticker']) $(id).addEventListener('click', e => { const g = e.target.closest('[data-go]')?.dataset.go; if (g) { clearSearch(); go(g); } });
@@ -270,7 +321,7 @@ async function start() {
   let SX = 0, SY = 0; const XY = e => [e.clientX - SX, e.clientY - SY]; // window to map coordinates
   const map = $('map'), P = new Map(); let moved = 0, two = null, spin = false;
   const unlock = () => { if (lock) { lock = false; render(); } };
-  const clampXY = () => { goal.x = Math.min(105000, Math.max(-13000, goal.x)); goal.y = Math.min(118000, Math.max(-9000, goal.y)); };
+  const clampXY = () => { goal.x = Math.min(105000, Math.max(-20000, goal.x)); goal.y = Math.min(118000, Math.max(-28000, goal.y)); };
   const pan = (ax, ay, bx, by) => { const a = scene.pick(ax, ay), A = a && { ...a }, b = scene.pick(bx, by); if (!A || !b) return; const dx = A.x - b.x, dy = A.y - b.y; if (Math.hypot(dx, dy) > view.dist) return; goal.x = view.x += dx; goal.y = view.y += dy; clampXY(); scene.nudge(); };
   let pressed = null; // a label under the finger: opens on a tap, but never blocks a drag or pinch
   const down = e => { if (e.target !== map) { e.preventDefault(); } if (!P.size) pressed = e.target.closest('#labels button'); map.setPointerCapture(e.pointerId); P.set(e.pointerId, XY(e)); if (P.size === 1) { moved = 0; spin = e.button === 2 || e.ctrlKey || e.shiftKey; } else moved = 99; two = null; map.classList.add('drag'); };
@@ -300,6 +351,7 @@ async function start() {
   function trainAt(x, y, reach) { // the nearest train, measured along its whole length
     let hit = null;
     for (const tr of shown) {
+      const m = scene.at(tr.path, tr.s), c = scene.project(m.x, m.h, m.z); if (view.dist > 1500 && Math.hypot(c.x - x, c.y - y) > 500) continue;
       let a = null;
       for (let i = 0; i <= 8; i++) {
         const q = scene.at(tr.path, tr.s + (i / 8 - .5) * .95 * (tr.len || 240)), b = scene.project(q.x, q.h, q.z);
@@ -323,16 +375,23 @@ async function start() {
 
   /* ---------- labels ---------- */
   const labels = $('labels'), tags = {};
-  const places = [['Newark', -9300, 1500], ['Kearny', -6200, 2700], ['Jersey City', 300, -1900], ['Hoboken', 2350, 1500], ['Lower Manhattan', 5300, -1500], ['Greenwich Village', 5900, 100], ['Chelsea', 4700, 2100], ['Hudson River', 3450, -350, 'river'], ['Hackensack River', -2700, 600, 'river'], ['Harlem', 9300, 9600], ['The Bronx', 15500, 13500], ['New Jersey', -7000, 24000, 'far'], ['Connecticut', 66000, 84000, 'far'], ['Long Island', 62000, 14000, 'far'], ['Long Island Sound', 76000, 38000, 'river far'], ['Hudson Valley', -4000, 82000, 'far']].map(([t, x, y, c]) => { const el = document.createElement('i'); el.textContent = t; if (c) el.className = c; labels.append(el); return { el, x, y, far: /far/.test(c) }; });
+  const places = [['Newark', -9300, 1500], ['Kearny', -6200, 2700], ['Jersey City', 300, -1900], ['Hoboken', 2350, 1500], ['Lower Manhattan', 5300, -1500], ['Greenwich Village', 5900, 100], ['Chelsea', 4700, 2100], ['Hudson River', 3450, -350, 'river'], ['Hackensack River', -2700, 600, 'river'], ['Harlem', 9300, 9600], ['The Bronx', 15500, 13500], ['New Jersey', -7000, 24000, 'far'], ['Connecticut', 66000, 84000, 'far'], ['Brooklyn', 9800, -8200], ['Queens', 20500, 1000], ['Staten Island', -7500, -16500], ['Long Island', 62000, 14000, 'far'], ['Long Island Sound', 76000, 38000, 'river far'], ['Hudson Valley', -4000, 82000, 'far']].map(([t, x, y, c]) => { const el = document.createElement('i'); el.textContent = t; if (c) el.className = c; labels.append(el); return { el, x, y, far: /far/.test(c) }; });
   const tag = k => { const b = document.createElement('button'); b.innerHTML = `${ST[k].name}${dots(k)}`; b.act = () => toStation(k); b.onclick = e => e.detail || b.act(); labels.append(b); tags[k] = b; };
   for (const k of order) tag(k);
   const pills = new Map(); // one floating pill per train: where it is, or how far to its next stop
   function pill(id) { let el = pills.get(id); if (!el) { el = document.createElement('button'); el.className = 'pill'; el.act = () => toTrain(id); el.onclick = e => e.detail || el.act(); labels.append(el); pills.set(id, el); } return el; }
-  let rank = ['WTC', '33S', 'HOB', 'JSQ', 'NWK', 'EXP', 'NEW', 'GRV', 'CHR', '14S', 'HAR', '23S', '09S'];
-  let wideRank = rank; // which names win when the whole region is in view
+  const BIG = ['WTC', '33S', 'HOB', 'JSQ', 'NWK', 'EXP', 'NEW', 'GRV', 'CHR', '14S', 'HAR', '23S', '09S'];
+  let rank = BIG, wideRank = BIG; // which names win, close up and when the whole region is in view
+  const HUBS = ['Grand Central', 'Poughkeepsie', 'New Haven', 'Stamford', 'White Plains', 'Croton-Harmon', 'Southeast', 'Bridgeport', 'Wassaic', 'Danbury', 'Beacon', 'New Canaan', 'Harlem–125th Street'];
+  const AFAR = ['Coney Island-Stillwell Av', 'Flushing-Main St', 'Far Rockaway-Mott Av', 'Van Cortlandt Park-242 St', 'Pelham Bay Park', 'Jamaica Center-Parsons/Archer', 'Atlantic Av-Barclays Ctr', 'Times Sq-42 St', 'St George', 'Tottenville', 'Wakefield-241 St', 'Broadway Junction', 'Bay Ridge-95 St', 'Canarsie-Rockaway Pkwy', 'Inwood-207 St', 'Fulton St', 'Court Sq', 'Jamaica-179 St', 'Norwood-205 St', 'Astoria-Ditmars Blvd', 'Rockaway Park-Beach 116 St'];
+  function ranking() { // the railroad being looked at comes first
+    const by = R => R ? [...R.keys].sort((p, q) => ST[q].n - ST[p].n) : [], M = by(mn), S = by(sub), pick = (list, names) => names.map(n => list.find(k => ST[k].name === n)).filter(Boolean), hub = pick(M, HUBS), far = pick(S, AFAR), rest = (l, not) => l.filter(k => !not.includes(k)), gct = hub.slice(0, 1);
+    rank = sys === 'SUB' ? [...S.slice(0, 30), ...BIG, ...M, ...S.slice(30)] : sys === 'MN' ? [...M, ...BIG, ...S] : [...BIG, ...gct, ...S.slice(0, 60), ...rest(M, gct), ...S.slice(60)];
+    wideRank = sys === 'SUB' ? [...far, ...hub, 'NWK', ...rest(S, far).slice(0, 80), ...rest(M, hub), ...rest(BIG, ['NWK'])] : [...hub, 'NWK', ...far, ...rest(M, hub), ...rest(BIG, ['NWK'])];
+  }
   const size = new Map(), dim = el => { let s = size.get(el); if (!s) { s = [el.offsetWidth, el.offsetHeight]; if (s[0]) size.set(el, s); } return s; };
   document.fonts?.ready.then(() => size.clear());
-  let solid = []; // panel and buttons: labels keep clear of them
+  let lastNames = null, solid = []; // panel and buttons: labels keep clear of them
   function drawLabels(f) {
     const boxes = [...solid], W = map.clientWidth, H = map.clientHeight, put = (el, must, ...spots) => { // take the first spot that is clear
       const [w, h] = dim(el), free = ([x, y]) => x > 2 && x + w < W - 2 && y > 2 && y + h < H - 2 && !boxes.some(b => x < b[2] + 3 && x + w > b[0] - 3 && y < b[3] + 2 && y + h > b[1] - 2);
@@ -342,15 +401,16 @@ async function start() {
     const hide = el => (el.style.visibility = 'hidden');
     const live = new Set(shown.map(x => x.id)); for (const [id, el] of pills) if (!live.has(id)) { size.delete(el); el.remove(); pills.delete(id); }
     const mine = f && shown.find(x => x.id === f.id), placePill = x => {
-      const q = scene.at(x.path, x.s), s = scene.project(q.x, q.h, q.z), el = pill(x.id), on = x === mine; if (!s.on || (!on && view.dist > 7000)) return hide(el);
-      const p = scene.paths[x.path], d = p.at[x.next] - x.s, name = ST[seqs[x.path][x.next]].name, t = (on ? 'Tracking: ' : '') + (d < 60 ? 'At ' + name : `${name}<small> · ${(d / 1609.34).toFixed(1)} mi</small>`);
+      const q = scene.at(x.path, x.s), s = scene.project(q.x, q.h, q.z), on = x === mine; if (!s.on || (!on && view.dist > (x.sub ? 4200 : 7000))) { if (pills.has(x.id)) hide(pills.get(x.id)); return; } const el = pill(x.id);
+      const p = scene.paths[x.path], d = p.at[x.next] - x.s, name = ST[seqs[x.path][x.next]].name, t = (on ? 'Tracking: ' : '') + (x.sub ? `${LINES[x.line].badge} · ` : '') + (d < 60 ? 'At ' + name : `${name}<small> · ${(d / 1609.34).toFixed(1)} mi</small>`);
       if (el._t !== t) { el._t = t; el.innerHTML = t; el.style.setProperty('--c1', LINES[x.line].colors[0]); el.style.setProperty('--on', LINES[x.line].on || '#0a0d1f'); size.delete(el); } el.classList.toggle('on', on);
       const [w] = dim(el); put(el, on, [s.x - w / 2, s.y - 50], [s.x - w / 2, s.y + 20]);
     };
     if (mine) placePill(mine);
-    const focus = mode.name === 'station' && mode.id, names = view.dist > 24000 ? wideRank : rank;
+    const focus = mode.name === 'station' && mode.id, names = view.dist > 24000 ? wideRank : rank, bare = view.dist > 11000; if (bare !== labels.classList.contains('bare')) { labels.classList.toggle('bare', bare); size.clear(); }
     const area = p => { const s = scene.project(p.x, 0, -p.y); s.on && view.dist > 1500 && (p.far ? view.dist > 60000 : view.dist < 40000) ? put(p.el, false, [s.x - dim(p.el)[0] / 2, s.y - 12]) : hide(p.el); };
     if (view.dist > 60000) for (const p of places) if (p.far) area(p);
+    if (names !== lastNames) { lastNames = names; for (const k of order) hide(tags[k]); }
     for (const k of focus ? [focus, ...names.filter(x => x !== focus)] : names) { const s = scene.station(k); tags[k].classList.toggle('on', k === focus); const [w] = dim(tags[k]); s.on && s.x > -20 && s.x < W + 20 && s.y > -20 && s.y < H + 20 ? put(tags[k], k === focus, [s.x + 15, s.y - 16], [s.x - w / 2, s.y + 14], [s.x - w / 2, s.y - 46], [s.x - 15 - w, s.y - 16]) : hide(tags[k]); }
     for (const x of shown) if (x !== mine) placePill(x);
     for (const p of places) if (!p.far || view.dist <= 60000) area(p);
@@ -378,9 +438,9 @@ async function start() {
     if (ms - tick > 1000) { tick = ms; refresh(); resolve(); render(); moveStrips(); }
     shown = []; const seen = new Set();
     for (const tr of trains) {
-      if (!visible(tr, t)) continue; const want = along(scene.paths[tr.path], tr, t); let s = pos.get(tr.id);
+      if (!visible(tr, t)) continue; const want = along(scene.paths[tr.path], tr, t); const id = tr.path[0] === 'D' ? tr.id + tr.path : tr.id; let s = pos.get(id);
       if (s === undefined || Math.abs(want - s) > 900 || calm.matches) s = want; else if (want > s) s += (want - s) * Math.min(1, dt * 1.6); // never roll backwards when a prediction slips
-      pos.set(tr.id, s); seen.add(tr.id); shown.push({ id: tr.id, path: tr.path, line: tr.line, s, follow, ...((l) => ({ next: l.next, leg: l.leg, f: l.f }))(locate(tr, t)), loco: tr.loco, cars: tr.cars });
+      pos.set(id, s); seen.add(id); shown.push({ id: tr.id, path: tr.path, line: tr.line, s, follow, ...((l) => ({ next: l.next, leg: l.leg, f: l.f }))(locate(tr, t)), loco: tr.loco, cars: tr.cars, sub: tr.sys === 'SUB' });
     }
     for (const id of pos.keys()) if (!seen.has(id)) pos.delete(id);
     const f = follow && shown.find(x => x.id === follow), q = f && (f.s = scene.fold(f, long.get(f.id) || 125), scene.at(f.path, f.s));
@@ -392,23 +452,33 @@ async function start() {
     drawLabels(f);
     if (top && ms - hashAt > 700) { hashAt = ms; const h = `#c=${Math.round(view.x)},${Math.round(view.y)},${Math.round(view.dist)},${view.yaw.toFixed(3)},${view.pitch.toFixed(3)}`; if (h !== hash) { hash = h; try { history.replaceState(null, '', h); } catch {} } }
   }
-  const homes = { PATH: home, MN: { x: 50000, y: 49000, dist: Math.min(420000, 165000 * Math.max(1, 1.1 / wide)), yaw: 0, pitch: .5 } };
+  const homes = { PATH: home, MN: { x: 50000, y: 49000, dist: Math.min(420000, 165000 * Math.max(1, 1.1 / wide)), yaw: 0, pitch: .5 }, SUB: { x: 9200, y: -1500, dist: Math.min(90000, 56000 * Math.max(1, .95 / wide)), yaw: 0, pitch: .55 } };
   function frameUp() { lock = false; const h = homes[sys]; Object.assign(goal, h); if (sys === 'MN' && phone.matches) goal.x = 48000; pitch(h.pitch); }
 
-  /* ---------- Metro-North loads after the PATH map is up ---------- */
-  async function region() {
-    const [mnet, msched, g, st, b] = await Promise.all(['mnr-network', 'mnr-schedule', 'mnr-ground', 'mnr-streets', 'mnr-buildings'].map(load));
-    const m = metroNorth(mnet, msched); Object.assign(ST, m.stations); Object.assign(seqs, m.seqs);
-    await scene.addRegion(m, { ground: g, streets: st, buildings: b });
-    for (const k of m.keys) { serves[k] = ST[k].lines; tag(k); }
-    const gct = m.keys.find(k => ST[k].name === 'Grand Central'); ALIAS[gct] = 'gct midtown 42nd street'; WALKS['33S'] = [[gct, 1200]]; WALKS[gct] = [['33S', 1200]];
-    const busy = [...m.keys].sort((p, q) => ST[q].n - ST[p].n), hubs = ['Grand Central', 'Poughkeepsie', 'New Haven', 'Stamford', 'White Plains', 'Croton-Harmon', 'Southeast', 'Bridgeport', 'Wassaic', 'Danbury', 'Beacon', 'New Canaan', 'Harlem–125th Street'].map(n => m.keys.find(k => ST[k].name === n));
-    rank = [gct, ...rank, ...busy.filter(k => k !== gct)]; wideRank = [...hubs, 'NWK', ...busy.filter(k => !hubs.includes(k)), ...PATHS.filter(k => k !== 'NWK')]; order.push(...m.keys);
-    mn = m; mnState = 'ready'; mnDirty = true; if (!tracked) recall();
-    try { const s = JSON.parse(localStorage.getItem('pathwaze-trip')); if (ST[s[0]] && ST[s[1]]) [from, to] = s; } catch {}
-    refresh(); resolve(); scene.highlight(mode.line); render(true); pullMN(); mnNotices = await metroNorthAlerts();
+  /* ---------- the rest loads once the PATH map is up ---------- */
+  function join(R, state) { // a railroad is ready to use
+    Object.assign(ST, R.stations); Object.assign(seqs, R.seqs); for (const k of R.keys) { serves[k] = ST[k].lines; tag(k); } order.push(...R.keys); state();
+    for (const k of R.keys) dim(tags[k]); // measure the names all at once
+    // changing trains on foot: stations of different railroads close to each other
+    for (const a of order) for (const b of R.keys) { const m = Math.hypot(ST[a].x - ST[b].x, ST[a].y - ST[b].y); if (ST[a].sys !== ST[b].sys && m < 420) { const sec = Math.round((90 + m * 1.05) / 60) * 60; (WALKS[a] ||= []).push([b, sec]); (WALKS[b] ||= []).push([a, sec]); } }
+    ranking(); if (!tracked) recall(); lastTrip(); refresh(); resolve(); scene.highlight(mode.line); render(true);
   }
-  region().catch(e => { console.error(e); mnState = 'failed'; render(true); });
+  async function loadSubway() {
+    const s = subway(...await Promise.all(['sub-network', 'sub-schedule'].map(load))); await scene.addRailroad('SUB', s);
+    for (const [a, b, sec] of s.walks) (WALKS[a] ||= []).push([b, sec]);
+    join(s, () => { sub = s; subState = 'ready'; subDirty = true; }); pullSub(); subNotices = await mtaAlerts('subway-alerts');
+  }
+  async function loadMetroNorth() {
+    const m = metroNorth(...await Promise.all(['mnr-network', 'mnr-schedule'].map(load))); await scene.addRailroad('MN', m);
+    const gct = m.keys.find(k => m.stations[k].name === 'Grand Central'); ALIAS[gct] = 'gct midtown 42nd street'; WALKS['33S'] = [...(WALKS['33S'] || []), [gct, 1200]]; WALKS[gct] = [...(WALKS[gct] || []), ['33S', 1200]];
+    join(m, () => { mn = m; mnState = 'ready'; mnDirty = true; }); pullMN(); mnNotices = await mtaAlerts('mnr-alerts');
+  }
+  async function loadCity() {
+    const [g, st] = await Promise.all(['region-ground', 'region-streets'].map(load)); await scene.addLand({ ground: g, streets: st });
+    await scene.addTown(await load('sub-buildings'), 4); await scene.addTown(await load('mnr-buildings'), 2);
+  }
+  const failed = set => e => { console.error(e); set?.(); render(true); };
+  loadSubway().catch(failed(() => { subState = 'failed'; })); loadMetroNorth().catch(failed(() => { mnState = 'failed'; })); loadCity().catch(failed());
   pullAlerts(); refresh(); resolve(); render(true); layout(); requestAnimationFrame(frame); pull();
 }
 start().catch(e => { console.error(e); $('view').innerHTML = '<p class="card note">The map could not load. Reload the page to try again. It needs a browser with WebGL turned on.</p>'; $('state').textContent = 'Not loaded'; });

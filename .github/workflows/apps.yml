@@ -54,19 +54,28 @@ jobs:
       - run: npm run sync
       - name: Build for the simulator
         run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
-      - name: Open it on an iPhone and an iPad
+      - name: Start an iPhone and an iPad
+        timeout-minutes: 12
         run: |
           mkdir -p shots
-          for kind in 'iPhone.*Pro Max' 'iPad Pro 13'; do
-            line=$(xcrun simctl list devices available | grep -E "$kind" | tail -1); id=$(echo "$line" | grep -oE '[0-9A-F-]{36}'); echo "$line"
-            name=$(echo "$kind" | cut -c1-6); xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+          pick() { xcrun simctl list devices available | grep -E "$1" | tail -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}'; }
+          echo "PHONE=$(pick 'iPhone.*Pro Max')" >> "$GITHUB_ENV"; echo "PAD=$(pick 'iPad Pro 13')" >> "$GITHUB_ENV"
+          for id in "$(pick 'iPhone.*Pro Max')" "$(pick 'iPad Pro 13')"; do
+            xcrun simctl boot "$id"; perl -e 'alarm shift; exec @ARGV' 300 xcrun simctl bootstatus "$id" > /dev/null || echo "$id is slow to start"
             xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 || true
-            xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
-            xcrun simctl launch --terminate-running-process "$id" io.github.baesrll.pathwaze
-            sleep 60; xcrun simctl io "$id" screenshot "shots/$name.png"
-            xcrun simctl spawn "$id" log show --last 2m --style compact --predicate 'process == "App"' | grep -iE '\[error\]|\[log\]|⚡|JS Eval' | tail -40 || true
-            xcrun simctl shutdown "$id"
           done
+      - name: Open the app on both
+        timeout-minutes: 8
+        run: |
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          for id in "$PHONE" "$PAD"; do
+            limit 90 xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
+            limit 60 xcrun simctl launch "$id" io.github.baesrll.pathwaze
+          done
+          sleep 60
+          limit 60 xcrun simctl io "$PHONE" screenshot shots/iphone.png; limit 60 xcrun simctl io "$PAD" screenshot shots/ipad.png
+          # still running after a minute?
+          for id in "$PHONE" "$PAD"; do limit 30 xcrun simctl spawn "$id" launchctl list | grep io.github.baesrll.pathwaze; done
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: iphone-screenshots, path: apps/ios/shots }

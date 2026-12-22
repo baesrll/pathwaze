@@ -51,12 +51,13 @@ export function createScene(canvas, net, city) {
 
   /* buildings: 8 bytes a vertex: x*2, height*2, z*2, brightness */
   const bm = new THREE.ShaderMaterial({
-    uniforms: { ...U, uC: (tint.bld = { value: C('#fff') }), uS: (tint.shade = { value: C('#000') }), uL: (tint.pane = { value: C('#fff') }), uLit: (U.uLit = { value: 1 }) }, transparent: true, side: THREE.DoubleSide,
+    uniforms: { ...U, uC: (tint.bld = { value: C('#fff') }), uS: (tint.shade = { value: C('#000') }), uL: (tint.pane = { value: C('#fff') }), uLit: (U.uLit = { value: 1 }), uCut: (U.uCut = { value: 0 }) }, transparent: true, side: THREE.DoubleSide,
     vertexShader: `attribute vec4 aP; varying float vD,vS,vH; varying vec3 vP; void main(){ vP=aP.xyz*.5; vec4 p=modelViewMatrix*vec4(vP,1.); vD=-p.z; vS=aP.w*.001; vH=aP.y*.5; gl_Position=projectionMatrix*p; }`,
     // lit windows: a grid on each wall, some on, blending to an even glow when too small to see
-    fragmentShader: `uniform vec3 uC,uS,uL; uniform float uUnder,uLit; varying float vS,vH; varying vec3 vP; ${FOG}
+    fragmentShader: `uniform vec3 uC,uS,uL; uniform float uUnder,uLit,uCut; varying float vS,vH; varying vec3 vP; ${FOG}
       float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       void main(){
+        if(vD<uCut) discard; // nothing stands between you and a train you are following
         float s=vS>.99?1.:vS*(.72+.28*smoothstep(0.,45.,vH)); vec3 c=mix(uS,uC,s);
         vec3 n=cross(dFdx(vP),dFdy(vP)); vec2 g=vec2(dot(vP.xz,normalize(vec2(-n.z,n.x)+1e-6))/6.,vP.y/5.); float w=max(fwidth(g.x),fwidth(g.y));
         if(vS<.99){ vec2 q=fract(g); float on=step(.5,rnd(mod(floor(g),289.)+floor(vP.y/40.)))*step(.22,q.x)*step(q.x,.78)*step(.25,q.y)*step(q.y,.8);
@@ -86,7 +87,7 @@ export function createScene(canvas, net, city) {
   addBuildings(city.buildings, 1);
 
   /* line ribbons: constant on-screen weight, side by side where lines share track */
-  const paths = {}, ribbons = {};
+  const paths = {}, ribbons = []; // ribbons: { lines, ms }, the lines drawn by a set of meshes
   for (const [k, p] of Object.entries(net.paths)) {
     const n = p.x.length, s = [0], hx = [], hy = [];
     for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(p.x[i] - p.x[i - 1], p.y[i] - p.y[i - 1]);
@@ -109,44 +110,74 @@ export function createScene(canvas, net, city) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(r, 4)); g.setIndex(ix);
     const ms = [new THREE.Mesh(g, glowMat({ value: C(LINES[line].colors[0]) })), new THREE.Mesh(g, ribbonMat(tint.casing, .82)), new THREE.Mesh(g, ribbonMat({ value: C(LINES[line].colors[0]) }, .5))];
     ms.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = i; over.add(m); });
-    (ribbons[line] ||= []).push(...ms);
+    ribbons.push({ lines: line === 'JSQ_33' || line === 'HOB_33' ? [line, 'JSQ_33_HOB'] : [line], ms });
   }
 
-  /* Metro-North, added once the first map is up */
-  const GAP = 1.75; // space between its lines on shared track, in line widths
-  const lane = (n, side = 0) => (n * GAP + side) / 1.1 - .56; // to the units ribbonMat uses
+  /* the other railroads, added once the first map is up */
+  // gap: space between lines on shared track; side: how far trains keep to the right; both in line widths
+  const KINDS = {
+    MN: { gap: 1.75, side: .62, fill: .76, casing: 1.1, order: 0, round: true, big: s => s.n > 300 || s.lines.length > 1, dots: [2.1, 1.25] },
+    SUB: { gap: 1.05, side: .2, fill: .46, casing: .62, order: -3, big: s => s.n > 1100, dots: [1.5, .8] }, // painted under the other two
+  };
+  const lane = (n, gap, side = 0) => (n * gap + side) / 1.1 - .56; // to the units ribbonMat uses
   const deep = (x, y) => (x < 9500 && y < 6600 ? -14 * Math.min(1, (6600 - y) / 500) : 0); // the Park Avenue tunnel, to 97th Street
-  function unpack(p, side) {
+  function unpack(p, K, side = 0) {
     let q = undelta(p.p).map((v, i) => [v.x, v.y, p.n[i]]); const long = q => q.reduce((t, v, i) => t + (i ? Math.hypot(v[0] - q[i - 1][0], v[1] - q[i - 1][1]) : 0), 0), was = long(q);
-    for (let k = 0; k < 2; k++) q = q.flatMap((v, i) => { // round off the corners
+    if (K.round) for (let k = 0; k < 2; k++) q = q.flatMap((v, i) => { // round off the corners
       if (!i || i === q.length - 1) return [v]; const cut = o => { const L = Math.hypot(o[0] - v[0], o[1] - v[1]) || 1, f = Math.min(.25, 60 / L); return v.map((c, j) => c + (o[j] - c) * f); }; return [cut(q[i - 1]), cut(q[i + 1])];
     });
     const n = q.length, x = q.map(v => v[0]), y = q.map(v => v[1]), s = [0], hx = [], hy = [];
     for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]);
     for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), L = Math.hypot(x[b] - x[a], y[b] - y[a]) || 1; hx[i] = (x[b] - x[a]) / L; hy[i] = (y[b] - y[a]) / L; }
-    return { x, y, s, hx, hy, z: x.map((v, i) => deep(v, y[i])), lane: q.map(v => lane(v[2], side)), fit: s[n - 1] / (was || 1) };
+    let z;
+    if (p.z) { // [in tunnel at the start?, then the points where that changes], sloped over a few hundred metres
+      let on = p.z[0], k = 1; const flat = x.map((_, i) => { if (i === p.z[k]) { on = !on; k++; } return on ? -12 : 0; });
+      let a = 0, b = 0, sum = 0; z = flat.map((_, i) => { while (b < n && s[b] <= s[i] + 150) sum += flat[b++]; while (s[a] < s[i] - 150) sum -= flat[a++]; return sum / (b - a); });
+    } else z = x.map((v, i) => deep(v, y[i]));
+    return { x, y, s, hx, hy, z, lane: q.map(v => lane(v[2], K.gap, side)), fit: s[n - 1] / (was || 1) };
   }
-  let far = null; // its stations: { keys, ink, face }
-  async function addRegion(mn, { ground, streets, buildings }) {
-    const rest = () => new Promise(f => setTimeout(f, 0)); // keep the map moving while this loads
+  // the ground around them
+  async function addLand({ ground, streets }) {
     // open sea past the edge of the mapped area, roughly
-    const sea = [[8000, -17000, 8000, -36000, 7000, -80000, -7000, -130000, -40000, -170000, -75000, -7e5, 7e5, -7e5, 7e5, 70000, 173000, 62000, 173000, -36000, 23000, -36000, 23000, -17000]].map(p => [p.map((v, i) => i < 2 ? v : v - p[i - 2])]);
+    const sea = [[23000, -36000, 7000, -80000, -7000, -130000, -40000, -170000, -75000, -7e5, 7e5, -7e5, 7e5, 70000, 173000, 62000, 173000, -36000]].map(p => [p.map((v, i) => i < 2 ? v : v - p[i - 2])]);
     flat('water', polyGeo([...ground.water, ...sea]), 1); await rest(); flat('park', polyGeo(ground.park), 2); await rest();
     near.push(flat('minor', lineGeo(streets.minor), 3, true)); local.push(flat('minor', lineGeo(streets.street), 3, true)); flat('major', lineGeo(streets.major), 4, true); flat('rail', lineGeo(streets.rail), 5, true); await rest();
-    const shapes = [];
-    for (const p of Object.values(mn.info)) Object.defineProperty(paths, p.path, { configurable: true, enumerable: true, get() { const q = (shapes[p.shape] ||= unpack(mn.shapes[p.shape], .62)), v = { ...q, at: p.at.map(d => d * q.fit) }; Object.defineProperty(paths, p.path, { value: v }); return v; } }); // unpacked when a train first uses it
-    for (const piece of mn.draw) {
-      const p = unpack(piece), v = [], r = [], ix = [], color = { value: C(LINES[piece.l].colors[0]) };
-      for (let i = 0; i < p.x.length; i++) { for (const e of [-1, 1]) { v.push(p.x[i], p.z[i], -p.y[i]); r.push(p.hy[i], p.hx[i], p.lane[i], e); } if (i) { const a = i * 2; ix.push(a - 2, a - 1, a, a - 1, a + 1, a); } }
+  }
+  const rest = () => new Promise(f => setTimeout(f, 0)); // keep the map moving while this loads
+  async function addTown(buildings, k) { for (const b of buildings) { addBuildings(b, k); if (town.children.length % 12 === 0) await rest(); } }
+  const systems = []; // their stations: { keys, ink, face, K }
+  async function addRailroad(sys, R) {
+    const K = KINDS[sys], shapes = [], shape = i => (shapes[i] ||= unpack(R.shapes[i], K, K.side));
+    const lazy = p => Object.defineProperty(paths, p.path, { configurable: true, enumerable: true, get() { // unpacked when a train first uses it
+      const q = shape(p.shape), v = { ...q, at: p.at.map(d => d * q.fit) }; Object.defineProperty(paths, p.path, { value: v }); return v;
+    } });
+    for (const p of Object.values(R.info)) lazy(p);
+    R.track = p => { // the path a train runs on; a detour is joined up from pieces of the others
+      if (p.path in paths) return; const o = { x: [], y: [], z: [], lane: [] }, at = [0]; let total = 0;
+      for (const leg of p.legs) {
+        for (const e of leg) {
+          const q = shape(e.shape), L = q.s, cut = d => { let i = 1; while (i < L.length - 1 && L[i] < d) i++; const f = (d - L[i - 1]) / (L[i] - L[i - 1] || 1); return [i, k => q[k][i - 1] + (q[k][i] - q[k][i - 1]) * f]; }, [i, A] = cut(e.a), [j, B] = cut(e.b);
+          const add = (x, y, z, l) => { const n = o.x.length, d = n ? Math.hypot(x - o.x[n - 1], y - o.y[n - 1]) : 0; if (n && d < 1) return; total += d; o.x.push(x); o.y.push(y); o.z.push(z); o.lane.push(l); };
+          add(...['x', 'y', 'z', 'lane'].map(A)); for (let k = i; k < j; k++) add(q.x[k], q.y[k], q.z[k], q.lane[k]); add(...['x', 'y', 'z', 'lane'].map(B));
+        }
+        at.push(total);
+      }
+      const n = o.x.length, s = [0], hx = [], hy = []; for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(o.x[i] - o.x[i - 1], o.y[i] - o.y[i - 1]);
+      for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), L = Math.hypot(o.x[b] - o.x[a], o.y[b] - o.y[a]) || 1; hx[i] = (o.x[b] - o.x[a]) / L; hy[i] = (o.y[b] - o.y[a]) / L; }
+      paths[p.path] = { ...o, s, hx, hy, at };
+    };
+    const sets = {}; for (const d of R.draw) (sets[d.l + (d.r || '')] ||= []).push(d); // one set of meshes for track used by the same lines
+    for (const group of Object.values(sets)) {
+      const v = [], r = [], ix = [], color = { value: C(LINES[group[0].l].colors[0]) };
+      for (const piece of group) { const p = unpack(piece, K); for (let i = 0; i < p.x.length; i++) { const a = v.length / 3; for (const e of [-1, 1]) { v.push(p.x[i], p.z[i], -p.y[i]); r.push(p.hy[i], p.hx[i], p.lane[i], e); } if (i) ix.push(a - 2, a - 1, a, a - 1, a + 1, a); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(r, 4)); g.setIndex(ix);
-      const ms = [new THREE.Mesh(g, glowMat(color)), new THREE.Mesh(g, ribbonMat(tint.casing, 1.1)), new THREE.Mesh(g, ribbonMat(color, .76))];
-      ms.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = i; over.add(m); }); (ribbons[piece.l] ||= []).push(...ms);
+      const ms = [new THREE.Mesh(g, glowMat(color)), new THREE.Mesh(g, ribbonMat(tint.casing, K.casing)), new THREE.Mesh(g, ribbonMat(color, K.fill))];
+      ms.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = K.order + i; over.add(m); }); ribbons.push({ lines: group[0].r || [group[0].l], ms });
     }
-    const ink = new THREE.InstancedMesh(disc, inkMat, mn.keys.length), face = new THREE.InstancedMesh(disc, faceMat, mn.keys.length); ink.renderOrder = 4; face.renderOrder = 5;
+    const ink = new THREE.InstancedMesh(disc, inkMat, R.keys.length), face = new THREE.InstancedMesh(disc, faceMat, R.keys.length); ink.renderOrder = K.order < 0 ? 2.4 : 4; face.renderOrder = ink.renderOrder + (K.order < 0 ? .1 : 1);
     for (const m of [ink, face]) { m.frustumCulled = false; over.add(m); }
-    for (const k of mn.keys) { const s = mn.stations[k]; stops[k] = { x: s.x, z: -s.y, d: s.z, big: s.n > 300 || s.lines.length > 1 }; }
-    far = { keys: mn.keys, ink, face };
-    for (const b of buildings) { addBuildings(b, 2); if (town.children.length % 12 === 0) await rest(); }
+    for (const k of R.keys) { const s = R.stations[k]; stops[k] = { x: s.x, z: -s.y, d: s.z, big: K.big(s) }; }
+    systems.push({ keys: R.keys, ink, face, K });
   }
 
   /* stations */
@@ -167,7 +198,7 @@ export function createScene(canvas, net, city) {
   const glow = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: C('#ffffff'), depthTest: false, transparent: true, opacity: .3 })); glow.visible = false; glow.renderOrder = 6; over.add(glow);
 
   /* trains: see cars.js for what they look like */
-  const MAX = 1600, fleet = carShapes().map(geo => {
+  const MAX = 4200, fleet = carShapes().map(geo => {
     const g = geo.clone(), look = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), part = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2); g.setAttribute('aLook', look); g.setAttribute('aPart', part);
     const m = new THREE.InstancedMesh(g, carMat, MAX); m.frustumCulled = false; m.renderOrder = 8; over.add(m); return { m, look, part, n: 0 };
   });
@@ -197,7 +228,7 @@ export function createScene(canvas, net, city) {
     // At Hoboken a train pulls in, then backs out: keep all its cars on one side of the turn.
     fold(t, len) { const turn = t.line === 'JSQ_33_HOB' && reversal(t.path); return !turn ? t.s : t.s <= turn ? Math.min(t.s, turn - 22 - len / 2) : Math.max(t.s, turn + 22 + len / 2); },
     lighter() { sharp = 1; api.resize(); },
-    paths, view, goal, stops, addRegion,
+    paths, view, goal, stops, addLand, addTown, addRailroad,
     theme(name) {
       pal = PALS[name]; for (const k in tint) tint[k].value.copy(C(pal[k]));
       sky.copy(C(pal.sky)); U.uDeep.value.copy(C(pal.under)); inkMat.color.copy(C(pal.ink)); halo.material.color.copy(C(pal.ring)); glow.material.color.copy(C(pal.ring)); U.uLit.value = pal.lit; uGl.value = pal.glow;
@@ -206,7 +237,7 @@ export function createScene(canvas, net, city) {
     nudge: () => place(),
     pad(x, y) { cam.setViewOffset(W, H, -x, y, W, H); },
     underground(on) { if (on !== undefined) underGoal = on ? 1 : 0; return underGoal; },
-    highlight(line) { for (const k in ribbons) ribbons[k].forEach(m => { m.material.uniforms.uA.value = !line || line === k || (line === 'JSQ_33_HOB' && (k === 'JSQ_33' || k === 'HOB_33')) ? 1 : .12; }); },
+    highlight(line) { for (const { lines, ms } of ribbons) for (const m of ms) m.material.uniforms.uA.value = !line || lines.includes(line) ? 1 : .12; },
     mark(q) { // pulsing ring under the tracked train
       halo.visible = glow.visible = !!q && view.dist > 700; if (!q) return; // up close the train speaks for itself
       const base = Math.max(75, view.dist * .032), k = q.t % 2 / 2; for (const m of [halo, glow]) m.position.set(q.x, q.h, q.z);
@@ -231,23 +262,28 @@ export function createScene(canvas, net, city) {
       const z = Math.min(1, Math.max(0, Math.log(view.dist / 15000) / 2.2)); // thinner lines from far off, so shared track stays readable
       U.uW.value = Math.max(3.4, view.dist * (.0036 - .0017 * z) * Math.min(1.5, Math.max(1, 900 / H)));
       U.uSlim.value = 1 - .62 * Math.min(1, Math.max(0, (900 - view.dist) / 600)); // slimmer lines up close, so the trains stand out
-      U.uFog.value.set(view.dist * 1.5 + 2500, view.dist * 4.5 + 8000); bm.depthWrite = under < .5; place();
+      U.uFog.value.set(view.dist * 1.5 + 2500, view.dist * 4.5 + 8000); bm.depthWrite = under < .5; U.uCut.value = view.dist < 700 ? view.dist * .82 : 0; place();
       town.visible = view.dist < 26000; for (const m of near) m.visible = view.dist < 45000; for (const m of local) m.visible = view.dist < 16000;
       const w = U.uW.value;
       for (const c of codes) { const s = stops[c]; s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (c === focus ? 2.7 : z > .3 ? 1.25 : 1.9)); }
       stems.scale.y = Math.max(1e-4, U.uEx.value); stems.visible = under > .02; you.scale.setScalar(w * 2);
-      if (far) for (let i = 0; i < far.keys.length; i++) {
-        const k = far.keys[i], q = stops[k], e = w * (k === focus ? 2.9 : z > .15 ? (q.big ? 2.1 : 1.25) : 1.9); V.set(q.x, q.d * U.uEx.value, q.z); Q.identity();
-        far.ink.setMatrixAt(i, M.compose(V, Q, S.setScalar(e))); far.face.setMatrixAt(i, M.compose(V, Q, S.setScalar(e * .66)));
+      for (const { keys, ink, face, K } of systems) {
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i], q = stops[k], e = w * (k === focus ? 2.9 : z > .15 ? K.dots[q.big ? 0 : 1] : K === KINDS.SUB ? 1.25 : 1.9); V.set(q.x, q.d * U.uEx.value, q.z); Q.identity();
+          ink.setMatrixAt(i, M.compose(V, Q, S.setScalar(e))); face.setMatrixAt(i, M.compose(V, Q, S.setScalar(e * .66)));
+        }
+        ink.instanceMatrix.needsUpdate = face.instanceMatrix.needsUpdate = true;
       }
-      if (far) far.ink.instanceMatrix.needsUpdate = far.face.instanceMatrix.needsUpdate = true;
       // close up, trains are detailed and nearly life size; from far off each is a short solid bar around its line colour, big enough to see and tap
       const plain = Math.min(1, Math.max(0, (view.dist - 2200) / 1200)), night = Math.max(pal.lit === 1 ? 1 : 0, under);
       carMat.uniforms.uPlain.value = plain; carMat.uniforms.uNight.value = night; carMat.uniforms.uBody.value.copy(C(under > .5 ? '#ffffff' : pal.train)); poolMat.uniforms.uNight.value = night; poolMat.uniforms.uA.value = 1 - plain;
       for (const f of fleet) f.n = 0; let np = 0;
       for (const t of trains) {
-        const L = LINES[t.line], mn = L.sys === 'MN', own = mn ? 25.9 : 15.5, base = mn ? 3.2 : 2.9, wide = Math.max(base, w * (1.5 + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
-        const cars = view.dist > 9000 ? 3 : all, len = Math.max(all * own * (mn ? Math.min(grow, 1.5) : grow), wide * 2.6) / cars, tall = Math.min(wide * 1.15, (mn ? 4.2 : 3.7) * (wide / base) ** .8) * (1 - plain * .6), lift = t.id === t.follow ? 1.12 : 1, col = C(L.colors[0]); t.len = len * cars;
+        const L = LINES[t.line], mn = L.sys === 'MN', sub = L.sys === 'SUB', own = mn ? 25.9 : sub ? L.car : 15.5, base = mn ? 3.2 : sub && L.car < 16 ? 2.7 : sub ? 3.05 : 2.9, wide = Math.max(base, w * (sub ? 1 - plain * .22 + z * .3 : 1.5 + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
+        const cars = view.dist > 9000 ? (sub && view.dist > 24000 ? 1 : 3) : all, len = Math.max(all * own * (mn ? Math.min(grow, 1.5) : grow), wide * 2.6) / cars, tall = Math.min(wide * 1.15, (mn ? 4.2 : 3.7) * (wide / base) ** .8) * (1 - plain * .6), lift = t.id === t.follow ? 1.12 : 1, col = C(L.colors[0]); t.len = len * cars;
+        { // out of sight: skip the detail
+          const q = api.at(t.path, t.s), d = Math.hypot(q.x - view.x, -q.z - view.y); if (d > view.dist * 1.2 + 400) { V.set(q.x, q.h, q.z).project(cam); if (Math.abs(V.x) > 1.3 || Math.abs(V.y) > 1.3 || V.z > 1) continue; }
+        }
         const turn = t.line === 'JSQ_33_HOB' && reversal(t.path), entering = turn && t.s <= turn; t.s = api.fold(t, t.len);
         const end = entering ? turn - 22 : paths[t.path].s.at(-1), start = turn && !entering ? turn + 22 : 0;
         for (let c = 0; c < cars; c++) {
@@ -258,14 +294,15 @@ export function createScene(canvas, net, city) {
           E.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (flip ? Math.PI : 0), Math.atan(q.slope) * (flip ? -1 : 1), 'YXZ'); Q.setFromEuler(E);
           const two = L.colors[1] && c % 2 ? C(L.colors[1]) : col;
           V.set(q.x, q.h, q.z); S.set(len * (.965 + plain * .055), tall, wide * lift); f.m.setMatrixAt(f.n, M.compose(V, Q, S));
-          f.look.setXYZW(f.n, two.r, two.g, two.b, loco ? 3 : mn ? (t.loco ? 2 : 1) : 0); f.part.setXY(f.n, first ? 1 : last ? -1 : 0, own); f.n++;
+          f.look.setXYZW(f.n, two.r, two.g, two.b, loco ? 3 : mn ? (t.loco ? 2 : 1) : sub ? 4 : 0); f.part.setXY(f.n, first ? 1 : last ? -1 : 0, own); f.n++;
           if (plain < 1) {
             S.set(len * 1.06, 1, wide * lift * 1.7); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 0);
             if (first && night > .3) { const r = 60 * grow; V.set(q.x + Math.cos(E.y) * (len / 2 + r / 2), q.h + .1, q.z - Math.sin(E.y) * (len / 2 + r / 2)); S.set(r, 1, wide * 4); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 1); }
           }
         }
       }
-      for (const f of fleet) { f.m.count = f.n; f.m.instanceMatrix.needsUpdate = f.look.needsUpdate = f.part.needsUpdate = true; } pool.count = np; pool.instanceMatrix.needsUpdate = pk.needsUpdate = true;
+      const send = (at, n) => { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = n > 0; }; // only what is in use
+      for (const f of fleet) { f.m.count = f.n; send(f.m.instanceMatrix, f.n); send(f.look, f.n); send(f.part, f.n); } pool.count = np; send(pool.instanceMatrix, np); send(pk, np);
       gl.clear(); gl.render(world, cam); gl.clearDepth(); gl.render(over, cam);
     },
   };
