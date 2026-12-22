@@ -1,1 +1,43 @@
-# pathwaze
+# Pathwaze
+
+A 3D map of every PATH train, inspired by [Subwaze](https://subwaze.io/).
+Plain HTML, CSS and JavaScript. There is no build step.
+
+## Run it
+
+    node server.mjs
+
+Open http://localhost:8000. It needs Node 18 or later and nothing else.
+
+## Put it online
+
+The Port Authority's feed can't be read directly by a web page on another site, so live trains need a small relay.
+Two are included:
+
+- **Cloudflare Pages**: connect this repository, with no framework, no build command, and `/` as the output directory. `functions/` becomes the relay by itself, and every push to `main` updates the site.
+- **Any Node host**: run `node server.mjs`. It uses the `PORT` variable if one is set.
+
+On a host that only serves files, such as GitHub Pages, the app tries the community API at `path.api.razza.dev`.
+If nothing answers, it shows "Estimated times" and follows a typical timetable.
+
+## How trains are placed
+
+PATH publishes arrival times, not train positions or train numbers. `reconstruct()` in `js/trains.js` chains arrivals
+at successive stations into trains, then places each one between stations.
+
+Tap a train to track it. Because the feed has no train numbers, a tracked train is matched again by line and timing at each update.
+
+## Limits
+
+- Estimated weekday frequencies come from PATH's 2019 timetable. Weekend daytime frequencies follow the May 2026 service change.
+- Tunnel depths are approximate, and drawn seven times deeper than life.
+- Service alerts need the relay. Without it, the panel links to PATH's alerts page.
+
+## Files
+
+- `js/scene.js` 3D map, `js/main.js` interface, `js/trains.js` trains and trip planner, `js/feed.js` live data and alerts
+- `server.mjs`, `functions/` the feed relay
+- `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps
+- `vendor/` three.js 0.185 (MIT)
+
+Map data © OpenStreetMap contributors (ODbL), Overture Maps Foundation. Not affiliated with the Port Authority or PATH.
