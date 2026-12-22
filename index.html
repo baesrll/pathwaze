@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Pathwaze</title>
-<meta name="claude:search" content="A 3D map of the PATH trains between New Jersey and Manhattan and the Metro-North trains from Grand Central to the Hudson Valley and Connecticut. Trains move along the real tracks over a model of the city. Tap a station for arrivals each way, tap a train to track it with a countdown to its next stop, plan a trip between any two PATH or Metro-North stations, open the NYPD transit police scanner, or go underground to see the tunnels. A live transit map or train tracker, with a daytime map or a night city with lit windows.">
+<meta name="claude:search" content="A 3D map of the New York City subway, the PATH trains between New Jersey and Manhattan, and the Metro-North trains from Grand Central to the Hudson Valley and Connecticut. Trains move along the real tracks over a model of the city. Tap a station for arrivals each way, tap a train to track it with a countdown to its next stop, plan a trip between any two stations, open the NYPD transit police scanner, or go underground to see the tunnels. A live transit map or train tracker, with a daytime map or a night city with lit windows.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Every PATH and Metro-North train on a 3D map, from Newark and Hoboken to Poughkeepsie, Wassaic and New Haven.">
+<meta name="description" content="Every PATH, New York City subway and Metro-North train on one live 3D map.">
 <meta name="theme-color" content="#f4f3ef">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pathwaze">
@@ -21,6 +21,7 @@
   <nav id="menu" aria-label="Pages">
     <button data-go="home" aria-current>Lines</button>
     <button data-go="alerts">Alerts</button>
+    <button data-go="reports">Reports</button>
     <button data-go="about">About</button>
   </nav>
   <button id="status" aria-expanded="false"><span id="state">Loading trains</span><span id="clock"></span></button>
@@ -36,6 +37,7 @@
   <div id="labels"></div>
   <p id="hint" role="status" hidden></p>
   <div id="tools" role="group" aria-label="Map view">
+    <button id="say" title="Report something you see" hidden><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.500h14v9.500H9.500L6 17v-3H3zM10 7v2.800M10 11.600v.1"/></svg><span>Report</span></button>
     <button id="air-go" aria-label="Start the stream view" title="Stream view"><svg viewBox="0 0 20 20" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="2.4" fill="#e5372e" stroke="none"/><path d="M6 14a5.6 5.6 0 0 1 0-8M14 6a5.6 5.6 0 0 1 0 8M3.2 16.8a9.6 9.6 0 0 1 0-13.6M16.8 3.2a9.6 9.6 0 0 1 0 13.6"/></svg></button>
     <button id="snd" aria-label="Train sounds and announcements" title="Sound" aria-pressed="false"><svg viewBox="0 0 20 20" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8v4h3l4 3.5v-11L6 8z"/><path d="M13 7.5a3.6 3.6 0 0 1 0 5M15.4 5a7 7 0 0 1 0 10"/></svg></button>
     <button id="under" aria-pressed="false">Underground</button>

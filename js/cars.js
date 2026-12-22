@@ -1,3 +1,4 @@
+import { LINES } from './trains.js';
 import * as THREE from '../vendor/three.module.min.js';
 // What the trains look like: car shapes one unit long, wide and tall, wearing drawings of the real thing. PATH runs PA-5
 // cars, and can be shown as the retired types it ran before. Metro-North runs M7A cars on the Hudson and Harlem Lines, M8 cars on the New Haven Line, and coaches with a
@@ -20,7 +21,7 @@ function hull(rings, HULL = BOXY, boxes = []) { // rings: [x, width, height abov
 const PANTO = [[-.075, .075, 1, 1.015, .20], [-.05, -.042, 1.015, 1.16, .02], [.042, .05, 1.015, 1.16, .02], [-.05, .05, 1.15, 1.165, .02], [-.008, .008, 1.165, 1.19, .30]];
 const M7 = [[-.5, 1, 1], [.472, 1, 1], [.492, .98, .97], [.5, .95, .93]], FLAT = [[-.5, 1, 1], [.5, 1, 1]];
 // The kinds of car, in the order the drawings use, and the shapes each is made of: [middle car, front car]
-export const KINDS = { PA5: 0, M7A: 1, COACH: 2, LOCO: 3, M8: 4, COACH_CT: 5, PA4: 6, PA1: 7, TUBES: 8 }, SHAPES = [[3, 4], [0, 1], [0, 1], [2, 2], [5, 1], [0, 1], [0, 6], [7, 8], [3, 4]];
+export const KINDS = { PA5: 0, M7A: 1, COACH: 2, LOCO: 3, M8: 4, COACH_CT: 5, PA4: 6, PA1: 7, TUBES: 8, SUB_A: 9, SUB_B: 10 }, SHAPES = [[3, 4], [0, 1], [0, 1], [2, 2], [5, 1], [0, 1], [0, 6], [7, 8], [3, 4], [0, 6], [0, 6]];
 // PA-1 to PA-3: the sides lean out to a waistline, then in again
 const HEX = [[.40, 0], [.40, .13], [.465, .15], [.5, .44], [.425, .86], [.30, .955], [0, 1], [-.30, .955], [-.425, .86], [-.5, .44], [-.465, .15], [-.40, .13], [-.40, 0]];
 const BLUNT = [[-.5, 1, 1], [.491, 1, 1], [.5, .97, .985]], BUMPER = [[.49, .507, .10, .165, .47], [.49, .52, .045, .095, .075]];
@@ -95,6 +96,18 @@ FRONTS[6] = oldFront('#eceeee', '#8d9299', GLASS, { r: 14, door: '#d3d6da', band
 FRONTS[7] = oldFront('#f0f1ee', '#8b9096', GLASS, { r: 26, door: '#e2e4e2', sign: 1, mark: 1, lamp: [112, 490, 36] });
 FRONTS[8] = oldFront('#22332b', '#101a15', '#83929c', { r: 4, door: '#1b2a23', lit: 1, chains: 1, lamp: [82, 66, 20] });
 
+// The subway: narrow cars for the numbered lines, wide ones for the lettered lines. The line's own badge is added on top, from badges().
+const subFront = (wide, low) => g => {
+  const f = g.createLinearGradient(0, 0, 640, 0); for (const [o, c] of [[0, '#a9afb6'], [.2, '#d2d5d9'], [.8, '#cdd0d4'], [1, '#a4aab1']]) f.addColorStop(o, c); g.fillStyle = f; g.fillRect(0, 0, 640, 585);
+  g.fillStyle = '#b1b6bc'; for (let y = 372; y < 520; y += 13) g.fillRect(0, y, 640, 3); block(g, wide ? 14 : 26, 98, wide ? 612 : 588, low - 98, 26, '#0f1216', '#8d939b', 4); block(g, 262, 4, 116, 92, 14, '#0c0e11', '#7d838b', 4);
+  both(g, 640, () => { block(g, wide ? 34 : 46, 120, wide ? 172 : 156, low - 144, 16, GLASS, '#39424e', 4); poly(g, [[64, low - 38], [116, 134], [146, 134], [94, low - 38]], SHINE); block(g, 40, 440, 132, 74, 16, '#14171c', '#e0e2e5', 5); ring(g, 148, 477, 13, '#7c1a1a'); });
+  steelDoor(g, 218, 104, 204, 481); block(g, 254, 126, 132, 206, 16, GLASS, '#eceef0', 7); poly(g, [[270, 318], [318, 140], [342, 140], [294, 318]], SHINE); ring(g, 320, 392, 21, '#0b4aa8', '#dfe3ea', 4); g.fillStyle = '#fff'; g.font = '700 17px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('MTA', 320, 393);
+  g.strokeStyle = '#3d434b'; g.lineWidth = 6; for (const y of [440, 492]) { g.beginPath(); g.moveTo(222, y); g.quadraticCurveTo(320, y + 34, 418, y); g.stroke(); } g.fillStyle = '#30353d'; g.fillRect(0, 548, 640, 37);
+};
+FRONTS[9] = subFront(false, 338); FRONTS[10] = subFront(true, 352);
+export const BADGES = Object.keys(LINES).filter(l => LINES[l].sys === 'SUB');
+const badges = () => picture(6 * 128, 5 * 128, g => { g.fillStyle = '#0c0e11'; g.fillRect(0, 0, 768, 640); BADGES.forEach((l, i) => { const x = i % 6 * 128 + 64, y = (i / 6 | 0) * 128 + 64, L = LINES[l]; ring(g, x, y, 58, L.colors[0]); g.fillStyle = L.on; g.font = `700 ${L.badge.length > 1 ? 46 : 88}px Arial, Helvetica, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(L.badge, x, y + 5); }); });
+
 const base = (g, flutes) => { // brushed steel
   const f = g.createLinearGradient(0, 0, 0, 259); f.addColorStop(0, '#dfe2e5'); f.addColorStop(.12, '#c6cace'); f.addColorStop(.55, '#b4b9bf'); f.addColorStop(.7, '#cdd0d4'); f.addColorStop(1, '#9fa5ac'); g.fillStyle = f; g.fillRect(0, 0, 1550, 259);
   for (let y = flutes; y < 250; y += 9) { g.fillStyle = '#8f959d'; g.fillRect(0, y, 1550, 2.4); g.fillStyle = '#e6e8ea'; g.fillRect(0, y + 2.4, 1550, 2); } g.fillStyle = '#9aa0a8'; g.fillRect(0, 24, 1550, 2.5);
@@ -132,6 +145,8 @@ const SIDES = [
     for (const x of [120, 775, 1430]) { block(g, x - 62, 32, 124, 228, 3, '#1b2a23', '#101a15', 5); g.fillStyle = '#101a15'; g.fillRect(x - 2, 32, 4, 228); glass(x - 48, 50, 36, 92); glass(x + 12, 50, 36, 92); }
     for (const s of [216, 872]) for (let i = 0; i < 6; i++) glass(s + i * 78, 46, 58, 96);
   },
+  g => { base(g, 150); for (const x of [270, 775, 1280]) doors(g, x, 70); for (const x of [522, 1028]) for (const o of [-158, 6]) pane(g, x + o, 54, 152, 84); pane(g, 60, 54, 120, 84); pane(g, 1370, 54, 120, 84); }, // numbered lines: three doors a side
+  g => { base(g, 150); for (const x of [206, 585, 965, 1344]) doors(g, x, 60); for (const x of [395, 775, 1154]) pane(g, x - 104, 54, 208, 84); pane(g, 44, 54, 86, 84); pane(g, 1420, 54, 86, 84); }, // lettered lines: four
 ];
 // The front of a PATH train as a small picture, for the train picker
 export function portrait(kind, w = 128) {
@@ -142,36 +157,37 @@ export function portrait(kind, w = 128) {
 }
 function drawings() {
   const FW = 640, FH = 585, SW = 2048, SH = 342; // fronts three to a row, sides one above the other
-  const fronts = picture(FW * 3, FH * 3, g => FRONTS.forEach((f, i) => { g.save(); g.translate(i % 3 * FW, (i / 3 | 0) * FH); g.beginPath(); g.rect(0, 0, FW, FH); g.clip(); f(g); g.restore(); }));
-  const sides = picture(SW, SH * 9, g => SIDES.forEach((f, i) => { g.save(); g.translate(0, i * SH); g.beginPath(); g.rect(0, 0, SW, SH); g.clip(); g.scale(SW / 1550, SH / 259); f(g); g.restore(); }));
+  const fronts = picture(FW * 3, FH * 4, g => FRONTS.forEach((f, i) => { g.save(); g.translate(i % 3 * FW, (i / 3 | 0) * FH); g.beginPath(); g.rect(0, 0, FW, FH); g.clip(); f(g); g.restore(); }));
+  const sides = picture(SW, SH * 11, g => SIDES.forEach((f, i) => { g.save(); g.translate(0, i * SH); g.beginPath(); g.rect(0, 0, SW, SH); g.clip(); g.scale(SW / 1550, SH / 259); f(g); g.restore(); }));
   const signs = picture(512, 5 * 160, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 512, 800); g.font = '700 118px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; ['WTC', '33 ST', 'HOBOKEN', 'JSQ', 'NEWARK'].forEach((t, i) => g.fillText(t, 256, i * 160 + 84, 480)); });
-  return { fronts, sides, signs };
+  return { fronts, sides, signs, badges: badges() };
 }
 
-// aLook: line colour, and the kind of car, from KINDS
+// aLook: line colour, and the kind of car, from KINDS. The subway's badge number goes where PATH's destination does
 // aPart: 1 for the front of the train, -1 for the back, 0 between; the car's real length in metres; and PATH's destination, from SIGNS
 export function carMaterial(C) {
-  const { fronts, sides, signs } = drawings();
+  const { fronts, sides, signs, badges } = drawings();
   return new THREE.ShaderMaterial({
-    uniforms: { uPlain: { value: 0 }, uNight: { value: 0 }, uBody: { value: C('#ffffff') }, uFronts: { value: fronts }, uSides: { value: sides }, uSigns: { value: signs } }, transparent: true, side: THREE.DoubleSide, // transparent only so it is painted after the lines
+    uniforms: { uPlain: { value: 0 }, uNight: { value: 0 }, uBody: { value: C('#ffffff') }, uFronts: { value: fronts }, uSides: { value: sides }, uSigns: { value: signs }, uBadges: { value: badges } }, transparent: true, side: THREE.DoubleSide, // transparent only so it is painted after the lines
     vertexShader: `attribute vec4 aLook; attribute vec3 aPart; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL,vT;
       void main(){ vP=position; vN=normal; vC=aLook.rgb; vK=aLook.a; vE=aPart.x; vL=aPart.y; vT=aPart.z;
         mat3 m=mat3(instanceMatrix); vec3 s=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])); vW=normalize(m*(normal/s));
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float uPlain,uNight; uniform vec3 uBody; uniform sampler2D uFronts,uSides,uSigns; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL,vT;
+    fragmentShader: `uniform float uPlain,uNight; uniform vec3 uBody; uniform sampler2D uFronts,uSides,uSigns,uBadges; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL,vT;
       float box(vec2 p,vec2 c,vec2 h){ vec2 d=abs(p-c)-h, w=fwidth(p)+1e-4; return (1.-smoothstep(-w.x,w.x,d.x))*(1.-smoothstep(-w.y,w.y,d.y)); }
       void main(){
-        float y=vP.y, z=vP.z, x=vP.x, k=floor(vK+.5); bool path=k<.5, old=k>5.5, blunt=path||old, tubes=k>7.5, coach=k==2.||k==5., loco=k==3., wired=k==4.; float self=0., front=0.;
+        float y=vP.y, z=vP.z, x=vP.x, k=floor(vK+.5); bool path=k<.5, old=k>5.5, blunt=path||old, tubes=k==8., sub=k>8.5, coach=k==2.||k==5., loco=k==3., wired=k==4.; float self=0., front=0.;
         // where this is on the drawings of the fronts, the sides and the sign
         vec2 fu=vec2(.5-z/(blunt?.97:1.),(y-.15)/(blunt?.837:.85)), su=(fu-vec2(.38,.86))/vec2(.25,.08), fc=clamp(fu,.004,.996), sc=clamp(vec2(.5+x*(loco?1.:sign(z)),(y-.15)/.7),.003,.985);
-        vec3 tf=texture2D(uFronts,vec2((mod(k,3.)+fc.x)/3.,(2.-floor(k/3.)+fc.y)/3.)).rgb, ts=texture2D(uSides,vec2(sc.x,(8.-k+sc.y)/9.)).rgb; float tg=texture2D(uSigns,vec2(su.x,(4.-floor(vT+.5)+clamp(su.y,.03,.97))/5.)).r;
+        vec3 tf=texture2D(uFronts,vec2((mod(k,3.)+fc.x)/3.,(3.-floor(k/3.)+fc.y)/4.)).rgb, ts=texture2D(uSides,vec2(sc.x,(10.-k+sc.y)/11.)).rgb; float tg=texture2D(uSigns,vec2(su.x,(4.-min(4.,floor(vT+.5))+clamp(su.y,.03,.97))/5.)).r;
         vec3 steel=vec3(.78,.80,.84), dark=vec3(.09,.10,.13), warm=vec3(1.,.86,.58), c=steel, lamp=vec3(0.);
         bool wrap=path&&vE!=0.&&x>.482&&y>.46;                                                                                  // PATH's blue runs a little way round the corner
         if(wired&&y>1.001) c=vec3(.20,.22,.26);                                                                                // pantograph
         else if(blunt&&x>.5005&&y<.17) c=vec3(.33,.35,.39)*(vN.x>.5&&y>.12&&y<.145?.55:1.);                                            // bumper and coupler
         else if((vE!=0.||loco)&&(blunt?vN.x>(path?.7:.45):vN.x>.12||x>(loco?.44:.4725))){                                                  // the front
-          c=y<.15?dark:tf; if(blunt&&!tubes&&all(greaterThan(su,vec2(0.)))&&all(lessThan(su,vec2(1.)))) lamp+=(path?vec3(1.,.16,.07):vec3(1.,.90,.66))*tg;
-          vec2 at=path?vec2(.283,.272):tubes?vec2(.361,.893):old?vec2(k<6.5?.330:.315,.286):coach?vec2(.34,.30):loco?vec2(.322,.29):vec2(.365,.36), m=blunt?vec2(2.9,3.7):vec2(3.2,4.2);
+          c=y<.15?dark:tf; if(blunt&&!tubes&&!sub&&all(greaterThan(su,vec2(0.)))&&all(lessThan(su,vec2(1.)))) lamp+=(path?vec3(1.,.16,.07):vec3(1.,.90,.66))*tg;
+          if(sub){ vec2 bu=(fu-vec2(.431,.838))/vec2(.138,.15); float n=floor(vT+.5); if(all(greaterThan(bu,vec2(0.)))&&all(lessThan(bu,vec2(1.)))){ vec3 b=texture2D(uBadges,vec2((mod(n,6.)+bu.x)/6.,(4.-floor(n/6.)+bu.y)/5.)).rgb; c=b; lamp+=b*.25*uNight; } }
+          vec2 at=path?vec2(.283,.272):sub?vec2(.375,.292):tubes?vec2(.361,.893):old?vec2(k<6.5?.330:.315,.286):coach?vec2(.34,.30):loco?vec2(.322,.29):vec2(.365,.36), m=blunt?vec2(2.9,3.7):vec2(3.2,4.2);
           float l=length((vec2(abs(z),y)-at)*m), r=tubes?.11:blunt?.17:.15, up=coach||loco?length((vec2(abs(z),y)-vec2(.045,.90))*m):9.;
           vec3 h=vE>0.?(path?vec3(1.,.72,.24):vec3(1.,.90,.62)):vec3(.95,.07,.05); front=1.; if(vE>0.) l=min(l,up); if(vE==0.) l=9.;
           float bulb=1.-smoothstep(r*.7,r,l); c=mix(c,vec3(0.),bulb);
@@ -181,7 +197,7 @@ export function carMaterial(C) {
         } else if(y<=.16&&abs(vN.x)<.6){                                                                                       // wheels and underframe
           c=vec3(.10,.11,.14); vec2 q=vec2((abs(x)-.34)*vL,(y-.06)*3.8); float two=min(length(q-vec2(-1.1,0.)),length(q-vec2(1.1,0.))); c=mix(vec3(.42,.44,.48),c,smoothstep(.34,.42,two));
         } else if(vN.y>.2||vN.x<.5&&y>.79){                                                                                    // the roof: ribbed steel, air conditioning or fans on top
-          float rib=fract(z*26.), blur=smoothstep(.25,.6,fwidth(z)*26.); c=wrap?vec3(.082,.337,.839):(tubes?vec3(.17,.23,.20):k>6.5?vec3(.88,.89,.88):vec3(.77,.79,.82))*(loco?.82:mix(.86+.14*step(.35,rib),.95,blur));
+          float rib=fract(z*26.), blur=smoothstep(.25,.6,fwidth(z)*26.); c=wrap?vec3(.082,.337,.839):(tubes?vec3(.17,.23,.20):k==7.?vec3(.88,.89,.88):vec3(.77,.79,.82))*(loco?.82:mix(.86+.14*step(.35,rib),.95,blur));
           if(loco){ float fan=min(min(length(vec2((x+.32)*8.,z*1.4)),length(vec2((x+.12)*8.,z*1.4))),length(vec2((x-.08)*8.,z*1.4))); c=mix(vec3(.16,.17,.20),c,smoothstep(.34,.38,fan)); }
           else if(!wrap&&!tubes) c=mix(c,vec3(.55,.57,.61)*(.88+.18*step(.5,fract(x*70.))),box(vec2(abs(x),z),vec2(.27,0.),vec2(.085,.2)));
         } else c=mix(steel*.6,dark,step(abs(z),.2)*step(.15,y)*step(y,.78));                                                   // between cars

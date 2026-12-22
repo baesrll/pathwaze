@@ -4,12 +4,12 @@
 import { LINES, locate } from './trains.js';
 
 const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
-const ny = t => Object.fromEntries(nyFmt.formatToParts(t * 1000).map(p => [p.type, +p.value]));
-const ymd = d => d.toISOString().slice(0, 10).replaceAll('-', '');
+export const nyParts = t => Object.fromEntries(nyFmt.formatToParts(t * 1000).map(p => [p.type, +p.value]));
+export const ymd = d => d.toISOString().slice(0, 10).replaceAll('-', '');
 // Timetable times count from noon minus 12 hours, which keeps them right when the clocks change.
-function dayStart(utcDay) {
+export function dayStart(utcDay) {
   const noon = utcDay / 1000 + 43200; let t = noon;
-  for (let i = 0; i < 2; i++) { const p = ny(t); t += noon - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) / 1000; }
+  for (let i = 0; i < 2; i++) { const p = nyParts(t); t += noon - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) / 1000; }
   return t - 43200;
 }
 // Past these stations there is no third rail or overhead wire in use, so a locomotive pulls the train.
@@ -46,10 +46,10 @@ export function metroNorth(net, { days, runs, sets, trips }) {
   return {
     stations, keys, seqs, info, spots, byStop, shapes: net.shapes, draw: net.draw, last: dates.at(-1),
     // how many trains the timetable has for the day t falls in; a railroad's day runs until about 3 am
-    daily(t) { const p = ny(t - 10800); return day(Date.UTC(p.year, p.month - 1, p.day)).length; },
+    daily(t) { const p = nyParts(t - 10800); return day(Date.UTC(p.year, p.month - 1, p.day)).length; },
     // every train running, or due out, between t0 and t1
     between(t0, t1) {
-      const out = [], p = ny(t0);
+      const out = [], p = nyParts(t0);
       for (let u = Date.UTC(p.year, p.month - 1, p.day) - 864e5; u / 1000 < t1 + 864e2; u += 864e5) for (const tr of day(u)) if (tr.v < t1 && tr.sa.at(-1) + 5400 > t0) out.push(tr);
       return out;
     },
@@ -59,7 +59,7 @@ export function metroNorth(net, { days, runs, sets, trips }) {
 /* ---------- live feed (GTFS-realtime, a protocol buffer) ---------- */
 
 const text = new TextDecoder();
-function* fields(b) { // -> [field number, value]: numbers for plain fields, bytes for nested ones
+export function* fields(b) { // -> [field number, value]: numbers for plain fields, bytes for nested ones
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength); let i = 0;
   const varint = () => { let r = 0, m = 1, c; do { c = b[i++]; r += (c & 127) * m; m *= 128; } while (c > 127); return r; };
   while (i < b.length) {
@@ -68,8 +68,8 @@ function* fields(b) { // -> [field number, value]: numbers for plain fields, byt
     else if (w === 2) { const len = varint(); yield [n, b.subarray(i, i + len)]; i += len; } else throw new Error('not a feed');
   }
 }
-const one = (b, n) => { for (const [k, v] of fields(b)) if (k === n) return v; };
-const str = (b, n) => { const v = b && one(b, n); return v ? text.decode(v) : ''; };
+export const one = (b, n) => { for (const [k, v] of fields(b)) if (k === n) return v; };
+export const str = (b, n) => { const v = b && one(b, n); return v ? text.decode(v) : ''; };
 
 // -> { at, trains: [{ no, trip, start, stops: { stopId: { arr, dep } }, lat, lon, seen, gone }] }
 export function parseLive(bytes) {

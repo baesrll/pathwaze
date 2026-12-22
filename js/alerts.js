@@ -16,9 +16,18 @@ export function metroAlerts(j, now = Date.now()) {
     .map(e => ({ title: clean(en(e.alert.header_text)), text: clean(en(e.alert.description_text)), at: ((e.alert['transit_realtime.mercury_alert'] || {}).updated_at || e.alert.active_period[0].start || 0) * 1000 })).filter(a => a.title || a.text).sort((a, b) => b.at - a.at);
 }
 
+// Subway alerts, with the lines they are about. They write a line as [A], which the page turns into a badge.
+export function subwayAlerts(j, now = Date.now()) {
+  const t = now / 1000, en = x => (x?.translation || []).find(y => y.language === 'en')?.text || x?.translation?.[0]?.text || '';
+  return (j.entity || []).filter(e => e.alert && (e.alert.active_period || []).some(p => (p.start || 0) <= t && (!p.end || p.end > t))).map(e => {
+    const own = e.alert['transit_realtime.mercury_alert'] || {}, lines = [...new Set((e.alert.informed_entity || []).map(x => x.route_id && 'S_' + x.route_id.replace(/X$/, '')).filter(Boolean))];
+    return { title: en(e.alert.header_text), text: en(e.alert.description_text), kind: own.alert_type || '', lines, at: (own.updated_at || e.alert.active_period[0].start || 0) * 1000 };
+  }).filter(a => a.title || a.text).sort((a, b) => b.at - a.at);
+}
+
 // The part of an alert Hudson reads: its headline, and the start of the details when the headline is short
 export function reading(a, most = 210) {
-  const tidy = s => (s || '').replace(/<[^>]*>/g, ' ').replace(/https?:\S+/g, '').replace(/\s+/g, ' ').trim(), t = tidy(a.title), x = tidy(a.text), bare = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const tidy = s => (s || '').replace(/\[([\w ]+) icon\]/g, '').replace(/\]\[/g, '] [').replace(/\[(\w+)\]/g, '$1').replace(/<[^>]*>/g, ' ').replace(/https?:\S+/g, '').replace(/\s+/g, ' ').trim(), t = tidy(a.title), x = tidy(a.text), bare = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
   const s = !t || bare(x).startsWith(bare(t)) ? x || t : !x || t.length >= 60 ? t : t + (/[.!?:]$/.test(t) ? ' ' : '. ') + x;
   if (s.length <= most) return s;
   const cut = s.slice(0, most), end = Math.max(...['. ', '! ', '? '].map(p => cut.lastIndexOf(p)));

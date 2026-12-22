@@ -1,10 +1,11 @@
-// Serves the site and relays PATH's and Metro-North's feeds, which browsers can't read directly.
+// Serves the site and relays the railroads' live feeds, which browsers can't read directly.
 // Run: node server.mjs  (Node 18 or later, nothing to install)
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FEEDS } from './js/feeds.js';
+import { BINARY, FEEDS, gather } from './js/feeds.js';
+import { Board, device, network, scramble } from './js/reports.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url)), PORT = process.env.PORT || 8000;
 const PUBLIC = /^\/(index\.html|privacy\.html|style\.css|manifest\.json|icon\.png|logo\.svg|(js|data|vendor|voice)\/[\w.-]+)$/;
@@ -15,15 +16,26 @@ const cache = {};
 function relay(path) {
   const c = cache[path];
   if (c && Date.now() - c.at < 10000) return c.body;
-  const body = fetch(FEEDS[path], { signal: AbortSignal.timeout(9000) }).then(r => { if (!r.ok) throw new Error('feed answered ' + r.status); return r.arrayBuffer(); }).then(Buffer.from);
+  const body = gather(FEEDS[path], async url => { const r = await fetch(url, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('feed answered ' + r.status); return r.arrayBuffer(); }).then(Buffer.from);
   cache[path] = { at: Date.now(), body }; body.catch(() => delete cache[path]);
   return body;
+}
+// Riders' reports, kept in memory until the server stops
+const board = new Board(), salt = crypto.randomUUID();
+async function reports(req) {
+  let a = { status: 200 };
+  if (req.method === 'POST') {
+    let text = ''; for await (const c of req) { text += c; if (text.length > 1000) return { status: 400 }; } let x; try { x = /^application\/json/.test(req.headers['content-type']) && JSON.parse(text); } catch {} if (!x) return { status: 400 };
+    const ip = network(req.socket.remoteAddress || ''); a = board.post(x, { net: await scramble(salt, req.headers['x-test-net'] && process.env.TEST ? req.headers['x-test-net'] : ip), dev: await scramble(salt, device(req.headers['x-device']) || ip) }, Date.now() / 1000);
+  }
+  return { status: a.status, id: a.id, now: Math.round(Date.now() / 1000), list: board.see(Date.now() / 1000) };
 }
 http.createServer(async (req, res) => {
   const send = (code, type, body) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache' }); res.end(body); };
   try {
     const path = new URL(req.url, 'http://x').pathname;
-    if (FEEDS[path]) return send(200, path === '/api/mnr' ? 'application/x-protobuf' : 'application/json', await relay(path));
+    if (path === '/api/reports') { const a = await reports(req); return send(a.status, 'application/json', JSON.stringify(a)); }
+    if (FEEDS[path]) return send(200, BINARY.has(path) ? 'application/x-protobuf' : 'application/json', await relay(path));
     const file = path === '/' ? '/index.html' : path;
     if (!PUBLIC.test(file)) return send(404, 'text/plain', 'Not found');
     send(200, TYPES[extname(file)] || 'application/octet-stream', await readFile(join(ROOT, normalize(file))));

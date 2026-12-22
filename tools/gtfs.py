@@ -1,4 +1,4 @@
-"""For metro_north.py: reading a GTFS timetable and handling its track shapes. Standard library only."""
+"""Shared by metro_north.py and subway.py: reading a GTFS timetable and handling its track shapes. Standard library only."""
 import bisect, collections, csv, io, json, math, os, sys, urllib.request, zipfile
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')

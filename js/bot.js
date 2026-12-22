@@ -75,7 +75,8 @@ export function createBot({ sound, still, place }) {
     quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); sound.cutBot(); }, // stop in the middle of a line
     // Say one line, then optionally read out an alert. With the sound off, its words are only shown. Resolves when it is over.
     async say(key, note) {
-      const mine = ++turn, [text, secs] = LINES[key]; busy = true; if (note) sound.fetchAlert(note); const late = await sound.speak(key); if (mine !== turn) return; // how long until it is heard
+    // note.show: a place he has no recording for is only written
+      const mine = ++turn, [line, secs] = LINES[key], text = note?.show ? `${line} ${note.show}` : line; if (note?.show) note = null; busy = true; if (note) sound.fetchAlert(note); const late = await sound.speak(key); if (mine !== turn) return; // how long until it is heard
       if (late > .05) await wait(late); if (mine !== turn) return;
       api.log = [...api.log, key].slice(-60); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); await wait(secs + (note ? .3 : .9)); if (mine !== turn) return;
       if (note) {

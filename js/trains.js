@@ -14,6 +14,11 @@ export const LINES = {
   MN_DAN: { name: 'Danbury Branch', short: 'New Haven', colors: ['#e00031'], cars: 5, sys: 'MN', on: '#fff' },
   MN_WAT: { name: 'Waterbury Branch', short: 'New Haven', colors: ['#e00031'], cars: 4, sys: 'MN', on: '#fff' },
 };
+// The subway: letter, color, cars, and the length of a car in metres
+for (const [ids, color, cars, car, on] of [
+  ['1 2 3', '#d82233', 10, 15.6], ['4 5 6', '#009952', 10, 15.6], ['7', '#9a38a1', 11, 15.6], ['A E', '#0062cf', 10, 18.4], ['C', '#0062cf', 8, 18.4], ['B D F', '#eb6800', 10, 18.4], ['M', '#eb6800', 8, 18.4], ['G', '#799534', 5, 18.4],
+  ['J Z', '#8e5c33', 8, 18.4], ['L', '#7c858c', 8, 18.4], ['N Q R W', '#f6bc26', 10, 18.4, '#000'], ['GS', '#7c858c', 6, 15.6], ['FS', '#7c858c', 2, 23], ['H', '#7c858c', 4, 23], ['SI', '#08179c', 4, 23],
+]) for (const id of ids.split(' ')) LINES['S_' + id] = { name: { GS: '42nd Street Shuttle', FS: 'Franklin Avenue Shuttle', H: 'Rockaway Park Shuttle', SI: 'Staten Island Railway' }[id] || id + ' train', short: 'subway', badge: { GS: 'S', FS: 'S', H: 'S', SI: 'SIR' }[id] || id, colors: [color], cars, car, sys: 'SUB', on: on || '#fff' };
 export const DWELL = 25;
 
 // Minutes from the first stop: medians from PATH's published GTFS timetable.

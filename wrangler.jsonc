@@ -5,9 +5,9 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "assets": { "directory": "./" },
-  // Hudson reading alerts aloud: Cloudflare's speech model, and a place to keep the day's recordings
+  // Hudson reading alerts aloud: Cloudflare's speech model, and a place to keep the day's recordings. Riders' reports have a place of their own
   "ai": { "binding": "AI" },
-  "durable_objects": { "bindings": [{ "name": "VOICE", "class_name": "Voice" }] },
-  // Railwaze (NJ Transit) used a Durable Object here; v2 removes it. v3 adds Hudson's voice. Cloudflare needs every step kept.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NjtFeed"] }, { "tag": "v2", "deleted_classes": ["NjtFeed"] }, { "tag": "v3", "new_sqlite_classes": ["Voice"] }]
+  "durable_objects": { "bindings": [{ "name": "VOICE", "class_name": "Voice" }, { "name": "REPORTS", "class_name": "Reports" }] },
+  // Railwaze (NJ Transit) used a Durable Object here; v2 removes it. v3 adds Hudson's voice, v4 riders' reports. Cloudflare needs every step kept.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NjtFeed"] }, { "tag": "v2", "deleted_classes": ["NjtFeed"] }, { "tag": "v3", "new_sqlite_classes": ["Voice"] }, { "tag": "v4", "new_sqlite_classes": ["Reports"] }]
 }

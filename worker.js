@@ -1,14 +1,30 @@
 // Cloudflare runs this for any address that isn't one of the site's files.
-// It relays PATH's and Metro-North's feeds, which browsers can't read directly, and reads service alerts aloud.
-import { FEEDS } from './js/feeds.js';
-import { pathAlerts, metroAlerts, reading, spoken, nameOf } from './js/alerts.js';
+// It relays the railroads' live feeds, which browsers can't read directly, reads service alerts aloud, and keeps riders' reports.
+import { BINARY, FEEDS, gather } from './js/feeds.js';
+import { Board, device, network, scramble } from './js/reports.js';
+import { pathAlerts, metroAlerts, subwayAlerts, reading, spoken, nameOf } from './js/alerts.js';
 
-const relay = async path => { const r = await fetch(FEEDS[path], { cf: { cacheTtl: 10, cacheEverything: true } }); if (!r.ok) throw new Error('feed answered ' + r.status); return r; };
+const get = async url => { const r = await fetch(url, { cf: { cacheTtl: 10, cacheEverything: true } }); if (!r.ok) throw new Error('feed answered ' + r.status); return r; };
+const relay = async path => Array.isArray(FEEDS[path]) ? new Response(await gather(FEEDS[path], async u => (await get(u)).arrayBuffer())) : get(FEEDS[path]);
 
 // The alert with this name, if a railroad is showing it right now. Nothing else can be read aloud.
 async function current(name) {
-  const [path, metro] = await Promise.all([relay('/api/alerts').then(r => r.json()).then(j => pathAlerts(j)).catch(() => null), relay('/api/mnr-alerts').then(r => r.json()).then(j => metroAlerts(j)).catch(() => null)]);
-  for (const [list, isMetro] of [[path, false], [metro, true]]) for (const a of list || []) { const s = reading(a); if (nameOf(s) === name) return { name, text: spoken(s), metro: isMetro }; }
+  const [path, metro, sub] = await Promise.all([relay('/api/alerts').then(r => r.json()).then(j => pathAlerts(j)).catch(() => null), relay('/api/mnr-alerts').then(r => r.json()).then(j => metroAlerts(j)).catch(() => null), relay('/api/subway-alerts').then(r => r.json()).then(j => subwayAlerts(j)).catch(() => null)]);
+  for (const [list, isMetro] of [[path, false], [metro, true], [sub, true]]) for (const a of list || []) { const s = reading(a); if (nameOf(s) === name) return { name, text: spoken(s), metro: isMetro }; }
+}
+
+// Riders' reports. Reading them is shared for a few seconds between everyone this copy of the relay serves.
+let seen = null;
+const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+async function reports(request, env) {
+  const board = env.REPORTS.get(env.REPORTS.idFromName('board')), ask = body => board.fetch('https://reports/', { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+  try {
+    if (request.method === 'GET') { if (!seen || Date.now() - seen.at > 5000) { const list = ask({}); seen = { at: Date.now(), list }; list.catch(() => (seen = null)); } return json(await seen.list); }
+    if (request.method !== 'POST') return new Response('Not allowed', { status: 405 });
+    if (!/^application\/json/.test(request.headers.get('content-type') || '') || +request.headers.get('content-length') > 1000) return json({}, 400); // other sites can't send this from a visitor's browser
+    const text = await request.text(); let x; try { x = text.length < 1000 && JSON.parse(text); } catch {} if (!x) return json({}, 400);
+    const a = await ask({ x, ip: network(request.headers.get('cf-connecting-ip') || ''), dev: device(request.headers.get('x-device')) }); seen = null; return json(a, a.status);
+  } catch (e) { console.warn(e.message); seen = null; return json({}, 502); }
 }
 
 export default {
@@ -19,10 +35,11 @@ export default {
       try { const a = await current(name); if (!a) return new Response('No such alert', { status: 404 }); return await env.VOICE.get(env.VOICE.idFromName('hudson')).fetch('https://voice/', { method: 'POST', body: JSON.stringify(a) }); }
       catch (e) { console.warn(e.message); return new Response('Voice unavailable', { status: 502 }); }
     }
+    if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
     if (!Object.hasOwn(FEEDS, pathname)) return new Response('Not found', { status: 404 });
     try {
       const r = await relay(pathname);
-      return new Response(r.body, { headers: { 'content-type': pathname === '/api/mnr' ? 'application/x-protobuf' : 'application/json', 'cache-control': 'public, max-age=10' } });
+      return new Response(r.body, { headers: { 'content-type': BINARY.has(pathname) ? 'application/x-protobuf' : 'application/json', 'cache-control': 'public, max-age=10' } });
     } catch { return new Response('Feed unavailable', { status: 502 }); }
   },
 };
@@ -47,5 +64,26 @@ export class Voice {
     if (r instanceof Response && !r.ok) throw new Error('voice answered ' + r.status);
     const clip = await (r instanceof Response ? r : new Response(r)).arrayBuffer(); if (clip.byteLength < 1000 || clip.byteLength > 19e5) throw new Error('voice sent ' + clip.byteLength + ' bytes');
     await this.store.put('clip:' + name, clip); return clip;
+  }
+}
+
+// The reports themselves, in one place so that everybody sees the same list. An address is never stored: it is scrambled with a
+// secret made up fresh each day, only to count people once and to stop floods.
+export class Reports {
+  constructor(ctx) {
+    this.store = ctx.storage; ctx.blockConcurrencyWhile(async () => { this.board = new Board(await this.store.get('list') || []); this.salt = await this.store.get('salt'); this.writes = await this.store.get('writes') || { day: '', n: 0 }; this.kept = this.board.list.length; });
+  }
+  async fetch(request) {
+    const { x, ip, dev } = await request.json(), t = Date.now() / 1000, day = new Date().toISOString().slice(0, 10); let a = { status: 200 };
+    if (x) {
+      if (this.salt?.day !== day) { this.salt = { day, key: crypto.randomUUID() }; await this.store.put('salt', this.salt); }
+      if (this.writes.day !== day) this.writes = { day, n: 0 }; if (this.writes.n > 15000) a = { status: 503 }; // Cloudflare's free allowance is 100,000 a day
+      else {
+        const net = await scramble(this.salt.key, ip); a = this.board.post(x, { net, dev: await scramble(this.salt.key, dev || ip) }, t);
+        if (a.changed) { this.writes.n++; await this.store.put({ list: this.board.list, writes: this.writes }); }
+      }
+    }
+    const list = this.board.see(t); if (a.changed) this.kept = list.length; else if (list.length !== this.kept) { this.kept = list.length; await this.store.put('list', this.board.list); } // reports that have run out are erased here too
+    return Response.json({ status: a.status, id: a.id, now: Math.round(t), list });
   }
 }

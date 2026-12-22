@@ -1,6 +1,6 @@
 # Pathwaze
 
-A 3D map of every PATH and Metro-North train, inspired by [Subwaze](https://subwaze.io/).
+A 3D map of every PATH, New York City subway and Metro-North train, inspired by [Subwaze](https://subwaze.io/).
 Plain HTML, CSS and JavaScript. There is no build step.
 
 ## Run it
@@ -11,14 +11,14 @@ Open http://localhost:8000. It needs Node 18 or later and nothing else.
 
 ## Put it online
 
-The Port Authority's feed can't be read directly by a web page on another site, so live trains need a small relay. Metro-North's live feed goes through it too.
+The Port Authority's feed can't be read directly by a web page on another site, so live trains need a small relay. The MTA's live feeds go through it too.
 Two are included:
 
 - **Cloudflare Workers**: import this repository and keep the deploy command `npx wrangler deploy`, with no build command. `wrangler.jsonc` holds the settings, `worker.js` is the relay, and every push to `main` updates the site.
 - **Any Node host**: run `node server.mjs`. It uses the `PORT` variable if one is set.
 
 On a host that only serves files, such as GitHub Pages, the app tries the community API at `path.api.razza.dev`.
-If nothing answers, it shows "Estimated" and follows a typical timetable. Metro-North trains then follow their official timetable.
+If nothing answers, it shows "Estimated" and follows a typical timetable. Subway and Metro-North trains then follow their official timetables.
 
 ## Windows and iPhone apps
 
@@ -34,34 +34,51 @@ Tap a train to track it. Because the feed has no train numbers, a tracked train 
 Metro-North trains start from the official timetable and are matched to the MTA's live feed by train number (`js/mnr.js`).
 A train that reports its GPS position is put there. The rest are placed by their predicted arrival times.
 
-## Refresh the Metro-North timetable
+Subway trains come from the MTA's eight live feeds, which list each train's remaining stops (`js/subway.js`). A train is
+matched to the timetable for the stops behind it. When it is on a detour that the timetable doesn't cover, its path is joined
+up from the track other trains use. Lines whose feed is missing follow the timetable.
 
-The timetable in `data/` runs through late May 2027. To replace it with the current one, run:
+## Refresh the MTA timetables
+
+The timetables in `data/` run through May 2027. To replace them with the current ones, run:
 
     python3 tools/metro_north.py
+    python3 tools/subway.py
+
+## Rider reports
+
+Riders can report what they see at a station or on a train: tap **Report** on the map, or the button on a station's or train's page. Everyone sees it as a pin on the map, on that page, and under **Rider reports**.
+
+- Reports are picked from a list in `js/reports.js`. There is no typing, so nobody can post abuse, names or adverts.
+- Others tap **Still there** or **It's gone**. A report runs out by itself after 25 minutes to 4 hours, or up to four times that while people keep confirming it. It goes sooner when two people in different places say it's gone.
+- The stream and Hudson only mention reports that two people on different connections have made.
+- On Cloudflare the list is kept by the `Reports` Durable Object in `worker.js`, inside the free plan. `server.mjs` keeps it in memory. On a host that only serves files, the Report button doesn't appear.
+- The apps show reports once the website's address is filled in as `SITE` in `js/feeds.js`.
+
+Nobody checks the reports, and they don't reach the railroads or the police.
 
 ## Streaming
 
-**Start stream view** opens a full-screen view for going live. It follows one train at a time, PATH or Metro-North, moves on about every 45 seconds, visits PATH stations, and shows the whole map now and then.
+**Start stream view** opens a full-screen view for going live. It follows one train at a time, PATH, subway or Metro-North, moves on about every 45 seconds, visits PATH stations, and shows the whole map now and then.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920.
-- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `G` guessing game, `O` Hudson's outfit, `V` visit a station, `F` fun fact, `M` both railroads, PATH only or Metro-North only, `Esc` exit
+- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `G` guessing game, `O` Hudson's outfit, `V` visit a station, `F` fun fact, `M` all trains, PATH only, subway only or Metro-North only, `Esc` exit
 - **Guess the train:** about every five minutes, two trains race to their next stations. Viewers type A or B in the chat and Hudson calls the winner. Pathwaze doesn't read the chat.
-- **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line.
+- **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
 - **Stations:** between trains, the stream visits a PATH station: first the street, then the platforms.
 - **Fun facts:** a new one every ten minutes, at 1:00, 1:10, 1:20 and so on. The normal page shows the same one.
 
 ## Hudson
 
-Hudson is a robot conductor who says what is happening, with captions: how many trains are running, what leaves next, the busiest line, new service alerts and fun facts. On Metro-North trains he also says where the train is going, whether it is late, and each next stop.
+Hudson is a robot conductor who says what is happening, with captions: how many trains are running, what leaves next, the busiest line, new service alerts, rider reports and fun facts. On Metro-North trains he also says where the train is going, whether it is late, and each next stop.
 He is there all the time in the stream view. On the normal page, **Ask Hudson** gives one round of news.
 His outfit follows the calendar, or pick one under **Ask Hudson**.
 His own lines are recordings of a computer-made voice. He also reads out service alerts, with their words in the caption. On the website, Cloudflare's speech model (Deepgram Aura) reads each alert once and `worker.js` keeps the recording for the day. A daily limit in `worker.js` stays inside Cloudflare's free allowance. When that isn't available, and in the apps, the device's own voice reads the alert.
 
 ## Sound
 
-The speaker button turns on train sounds and station announcements for the PATH train being followed. Metro-North trains have train sounds only.
+The speaker button turns on train sounds and station announcements for the PATH train being followed. Subway and Metro-North trains have train sounds only.
 The voices in `data/voice.mp3` and `voice/` were made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). The rest is generated by `js/sound.js`. None of it is a PATH recording.
 
 ## Police scanner
@@ -74,6 +91,7 @@ The audio isn't played inside Pathwaze.
 - Estimated weekday frequencies come from PATH's 2019 timetable. Weekend daytime frequencies follow the May 2026 service change.
 - Tunnel depths are approximate, and drawn seven times deeper than life.
 - Metro-North buses are left out, so the Waterbury Branch is empty while buses replace its trains. The Port Jervis and Pascack Valley lines, which NJ Transit runs, aren't in the MTA's file.
+- Subway tunnels are all drawn at the same depth. Where they run comes from OpenStreetMap.
 - Service alerts need the relay. Without it, the panel links to PATH's alerts page.
 
 ## Files
@@ -83,9 +101,10 @@ The audio isn't played inside Pathwaze.
 - `js/facts.js` which fun fact is showing
 - `js/stream.js` stream view, `js/sound.js` train sounds and announcements
 - `js/bot.js` Hudson himself, `js/outfits.js` what he wears, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say
+- `js/reports.js` what riders can report and the rules for keeping it, `js/riders.js` sending and showing reports
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
-- `js/mnr.js` Metro-North timetable and live feed, `js/cars.js` 3D train models
-- `worker.js`, `server.mjs` the feed relay, on Cloudflare and on Node
+- `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models
+- `worker.js`, `server.mjs` the feed relay and the reports, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps
 - `js/cars.js` draws PATH's trains after its PA-5 cars, or the retired PA-4, PA-1 to PA-3 and Hudson Tubes cars if you pick them, with each train's destination on the sign, and Metro-North's after its M7A, M8, coaches and dual-mode locomotives
 - `logo.svg`, `icon.png` logo and home screen icon

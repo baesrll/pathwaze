@@ -1,7 +1,8 @@
 import { parseRidepath, parseRazza } from './trains.js';
 import { parseLive } from './mnr.js';
-import { FEEDS } from './feeds.js';
-import { pathAlerts, metroAlerts } from './alerts.js';
+import { parseSubway } from './subway.js';
+import { FEEDS, gather } from './feeds.js';
+import { pathAlerts, metroAlerts, subwayAlerts } from './alerts.js';
 const NATIVE = !!globalThis.Capacitor?.isNativePlatform?.(); // the iPhone app can read the feeds itself
 const feed = name => NATIVE ? FEEDS['/api/' + name] : 'api/' + name;
 // PATH sources are tried in order; the first that answers is used until it fails.
@@ -38,13 +39,13 @@ export async function poll() {
 // PATH service alerts, newest first, or null when they can't be read.
 export async function alerts() { try { return pathAlerts(await getJSON(feed('alerts'))); } catch { return null; } }
 
-/* ---------- Metro-North, from the MTA through the same relay ---------- */
+/* ---------- Metro-North and the subway, from the MTA through the same relay ---------- */
 
-export async function pollMetroNorth() {
-  try {
-    const r = await fetch(feed('mnr'), { signal: AbortSignal.timeout(12000), cache: 'no-store' }); if (!r.ok) return null;
-    const f = parseLive(new Uint8Array(await r.arrayBuffer())); return f.trains.length && Date.now() / 1000 - f.at < 600 ? f : null;
-  } catch { return null; }
+async function getBytes(url) { const r = await fetch(url, { signal: AbortSignal.timeout(12000), cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }
+async function pollMTA(name, parse) {
+  try { const f = parse(await gather(feed(name), getBytes)); return f.trains.length && Date.now() / 1000 - f.at < 600 ? f : null; } catch { return null; }
 }
+export const pollMetroNorth = () => pollMTA('mnr', parseLive);
+export const pollSubway = () => pollMTA('subway', parseSubway);
 // Alerts in force now, newest first, or null when they can't be read.
-export async function metroNorthAlerts() { try { return metroAlerts(await getJSON(feed('mnr-alerts'))); } catch { return null; } }
+export async function mtaAlerts(name) { try { return (name === 'subway-alerts' ? subwayAlerts : metroAlerts)(await getJSON(feed(name))); } catch { return null; } }
