@@ -1,5 +1,8 @@
 // Everything Hudson can say: [the caption, seconds]. voice/<name>.mp3 holds each line as sound.
 export const LINES = {
+  "plat": ["Now we’re on the platform.", 1.13],
+  "come": ["Here comes a train!", 0.96],
+  "board": ["The doors are open, and people are getting on.", 2.11],
   "hi-morning": ["Good morning! I’m Hudson, and I’m keeping an eye on the trains.", 2.89],
   "hi-afternoon": ["Good afternoon! I’m Hudson, and I’m keeping an eye on the trains.", 3.12],
   "hi-evening": ["Good evening! I’m Hudson, and I’m keeping an eye on the trains.", 2.91],

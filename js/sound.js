@@ -94,7 +94,7 @@ export function createSound() {
     },
     wake() { if (on && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); },
     // Every frame: the train being followed (or none), how far along its path it is, and the stops it makes
-    frame(tr, s, seq, now) {
+    frame(tr, s, seq, now, on2) { // on2: heard from a platform, { at: the stop, near: 0 to 1 }
       if (!on || !ctx || ctx.state !== 'running') return; const T = ctx.currentTime;
       if (!tr) { if (ride) { ride = null; hush(); } rumble.g.gain.setTargetAtTime(0, T, .4); hum.gain.setTargetAtTime(0, T, .3); return; }
       if (!voice && loading) return;
@@ -105,13 +105,13 @@ export function createSound() {
       }
       ride.v = tr.v; const dt = now - ride.at;
       if (dt > .08) { const v = Math.min(32, Math.max(0, (s - ride.s) / dt)); ride.speed += ((l.stopped ? 0 : v) - ride.speed) * Math.min(1, dt * 1.5); ride.s = s; ride.at = now; }
-      const v = ride.speed, k = Math.min(1, v / 22);
-      rumble.g.gain.setTargetAtTime(.05 + .5 * k, T, .25); rumble.low.frequency.setTargetAtTime(130 + 620 * k, T, .3);
-      hum.gain.setTargetAtTime(v > .4 ? .035 + .05 * (1 - k) : .006, T, .25); for (const t of tones) t.o.frequency.setTargetAtTime((52 + v * 17) * t.m, T, .2);
-      if (Math.abs(s - ride.rail) > 24) { ride.rail = s; if (v > 2) { const gap = Math.min(.22, 2.3 / v); thump(T, .3 * k + .06); thump(T + gap, .24 * k + .05); } }
+      const v = ride.speed, k = Math.min(1, v / 22), loud = on2 ? on2.near : 1;
+      rumble.g.gain.setTargetAtTime((.05 + .5 * k) * loud, T, .25); rumble.low.frequency.setTargetAtTime(130 + 620 * k, T, .3);
+      hum.gain.setTargetAtTime((v > .4 ? .035 + .05 * (1 - k) : .006) * loud, T, .25); for (const t of tones) t.o.frequency.setTargetAtTime((52 + v * 17) * t.m, T, .2);
+      if (Math.abs(s - ride.rail) > 24) { ride.rail = s; if (v > 2 && loud > .3) { const gap = Math.min(.22, 2.3 / v); thump(T, .3 * k + .06); thump(T + gap, .24 * k + .05); } }
       // the voice, each line once
       const once = (key, f) => { if (!ride.said.has(key)) { ride.said.add(key); f(); } };
-      if (tr.sys || !voice || T < ride.hello || T < until || aloud) return;
+      if (tr.sys || !voice || T < ride.hello || T < until || aloud || on2 && (seq[l.next] !== on2.at || !l.stopped && left > 25)) return;
       const at = seq[l.next], end = seq[last], via = tr.line === 'JSQ_33_HOB' ? 'v' + end : 'd' + end;
       if (!ride.said.size) { once('hello', () => api.host || say(via)); if (l.stopped && l.next) once('a' + l.next, () => {}); return; }
       if (l.stopped) {

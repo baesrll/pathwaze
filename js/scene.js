@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { LINES, TINTS, locate } from './trains.js';
 import { createStations, LOOKS } from './stations.js';
+import { createPeople } from './people.js';
 import { carShapes, carMaterial, glowMaterial, KINDS, SHAPES, SIGNS, BADGES } from './cars.js';
 
 const PALS = {
@@ -204,8 +205,8 @@ export function createScene(canvas, net, city) {
 
   /* trains: see cars.js for what they look like */
   const MAX = 4200, fleet = carShapes().map(geo => {
-    const g = geo.clone(), look = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), part = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); g.setAttribute('aLook', look); g.setAttribute('aPart', part);
-    const m = new THREE.InstancedMesh(g, carMat, MAX); m.frustumCulled = false; m.renderOrder = 8; over.add(m); return { m, look, part, n: 0 };
+    const g = geo.clone(), look = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), part = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), open = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); g.setAttribute('aOpen', open); g.setAttribute('aLook', look); g.setAttribute('aPart', part);
+    const m = new THREE.InstancedMesh(g, carMat, MAX); m.frustumCulled = false; m.renderOrder = 8; over.add(m); return { m, look, part, open, n: 0 };
   });
   const pg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), pk = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); pg.setAttribute('aKind', pk);
   const pool = new THREE.InstancedMesh(pg, poolMat, MAX); pool.frustumCulled = false; pool.renderOrder = 7; over.add(pool); // shadows, and light from the headlights
@@ -214,7 +215,10 @@ export function createScene(canvas, net, city) {
   /* camera: ground target, distance, yaw, pitch from straight down */
   const view = { x: 0, y: 0, h: 0, dist: 5000, yaw: 0, pitch: .8 }, goal = { ...view };
   let under = 0, underGoal = 0, W = 1, H = 1, pal = PALS.light; const sky = new THREE.Color();
+  let eye = null; const spin = { yaw: 0, pitch: 0, walk: 0 }; // eye: standing on a platform instead of looking down at the map
   const place = () => {
+    if (eye) { const a = eye.yaw + spin.yaw, b = eye.pitch + spin.pitch, x = eye.x + eye.ax * spin.walk, z = eye.z + eye.az * spin.walk, h = eye.h + eye.deep * U.uEx.value; cam.fov = W < H ? 62 : 50; cam.position.set(x, h, z); cam.up.set(0, 1, 0); cam.lookAt(x + Math.cos(a) * Math.cos(b), h + Math.sin(b), z + Math.sin(a) * Math.cos(b)); cam.near = .3; cam.far = 40000; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return; }
+    cam.fov = 38;
     const sp = Math.sin(view.pitch), cp = Math.cos(view.pitch);
     cam.position.set(view.x + Math.sin(view.yaw) * sp * view.dist, view.h + cp * view.dist, -view.y + Math.cos(view.yaw) * sp * view.dist);
     cam.up.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw)); if (view.pitch > .05) cam.up.set(0, 1, 0);
@@ -230,8 +234,31 @@ export function createScene(canvas, net, city) {
     return turns[path] = hits.length ? (hits[0] + hits.at(-1)) / 2 : 0;
   }
   const models = createStations({ net, paths, fog: FOG, uniforms: U, C, scenes: { world, over } }); let open = 0;
+  const people = createPeople({ fog: FOG, uniforms: U, scene: over }), ajar = new Map(), slid = new Map(), stopAt = (path, k) => paths[path].s[net.paths[path].stops[net.paths[path].seq.indexOf(k)]]; let anew = false, crowding = () => ({ busy: .5, due: 200 });
+  // The trains at one station: which platform each is for, how far its doors are open, and on the platform view which one gets the track beside it
+  function docks(trains, k, dt, still, live) {
+    const out = {}; for (const side of models.sides(k)) {
+      const mine = trains.filter(t => !LINES[t.line].sys && t.path.endsWith(':' + side.d) && net.paths[t.path]?.seq.includes(k)).map(t => ({ t, stop: stopAt(t.path, k) })).filter(q => Math.abs(q.t.s - q.stop) < 420).sort((a, b) => Math.abs(a.t.s - a.stop) - Math.abs(b.t.s - b.stop));
+      const info = out[side.d] = { ...crowding(k, side.d), train: null, doors: null, near: false };
+      mine.forEach((q, i) => {
+        const { t, stop } = q, clear = !mine.slice(0, i).some(o => Math.abs((o.t.s - o.stop) - (t.s - stop)) < (t.len || 170) + 12), goal = live && clear ? 1 : 0, was = slid.get(t.id) ?? goal; slid.set(t.id, still ? goal : was + Math.max(-dt, Math.min(dt, goal - was))); t.shift = live ? { lane: side.lane, stop: stop + side.shift, w: slid.get(t.id) } : null;
+        const beside = live ? slid.get(t.id) > .9 : net.paths[t.path].lane[net.paths[t.path].stops[net.paths[t.path].seq.indexOf(k)]] === side.lane, home = api.fold({ ...t, s: stop }, t.len || 170), here = t.at === k && Math.abs(api.fold(t, t.len || 170) - home) < 2.5;
+        const want = beside && here && t.been > .9 && t.left > 2.4 ? 1 : 0, o = ajar.get(t.id) || 0; t.open = still ? want : o + Math.max(-dt * .9, Math.min(dt * .9, want - o)); ajar.set(t.id, t.open);
+        if (!here && t.s < stop && stop - t.s < 330) info.near = true; if (beside && here && !info.train) { const seq = net.paths[t.path].seq; info.train = { id: t.id, open: t.open, been: t.been, left: t.left, first: seq[0] === k, last: seq.at(-1) === k }; info.dock = { t, mid: () => t.s - stop - side.shift }; }
+      });
+    }
+    return out;
+  }
   let style = 'PA5'; const OLD = ['PA5', 'PA4', 'PA1', 'TUBES'], pathKind = id => { if (style !== 'MIX') return KINDS[style]; let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return KINDS[OLD[((h ^ h >>> 7) >>> 0) % 4]]; }; // in a mix, each train keeps its type
   const api = {
+    // stand on a platform: d is the side, NY or NJ. Nothing to stand on returns null
+    stand(k, d) {
+      eye = null; anew = !!k && people.here !== k; people.here = k || null; models.live(k || null); Object.assign(spin, { yaw: 0, pitch: 0, walk: 0 }); if (!k) { place(); return null; }
+      const sides = models.sides(k), side = sides.find(s => s.d === d) || sides[0], o = models.where(k); if (!side) return null; let s = 47.4; while (s > -60 && !(side.at(s + 8, 5) && side.at(s - 44, -1))) s -= 4;
+      const a = side.at(s, W < H ? 2.7 : 4.9), b = side.at(s - 44, -4), v = side.dir(s), dx = b[0] - a[0], dz = b[1] - a[1]; eye = { k, d: side.d, s, o: W < H ? 2.7 : 4.9, to: -4, x: o.x + a[0], z: o.z + a[1], h: 1.15 + 3.25, deep: a[2], ax: v[0], az: v[1], yaw: Math.atan2(dz, dx), pitch: -.045 }; under = underGoal; place(); return eye;
+    },
+    standing: () => eye, crowdIs(f) { crowding = f; }, people,
+    look(dx, dy) { if (!eye) return; spin.yaw = Math.max(-1.5, Math.min(1.5, spin.yaw + dx)); spin.pitch = Math.max(-.4, Math.min(.35, spin.pitch + dy)); }, stroll(m) { if (eye) spin.walk = Math.max(-95, Math.min(14, spin.walk + m)); },
     pathStyle(name) { style = name; },
     // At Hoboken a train pulls in, then backs out: keep all its cars on one side of the turn.
     fold(t, len) { const turn = t.line === 'JSQ_33_HOB' && reversal(t.path); const S = !turn ? t.s : t.s <= turn ? Math.min(t.s, turn - 22 - len / 2) : Math.max(t.s, turn + 22 + len / 2), e = paths[t.path].s.at(-1); return len < e / 2 ? Math.max(len / 2, Math.min(e - len / 2, S)) : S; }, // the whole train stays on the track at either end
@@ -256,10 +283,10 @@ export function createScene(canvas, net, city) {
     project(x, h, z) { V.set(x, h, z).project(cam); return { x: (V.x + 1) / 2 * W, y: (1 - V.y) / 2 * H, on: V.z < 1 && Math.abs(V.x) < 1.15 && Math.abs(V.y) < 1.15 }; },
     station(k) { const s = stops[k]; return api.project(s.x, s.d * U.uEx.value, s.z); }, deep: k => stops[k].d * U.uEx.value,
     // world position at a distance along a path, on the lane its ribbon uses
-    at(path, s) {
+    at(path, s, to) { // to: slide over to the platform's track while standing on it
       const p = paths[path]; s = Math.max(0, Math.min(p.s.at(-1), s));
       let a = 0, b = p.s.length - 1; while (b - a > 1) { const m = (a + b) >> 1; p.s[m] <= s ? a = m : b = m; }
-      const f = (s - p.s[a]) / (p.s[b] - p.s[a] || 1), L = q => q[a] + (q[b] - q[a]) * f, hx = L(p.hx), hy = L(p.hy), o = (L(p.lane) + .56) * U.uW.value * 1.1;
+      const f = (s - p.s[a]) / (p.s[b] - p.s[a] || 1), L = q => q[a] + (q[b] - q[a]) * f, hx = L(p.hx), hy = L(p.hy), own = L(p.lane), near = to ? to.w * (1 - THREE.MathUtils.smoothstep(Math.abs(s - to.stop), 105, 190)) : 0, o = (own + ((to ? to.lane : 0) - own) * near + .56) * U.uW.value * 1.1;
       return { x: L(p.x) + hy * o, z: -L(p.y) + hx * o, h: L(p.z) * U.uEx.value, hx, hy, slope: (p.z[b] - p.z[a]) / (p.s[b] - p.s[a] || 1) * U.uEx.value };
     },
     frame(dt, trains, focus, still) {
@@ -274,8 +301,8 @@ export function createScene(canvas, net, city) {
       U.uFog.value.set(view.dist * 1.5 + 2500, view.dist * 4.5 + 8000); bm.depthWrite = under < .5; U.uCut.value = view.dist < 700 ? view.dist * .55 : 0; place();
       town.visible = view.dist < 26000; for (const m of near) m.visible = view.dist < 45000; for (const m of local) m.visible = view.dist < 16000;
       const w = U.uW.value;
-      for (const c of codes) { const s = stops[c]; s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (view.dist < 700 ? .9 : c === focus ? 2.7 : z > .3 ? 1.25 : 1.9)); }
-      stems.scale.y = Math.max(1e-4, U.uEx.value); stems.visible = under > .02; you.scale.setScalar(w * 2);
+      for (const c of codes) { const s = stops[c]; s.g.visible = !eye; s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (view.dist < 700 ? .9 : c === focus ? 2.7 : z > .3 ? 1.25 : 1.9)); }
+      stems.scale.y = Math.max(1e-4, U.uEx.value); stems.visible = under > .02 && !eye; you.scale.setScalar(w * 2);
       for (const { keys, ink, face, K } of systems) {
         for (let i = 0; i < keys.length; i++) {
           const k = keys[i], q = stops[k], e = w * (k === focus ? 2.9 : z > .15 ? K.dots[q.big ? 0 : 1] : K === STYLES.SUB ? 1.25 : 1.9); V.set(q.x, q.d * U.uEx.value, q.z); Q.identity();
@@ -285,10 +312,13 @@ export function createScene(canvas, net, city) {
       }
       // close up, trains are detailed and nearly life size; from far off each is a short solid bar around its line colour, big enough to see and tap
       const plain = Math.min(1, Math.max(0, (view.dist - 2200) / 1200)), night = Math.max(pal.lit === 1 ? 1 : 0, under);
-      carMat.uniforms.uPlain.value = plain; carMat.uniforms.uNight.value = night; carMat.uniforms.uBody.value.copy(C(under > .5 ? '#ffffff' : pal.train)); poolMat.uniforms.uNight.value = night; poolMat.uniforms.uA.value = 1 - plain;
+      carMat.uniforms.uPlain.value = plain; carMat.uniforms.uNight.value = eye ? .7 : night; carMat.uniforms.uBody.value.copy(C(under > .5 ? '#ffffff' : pal.train)); poolMat.uniforms.uNight.value = night; poolMat.uniforms.uA.value = 1 - plain;
+      const spotk = focus && models.ready(focus) && view.dist < 1100 && (models.open(focus) || U.uEx.value > .15) ? focus : null, yard = spotk ? docks(trains, spotk, dt, still, !!eye) : null; if (!spotk && ajar.size) { ajar.clear(); slid.clear(); }
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; let np = 0;
+      for (const r of ribbons) for (const m of r.ms) m.visible = !eye; poolMat.depthTest = !!eye;
       for (const t of trains) {
+        if (eye && !t.shift) continue; // standing on a platform: only the trains of this station
         const L = LINES[t.line], mn = L.sys === 'MN', sub = L.sys === 'SUB', own = mn ? 25.9 : sub ? L.car : 15.5, base = mn ? 3.2 : sub && L.car < 16 ? 2.7 : sub ? 3.05 : 2.9, wide = Math.max(base, w * (sub ? 1 - plain * .22 + z * .3 : 1.5 + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
         const cars = view.dist > 9000 ? (sub && view.dist > 24000 ? 1 : 3) : all, len = Math.max(all * own * (mn ? Math.min(grow, 1.5) : grow), wide * 2.6) / cars, tall = Math.min(wide * 1.15, (mn ? 4.2 : 3.7) * (wide / base) ** .8) * (1 - plain * .6), lift = t.id === t.follow ? 1.12 : 1, col = C(L.colors[0]); t.len = len * cars;
         { // out of sight: skip the detail
@@ -298,21 +328,24 @@ export function createScene(canvas, net, city) {
         const end = entering ? turn - 22 : paths[t.path].s.at(-1), start = turn && !entering ? turn + 22 : 0;
         for (let c = 0; c < cars; c++) {
           const s = t.s + (cars / 2 - c - .5) * len; if (s < 0 && c) break;
-          const q = api.at(t.path, s), h = Math.max(20, len * .5), a = api.at(t.path, Math.min(end, s + h)), b = api.at(t.path, Math.max(start, s - h)), first = c === 0, last = c === cars - 1 || s - len < 0;
+          const to = yard && t.shift, q = api.at(t.path, s, to), h = Math.max(20, len * .5), a = api.at(t.path, Math.min(end, s + h), to), b = api.at(t.path, Math.max(start, s - h), to), first = c === 0, last = c === cars - 1 || s - len < 0;
           const loco = t.loco && (t.path.endsWith('NY') ? last : first), kind = sub ? (L.car < 17 ? KINDS.SUB_A : KINDS.SUB_B) : !mn ? pk5 : loco ? KINDS.LOCO : t.loco ? (red ? KINDS.COACH_CT : KINDS.COACH) : red ? KINDS.M8 : KINDS.M7A, f = fleet[kind === KINDS.M8 && c % 2 && !last ? 0 : SHAPES[kind][first || last ? 1 : 0]]; if (f.n >= MAX || np + 2 > MAX) break;
           const flip = last && !first; // the cab at the back faces backwards
           E.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (flip ? Math.PI : 0), Math.atan(q.slope) * (flip ? -1 : 1), 'YXZ'); Q.setFromEuler(E);
           const two = L.colors[1] && c % 2 ? C(L.colors[1]) : col;
           V.set(q.x, q.h, q.z); S.set(len * (.965 + plain * .055), tall, wide * lift); f.m.setMatrixAt(f.n, M.compose(V, Q, S));
-          f.look.setXYZW(f.n, two.r, two.g, two.b, kind); f.part.setXYZ(f.n, first ? 1 : last ? -1 : 0, own, sign); f.n++;
+          f.look.setXYZW(f.n, two.r, two.g, two.b, kind); f.part.setXYZ(f.n, first ? 1 : last ? -1 : 0, own, sign); f.open.setX(f.n, yard ? (t.open || 0) * (flip ? -1 : 1) : 0); f.n++;
           if (plain < 1) {
-            S.set(len * 1.06, 1, wide * lift * 1.7); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 0);
+            S.set(len * 1.06, 1, wide * lift * (eye ? 1.02 : 1.7)); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 0);
             if (first && night > .3) { const r = 60 * grow; V.set(q.x + Math.cos(E.y) * (len / 2 + r / 2), q.h + .1, q.z - Math.sin(E.y) * (len / 2 + r / 2)); S.set(r, 1, wide * 4); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 1); }
           }
         }
       }
-      for (const f of fleet) { f.m.count = f.n; f.m.visible = f.n > 0; if (f.n) for (const b of [f.m.instanceMatrix, f.look, f.part]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } pool.count = np; pool.instanceMatrix.needsUpdate = pk.needsUpdate = true;
-      gl.clear(); gl.render(world, cam); gl.clearDepth(); gl.render(over, cam);
+      for (const f of fleet) { f.m.count = f.n; f.m.visible = f.n > 0; if (f.n) for (const b of [f.m.instanceMatrix, f.look, f.part, f.open]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } pool.count = np; pool.instanceMatrix.needsUpdate = pk.needsUpdate = true;
+      if (yard) for (const d in yard) if (yard[d].dock) { const { t, mid } = yard[d].dock, n = t.cars || LINES[t.line].cars, kind = pathKind(t.id); yard[d].doors = people.doors(kind === KINDS.PA1 ? 'PA1' : kind === KINDS.TUBES ? 'TUBES' : '', mid(), t.len / n, n); }
+      people.frame({ station: spotk ? { k: spotk, ...models.where(spotk), sides: models.sides(spotk) } : null, infos: yard, dt, still, night, live: eye ? 1 : 0, deep: U.uEx.value, eye, reset: anew }); anew = false;
+      if (eye && !models.open(eye.k)) { gl.setClearColor('#0c0d12'); gl.clear(); } else { gl.clear(); gl.render(world, cam); } // nothing of the city shows down in a tunnel
+      gl.clearDepth(); gl.render(over, cam);
     },
   };
   return api;

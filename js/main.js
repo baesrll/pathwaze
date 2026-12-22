@@ -10,6 +10,7 @@ import { OUTFITS, today, newYork } from './outfits.js';
 import { createStream } from './stream.js';
 import { KINDS as SEEN } from './reports.js';
 import { createRiders, icon } from './riders.js';
+import { bustle } from './people.js';
 import { slot, factAt, textOf } from './facts.js';
 import { LINES as SAID } from './lines.js';
 import { poll, alerts, pollMetroNorth, pollSubway, mtaAlerts } from './feed.js';
@@ -188,7 +189,7 @@ async function start() {
   const types = ride => `<section class="${ride ? '' : 'card '}types"><h2>PATH train types</h2><div class="kinds" role="group" aria-label="PATH train type">${TYPES.map(([k, n, y]) => `<button data-look="${k}" data-k="look${k}" aria-pressed="${look === k}"><span class="${k === 'MIX' ? 'four' : ''}">${(k === 'MIX' ? TYPES.slice(0, 4).map(x => x[0]) : [k]).map(x => `<img src="${face(x)}" alt="">`).join('')}</span><b>${n}</b><small>${y}</small></button>`).join('')}</div><p class="note">${TYPES.find(x => x[0] === look)[3]}${look === 'PA5' ? '' : ' Just for fun: the real trains today are all PA-5.'}</p>${ride ? '' : '<button class="act" data-ride data-k="ride">See one up close</button>'}</section>`;
   const LINK = location.protocol === 'https:' && !globalThis.Capacitor && self === globalThis.top ? location.origin + location.pathname + '?stream' : ''; // an address a streaming program can open
   const tell = () => `<section class="card tell"><h2>What’s happening</h2><button class="act" data-tell data-k="tell">${FACE}<span><b>${telling ? 'Hudson is talking' : 'Ask Hudson'}</b><small>${telling ? 'Tap to stop' : 'Hear about the trains right now, out loud'}</small></span></button><p class="note">Outfit</p><div class="wear" role="group" aria-label="Hudson’s outfit">${[['auto', 'By season'], ...OUTFITS].map(([k, n]) => `<button data-wear="${k}" data-k="w${k}" aria-pressed="${outfit === k}">${n}</button>`).join('')}</div></section>`;
-  const models = () => `<section class="card models"><h2>PATH stations in 3D</h2><p class="note">Pick one to fly around it.</p><div class="wear">${PATHS.map(k => `<button data-stop="${k}" data-k="d${k}">${ST[k].name}</button>`).join('')}</div></section>`;
+  const models = () => `<section class="card models"><h2>PATH stations in 3D</h2><button class="act red onair" data-plat="next" data-k="platnext"><i></i>Live view at a platform</button><p class="note">See the next train come in, or pick a station to fly around it.</p><div class="wear">${PATHS.map(k => `<button data-stop="${k}" data-k="d${k}">${ST[k].name}</button>`).join('')}</div></section>`;
   const fact = t => `<section class="card fact"><h2>Fun fact</h2><p>${textOf(factAt(slot(t)))}</p><p class="note">A new one every 10 minutes.</p></section>`;
   const goLive = () => `<section class="card golive"><h2>Go live</h2><p class="note">A full-screen view made for streaming. It moves between trains and stations by itself, and Hudson calls the stops.</p><button class="act red" data-live data-k="live">Start stream view</button>${LINK ? `<p class="note">Streaming from a computer? Add this address to OBS or TikTok LIVE Studio as a browser or link source:</p><p class="copy"><code>${esc(LINK)}</code><button data-copy data-k="copy">Copy</button></p>` : ''}</section>`;
   const headline = n => `<h2 id="count"><b>${n}</b> train${n === 1 ? '' : 's'} running now</h2>`;
@@ -241,7 +242,7 @@ async function start() {
       }
       const only = S.sys ? (S.name === 'Grand Central' ? 'NJ' : !by.NJ.length && by.NY.length ? 'NY' : 0) : { NWK: 'NY', JSQ: 0, HOB: 0, WTC: 'NJ', '33S': 'NJ' }[k];
       return `<div class="bar">${back}<button class="link" data-from="${k}" data-k="dir">Trip from here</button></div><h2>${S.name}</h2>${S.sys ? `<p class="note">Metro-North, ${serves[k].map(l => LINES[l].name).join(', ')}</p>` : ''}` +
-        (!S.sys && scene.models.ready(k) ? `<div class="duo"><button class="act" data-circle="${k}" data-k="circle">Fly around it</button>${scene.models.open(k) ? '' : `<button class="act" data-dive data-k="dive">${scene.underground() ? 'Back to the street' : 'See the platforms'}</button>`}</div>` : '') + seenHere(k) +
+        (S.sys ? '' : liveCard(k, t)) + (!S.sys && scene.models.ready(k) && plat?.k !== k ? `<div class="duo"><button class="act" data-circle="${k}" data-k="circle">Fly around it</button>${scene.models.open(k) ? '' : `<button class="act" data-dive data-k="dive">${scene.underground() ? 'Back to the street' : 'See the platforms'}</button>`}</div>` : '') + seenHere(k) +
         (only === 'NJ' ? '' : `<h3>${side(S.sys, 'NY')}</h3>${list('NY')}`) + (only === 'NY' ? '' : `<h3>${side(S.sys, 'NJ')}</h3>${list('NJ')}`);
     },
     line(t) {
@@ -285,6 +286,7 @@ async function start() {
         <h3>Subway</h3><p class="note">${subLive() ? 'Trains come from the MTA’s live feeds and are placed between stations from their next arrival time. Trains on a detour are drawn on the track they are using.' : 'The MTA’s live feeds can’t be reached right now, so trains follow the official timetable and won’t show delays or detours.'}</p>
         <h3>Metro-North</h3><p class="note">${mnLive() ? 'Trains are placed by their own GPS where they report it, and by the MTA’s live arrival times where they don’t.' : 'The MTA’s live feed can’t be reached right now, so trains follow the official timetable and won’t show delays.'} Buses are left out, and so are the Port Jervis and Pascack Valley lines, which NJ Transit runs. Car counts are approximate, from public rosters in December 2026, and include Connecticut’s cars.</p>
         <h3>Rider reports</h3><p class="note">Anyone using Pathwaze can report what they see, picked from a list. Nobody checks the reports. They run out by themselves, or sooner when two people say it’s gone.</p>
+        <h3>Platforms</h3><p class="note">Live view puts you on a PATH platform. Trains arrive and leave by the live times. The people are drawn by your device. How many there are is a guess from the hour and the time to the next train.</p>
         <h3>Sound</h3><p class="note">Hudson and the station announcements are computer-made voices, and the train sounds are made on the page. None of it is a PATH recording.</p>
         <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. The 3D stations are simplified models, not exact copies. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH, the MTA, the NYPD or Broadcastify. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
     },
@@ -315,6 +317,7 @@ async function start() {
     if (k && !fresh) (box.querySelector(`[data-k="${CSS.escape(k)}"]`) || $(k))?.focus({ preventScroll: true });
   }
   function go(name, o = {}) {
+    if (plat && !(name === 'station' && o?.id === plat.k) && name !== 'report') unstand(); // before the camera gets its new orders
     mode = { name, ...o }; lock = name === 'train'; scene.highlight(name === 'train' ? tracked?.line : mode.line);
     $('panel').classList.remove('min'); $('panel').classList.toggle('home', name === 'home'); $('status').setAttribute('aria-expanded', name === 'about'); render(true, true); $('panel').scrollTop = 0; layout();
     for (const b of $('menu').children) b.toggleAttribute('aria-current', b.dataset.go === name || (b.dataset.go === 'home' && name === 'line'));
@@ -322,12 +325,35 @@ async function start() {
   function clearSearch() { $('q').value = ''; $('q').blur(); }
   let around = null; // the camera swings gently around a station until someone moves the map
   function toStation(k, still) {
-    clearSearch(); go('station', { id: k }); around = null; if (still || !circle(k)) fly(ST[k].x, ST[k].y, Math.min(goal.dist, 2600));
+    clearSearch(); if (plat && plat.k !== k) unstand(); go('station', { id: k }); around = null; if (plat) return; if (still || !circle(k)) fly(ST[k].x, ST[k].y, Math.min(goal.dist, 2600));
   }
   function circle(k) { // look at a station from up close: from the street, or down at the platforms
     const narrow = map.clientWidth < map.clientHeight, q = scene.models.ready(k) && scene.models.look(k, narrow); if (!q) return false; const down = !!scene.underground() && !scene.models.open(k);
     fly(...(down ? [ST[k].x, ST[k].y, narrow ? 215 : 165] : [q.x, q.y, q.dist])); pitch(down ? 1.02 : q.pitch); goal.yaw = view.yaw + Math.atan2(Math.sin(q.yaw - view.yaw), Math.cos(q.yaw - view.yaw)); around = { k, h: q.h, down, yaw: goal.yaw, t: performance.now() }; return true;
   }
+  /* Live view: standing on a PATH platform while the trains come and go. */
+  let plat = null; const veil = $('veil'); // plat: { k, d, was }, was: the underground view was already on
+  // trains from this side of a station: [the train, when it comes, is this its last stop]. Those that end here only when all is set
+  const dueAt = (k, d, all) => { const t = now(), l = []; for (const x of future) { if (x.sys || !x.path.endsWith(':' + d)) continue; const q = seqs[x.path], i = q.indexOf(k); const last = i === q.length - 1; if (i >= 0 && (last ? all && x.arr[i] + 30 > t : x.dep[i] > t)) l.push([x, i ? x.arr[i] : x.dep[0], last]); } return l.sort((a, b) => a[1] - b[1]); };
+  const count = s => (s < 60 ? `${Math.max(1, Math.round(s))} sec` : `${Math.floor(s / 60)} min ${String(Math.floor(s % 60)).padStart(2, '0')} sec`);
+  const hourly = { at: 0 }, crowdAt = new Map(); // worked out once a second
+  scene.crowdIs((k, d) => {
+    const t = now(), c = crowdAt.get(k + d); if (c && Math.abs(t - c.t) < 1) return c.v; if (Math.abs(t - hourly.at) > 60) { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23', weekday: 'short' }).formatToParts(t * 1000), f = n => p.find(x => x.type === n).value; Object.assign(hourly, { at: t, hour: +f('hour') % 24, weekend: /Sat|Sun/.test(f('weekday')) }); }
+    const n = dueAt(k, d)[0], v = { busy: bustle(k, hourly.hour, hourly.weekend, riders.all().some(r => r.s === k && r.kind === 'crowd')), due: n ? Math.max(0, n[1] - t) : null }; crowdAt.set(k + d, { t, v }); return v;
+  });
+  const soonest = not => PATHS.filter(k => scene.models.ready(k) && k !== not).map(k => [Math.min(...['NY', 'NJ'].map(d => dueAt(k, d).map(x => x[1] - now()).find(s => s > 9) ?? 1e6)), k]).sort((a, b) => a[0] - b[0])[0]?.[1]; // the platform with the next train
+  function stand(k, d) { // d: NY or NJ. Without it, the side whose train comes first
+    if (!scene.models.ready(k)) return false; d ||= ['NY', 'NJ'].map(d => [dueAt(k, d)[0]?.[1] ?? 1e12, d]).sort((a, b) => a[0] - b[0])[0][1]; const was = plat ? plat.was : !!scene.underground(); if (!scene.models.open(k)) scene.underground(true); const e = scene.stand(k, d); if (!e) return false;
+    plat = { k, d: e.d, was }; around = null; lock = false; Object.assign(goal, { x: e.x, y: -e.z, h: 0, dist: 60, yaw: 0, pitch: 1 }); snap = 3; document.body.classList.add('plat'); night(); if (mode.name !== 'station' || mode.id !== k) go('station', { id: k }); else render(true); if (phone.matches && !stream.on()) $('panel').classList.remove('big'); layout(); return true;
+  }
+  function unstand() { if (!plat) return; const { was } = plat; plat = null; scene.stand(null); scene.underground(was); $('under').setAttribute('aria-pressed', was); document.body.classList.remove('plat'); snap = 3; night(); goal.dist = Math.max(goal.dist, 420); goal.h = 0; layout(); }
+  const blink = f => { if (calm.matches) return f(); veil.classList.add('on'); setTimeout(() => { f(); setTimeout(() => veil.classList.remove('on'), 160); }, 240); }; // a short blackout instead of flying through walls
+  const toPlatform = (k, d) => { if (mode.name !== 'station' || mode.id !== k) { clearSearch(); go('station', { id: k }); } blink(() => stand(k, d) || hint('The platform isn’t ready yet. Try again in a moment', 3000)); };
+  const leavePlatform = () => blink(() => { const k = plat?.k; unstand(); if (k) { circle(k); render(true); } });
+  const liveCard = (k, t) => { // on the station page
+    if (!scene.models.ready(k)) return ''; if (plat?.k !== k) return `<button class="act red onair" data-plat="${k}" data-k="plat"><i></i>Live view at the platform</button>`;
+    const l = dueAt(k, plat.d, true)[0], from = l?.[2] && ST[seqs[l[0].path][0]].name, other = scene.models.sides(k).length > 1; return `<div class="livebox"><p><b>${live.length ? 'Live' : 'Estimated'}</b> ${l ? `${l[2] ? `${l[1] <= t ? 'Just arrived' : 'Arriving'} from` : l[1] <= t ? 'Now boarding:' : 'Next train:'} ${from || end(l[0])}${l[1] <= t ? '' : `, ${count(l[1] - t)}`}` : 'No more trains from this side soon'}</p><div class="duo">${other ? `<button class="act" data-plat="${k}" data-side="${plat.d === 'NY' ? 'NJ' : 'NY'}" data-k="plat2">Other platform</button>` : ''}<button class="act" data-unplat data-k="unplat">Leave platform</button></div><p class="note">Drag to look around, scroll or pinch to walk. ${live.length ? 'The trains follow PATH’s live times.' : 'Live times aren’t available, so the trains are estimated.'} The people are drawn, not counted.</p></div>`;
+  };
   function dive(on) { scene.underground(on); night(); $('under').setAttribute('aria-pressed', on); if (around) circle(around.k); render(true); }
   function toTrain(id) {
     const [path, v] = id.split('@L'), tr = future.find(x => x.id === id) || (tracked?.id === id && tracked) || (v && future.find(x => x.path === path && Math.abs(x.v - v) < 240)); if (!tr) return; // PATH ids shift a little when predictions do
@@ -364,6 +390,7 @@ async function start() {
     else if ('say' in d) report(d.say === 't' ? tracked && { t: tracked } : d.say ? { s: d.say.slice(2) } : null); else if (d.kind) { mode.kind = d.kind; mode.wrong = ''; render(true); } else if ('send' in d) sendReport(); else if (d.vote) vote(b);
     else if (d.at) { if (d.at === 'near') return nearest(); mode = { ...mode, at: { train: tracked && { t: tracked }, pick: { s: mode.pick } }[d.at] || null, kind: null, wrong: '' }; render(true, true); }
     else if (d.look) wear(d.look);
+    else if (d.plat) toPlatform(d.plat === 'next' ? soonest() : d.plat, d.side); else if ('unplat' in d) leavePlatform();
     else if (d.circle) circle(d.circle); else if ('dive' in d) dive(!scene.underground());
     else if ('live' in d) goStream(); else if ('tell' in d) askHudson(); else if (d.wear) { dress(d.wear); if (!telling) bot.show(), bot.say('look').then(() => telling || stream.on() || setTimeout(() => bot.busy() || telling || stream.on() || bot.hide(), 1500)); }
     else if ('copy' in d) navigator.clipboard.writeText(LINK).then(() => (b.textContent = 'Copied'), () => getSelection().selectAllChildren(b.previousSibling));
@@ -441,7 +468,8 @@ async function start() {
     running: () => { const t = now(); return trains.filter(x => !x.sys && visible(x, t)); }, starting: () => { const t = now(); return waiting(t).filter(x => x.dep[0] - t <= SOON); },
     seq: tr => seqs[tr.path], name: k => ST[k].name, dest, style, follow: toTrain, settle: () => (snap = 3),
     overview(s) { view0(); if (s && s !== 'PATH') { Object.assign(goal, homes[s]); pitch(homes[s].pitch); } }, out: { MN: metroOut, SUB: subOut }, ready: s => !!net3(s), subAlerts, timing: tr => timing(tr).replace(/^, /, ''),
-    visit: toStation, stations: () => PATHS.filter(scene.models.ready), sunk: k => !scene.models.open(k), under: () => !!scene.underground(), dive, about: k => SAID['at-' + k][0],
+    visit: toStation, stations: () => PATHS.filter(scene.models.ready), sunk: k => !scene.models.open(k), under: () => !!scene.underground(), dive, stand, comes() { if (!plat) return null; const t = now(), [a, b] = [plat.d, plat.d === 'NY' ? 'NJ' : 'NY'].map(d => dueAt(plat.k, d, true)[0]); return { d: plat.d, id: a?.[0].id, ends: a?.[2], secs: a ? a[1] - t : 1e6, across: b ? b[1] - t : 1e6 }; }, // the next train at this platform, and the one across the tracks
+    soonest, about: k => SAID['at-' + k][0],
     due: k => { const t = now(), l = []; for (const x of future) { const i = x.sys ? -1 : seqs[x.path].indexOf(k); if (i >= 0 && i < x.arr.length - 1 && (i ? x.arr[i] : x.dep[0]) > t) l.push([x, i ? x.arr[i] : x.dep[0]]); } return l.sort((a, b) => a[1] - b[1]).slice(0, 3); },
     swapTheme: () => $('theme').querySelector('[aria-pressed=false]').click(), nextLook: () => wear(TYPES[(TYPES.findIndex(x => x[0] === look) + 1) % TYPES.length][0]),
     left() { ears(); if (/[?&]stream/.test(location.search)) try { history.replaceState(null, '', location.pathname + location.hash); } catch {} go(tracked && !done(tracked) ? 'train' : 'home'); if (mode.name === 'home') frameUp(); },
@@ -467,6 +495,7 @@ async function start() {
   for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault()); // iOS page zoom
   map.addEventListener('pointermove', e => {
     const o = P.get(e.pointerId); if (!o) return; const n = XY(e); moved += Math.hypot(n[0] - o[0], n[1] - o[1]);
+    if (plat) { const q = [...P.values()], pinch = p => Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (P.size === 1) scene.look((o[0] - n[0]) * .0034, (n[1] - o[1]) * .0034); else { const a = pinch(q); P.set(e.pointerId, n); scene.stroll((a - pinch([...P.values()])) * -.12); } P.set(e.pointerId, n); return; }
     if (P.size === 1) { if (moved > 6) { if (spin) { around = null; goal.yaw -= (n[0] - o[0]) * .006; pitch(goal.pitch - (n[1] - o[1]) * .005); } else { unlock(); pan(...o, ...n); } P.set(e.pointerId, n); } return; }
     P.set(e.pointerId, n); const [a, b] = [...P.values()], q = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), r: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
     if (two) {
@@ -479,10 +508,12 @@ async function start() {
   const lift = e => { if (!P.delete(e.pointerId)) return; two = null; if (!P.size) map.classList.remove('drag'); if (e.type === 'pointerup' && moved < 7 && !P.size) tap(...XY(e)); };
   map.addEventListener('pointerup', lift); map.addEventListener('pointercancel', lift); map.addEventListener('contextmenu', e => e.preventDefault());
   map.addEventListener('wheel', e => {
-    e.preventDefault(); const f = Math.exp(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 16 : e.deltaY)) * (e.ctrlKey ? .01 : .0035)), p = scene.pick(...XY(e)), d = goal.dist; zoom(f);
+    e.preventDefault(); if (plat) return scene.stroll(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 16 : e.deltaY)) * .06);
+    const f = Math.exp(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 16 : e.deltaY)) * (e.ctrlKey ? .01 : .0035)), p = scene.pick(...XY(e)), d = goal.dist; zoom(f);
     if (p && !lock) { const k = 1 - goal.dist / d; goal.x += (p.x - goal.x) * k; goal.y += (p.y - goal.y) * k; clampXY(); }
   }, { passive: false });
   map.addEventListener('keydown', e => {
+    if (plat) { const f = { ArrowLeft: () => scene.look(-.12, 0), ArrowRight: () => scene.look(.12, 0), ArrowUp: () => scene.stroll(-4), ArrowDown: () => scene.stroll(4) }[e.key]; if (f) { e.preventDefault(); f(); } return; }
     const s = goal.dist * .08, c = Math.cos(goal.yaw), n = Math.sin(goal.yaw), mv = (x, y) => { unlock(); goal.x += (x * c - y * n) * s; goal.y += (x * n + y * c) * s; clampXY(); };
     const f = { ArrowLeft: () => mv(-1, 0), ArrowRight: () => mv(1, 0), ArrowUp: () => mv(0, 1), ArrowDown: () => mv(0, -1), '+': () => zoom(.8), '=': () => zoom(.8), '-': () => zoom(1.25), q: () => (goal.yaw += .2), e: () => (goal.yaw -= .2) }[e.key]; if (f) { e.preventDefault(); f(); }
   });
@@ -502,9 +533,9 @@ async function start() {
     }
     return hit;
   }
-  map.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !P.size) map.style.cursor = trainAt(...XY(e), 24) ? 'pointer' : ''; });
+  map.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !P.size) map.style.cursor = !plat && trainAt(...XY(e), 24) ? 'pointer' : ''; });
   function tap(x, y) {
-    if (pressed && !picking) return pressed.isConnected && pressed.act();
+    if (plat && !picking) return; if (pressed && !picking) return pressed.isConnected && pressed.act();
     if (picking) { const p = scene.pick(x, y); if (p) { picking = false; here({ ...p }); } return; }
     const tr = trainAt(x, y, phone.matches ? 34 : 24); let best = tr ? [tr.d, () => { toTrain(tr.id); stream.picked(); }] : [30, null];
     for (const k of order) { const s = scene.station(k), d = Math.hypot(s.x - x, s.y - y) + 8; if (d < best[0]) best = [d, () => toStation(k)]; }
@@ -592,16 +623,18 @@ async function start() {
     for (const tr of trains) {
       if (!visible(tr, t)) continue; const want = along(scene.paths[tr.path], tr, t); const id = tr.path[0] === 'D' ? tr.id + tr.path : tr.id; let s = pos.get(id);
       if (s === undefined || Math.abs(want - s) > 900 || calm.matches) s = want; else if (want > s) s += (want - s) * Math.min(1, dt * 1.6); // never roll backwards when a prediction slips
-      pos.set(id, s); seen.add(id); shown.push({ id: tr.id, path: tr.path, line: tr.line, s, follow, ...((l) => ({ next: l.next, leg: l.leg, f: l.f }))(locate(tr, t)), loco: tr.loco, cars: tr.cars, sub: tr.sys === 'SUB' });
+      pos.set(id, s); seen.add(id); shown.push({ id: tr.id, path: tr.path, line: tr.line, s, follow, ...((l) => { const q = seqs[tr.path], n = q.length - 1; return { next: l.next, leg: l.leg, f: l.f, at: l.stopped ? q[l.next] : null, left: !l.stopped ? 0 : l.next === n ? tr.arr[n] + 40 - t : tr.dep[l.next] - t, been: !l.stopped ? 0 : l.next ? t - tr.arr[l.next] : 90 - (tr.dep[0] - t) }; })(locate(tr, t)), loco: tr.loco, cars: tr.cars, sub: tr.sys === 'SUB' });
     }
     for (const id of pos.keys()) if (!seen.has(id)) pos.delete(id);
     const f = follow && shown.find(x => x.id === follow), q = f && (f.s = scene.fold(f, long.get(f.id) || 125), scene.at(f.path, f.s));
+    if (plat && !(mode.name === 'station' && mode.id === plat.k) && mode.name !== 'report') unstand();
     if (around && (mode.name !== 'station' || mode.id !== around.k || (Math.abs(goal.yaw - around.yaw) > .7))) around = null; if (around && !calm.matches) goal.yaw = around.yaw + .3 * Math.sin((ms - around.t) / 6500);
     goal.h = around ? around.down ? scene.deep(around.k) + 3 : around.h : view.dist > 700 || !q && mode.name !== 'station' ? 0 : q && lock ? q.h : goal.h; // down to the tunnel when following a train there
     if (q && lock) { const c = view.dist < 700 ? scene.at(f.path, f.s + Math.max(0, (long.get(f.id) || 125) / 2 - (map.clientWidth < 500 ? 16 : 30))) : q; goal.x = c.x; goal.y = -c.z; }
     if (q && lock && stream.on() && Math.hypot(goal.x - view.x, goal.y - view.y) > 350) snap = 2; // its times changed, or another train was picked
     if (snap) { snap--; Object.assign(view, goal); }
-    { const quiet = stream.on() && mode.name !== 'train', tr = f && !quiet ? tracked : null; sound.frame(tr, tr && pos.get(tr.id), tr && seqs[tr.path], now()); }
+    if (plat) { const o = scene.models.where(plat.k), c = shown.filter(x => !LINES[x.line].sys && x.path.endsWith(':' + plat.d) && seqs[x.path].includes(plat.k)).map(x => { const p = scene.at(x.path, x.s); return [Math.hypot(p.x - o.x, p.z - o.z), x]; }).sort((a, b) => a[0] - b[0])[0], tr = c && c[0] < 420 && trains.find(x => x.id === c[1].id); sound.frame(tr, tr && c[1].s, tr && seqs[tr.path], now(), { at: plat.k, near: tr ? Math.max(0, 1 - c[0] / 420) ** 1.5 : 0 }); }
+    else { const quiet = stream.on() && mode.name !== 'train', tr = f && !quiet ? tracked : null; sound.frame(tr, tr && f.s, tr && seqs[tr.path], now()); }
     const line = mode.line; scene.mark(q && !stream.wide() && { ...q, t: calm.matches ? 0 : ms / 1000 });
     scene.frame(dt, line ? shown.filter(x => x.line === line || x.id === follow) : shown, mode.name === 'station' && mode.id, calm.matches);
     if (f) long.set(f.id, f.len); // as drawn, so the camera can aim at the front
@@ -620,9 +653,9 @@ async function start() {
     for (const a of order) for (const b of R.keys) { const m = Math.hypot(ST[a].x - ST[b].x, ST[a].y - ST[b].y); if (ST[a].sys !== ST[b].sys && m < 420) { const sec = Math.round((90 + m * 1.05) / 60) * 60; (WALKS[a] ||= []).push([b, sec]); (WALKS[b] ||= []).push([a, sec]); } }
     ranking(); if (!tracked) recall(); lastTrip(); refresh(); resolve(); scene.highlight(mode.line); render(true);
   }
-  // the 3D stations; an address ending in ?station=WTC opens that one
-  const asked = /[?&]station=(\w+)/.exec(location.search)?.[1].toUpperCase();
-  scene.models.build().then(() => { if (asked && scene.models.ready(asked) && !stream.on()) { toStation(asked); if (calm.matches) Object.assign(view, goal); } }).catch(console.error);
+  // the 3D stations; an address ending in ?station=WTC opens that one, and ?platform=WTC goes down to its platform
+  const asked = /[?&](?:station|platform)=(\w+)/.exec(location.search)?.[1].toUpperCase(), down2 = /[?&]platform=/.test(location.search);
+  scene.models.build().then(() => { if (asked && scene.models.ready(asked) && !stream.on()) { toStation(asked); if (down2) return void stand(asked); if (calm.matches) Object.assign(view, goal); } }).catch(console.error);
   async function loadSubway() {
     const s = subway(...await Promise.all(['sub-network', 'sub-schedule'].map(load))); await scene.addRailroad('SUB', s);
     for (const [a, b, sec] of s.walks) (WALKS[a] ||= []).push([b, sec]);

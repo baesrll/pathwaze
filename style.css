@@ -120,6 +120,13 @@ h3{margin:18px 0 8px;font-size:15px;font-weight:600;color:var(--dim)}
 #labels .pin{display:flex;align-items:center;gap:3px;min-width:34px;height:34px;padding:0 5px;border-radius:17px;background:#ffc93c;color:#16181d;border:2px solid #fff;box-shadow:0 2px 7px #0006;font-size:15px;text-shadow:none;justify-content:center}#labels .pin.hot{background:var(--red);color:#fff}
 .air-rider{display:flex;align-items:center;gap:.6em;margin:0;padding:.55em 1.2em;background:#ffc93c;color:#16181d;font-weight:600;line-height:1.25}.air-rider i{flex:none;display:grid;place-items:center}.air-rider svg{width:1.6em;height:1.6em}.air-rider small{display:block;font-size:.75em;font-weight:500}
 
+/* live view on a platform */
+#veil{position:absolute;inset:0;background:#0b0d1e;opacity:0;pointer-events:none;transition:opacity .22s;z-index:2}#veil.on{opacity:1}
+.plat #labels{display:none}.plat #under,.plat #tilt,.plat #in,.plat #out,.plat #north{display:none!important}
+.onair{display:flex;align-items:center;justify-content:center;gap:10px}.onair i,.livebox p b::before{width:10px;height:10px;border-radius:50%;background:currentColor;animation:air 1.6s ease-in-out infinite}@keyframes air{50%{opacity:.35}}
+.livebox{margin-top:12px;padding:12px 14px;border-radius:13px;background:var(--soft)}.livebox p{margin:0;font-weight:600}.livebox p b{display:inline-flex;align-items:center;gap:7px;margin-right:6px;color:var(--red)}.livebox p b::before{content:""}.livebox .note{font-weight:400;margin-top:8px}.livebox .act{background:var(--ink)}
+@media(prefers-reduced-motion:reduce){.onair i,.livebox p b::before{animation:none}#veil{transition:none}}
+
 /* subway lines */
 .routes{display:flex;gap:6px;margin-top:6px}.tabs+.routes{margin-top:12px}
 .routes button{flex:0 1 calc(25% - 4.5px);display:flex;align-items:center;gap:8px;min-height:44px;padding:5px;border-radius:24px;background:var(--soft)}

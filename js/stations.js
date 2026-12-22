@@ -158,19 +158,43 @@ export const LOOKS = {
 /* ---------- platforms: they follow the track ---------- */
 function platform(K, side, open, reach, spots) { // side(s, o): the point s metres along and o metres out from the track, or null past its end
   const step = 6, inn = 0, wide = 7, H = 1.15, strip = (o1, o2, y1, y2, color, k = PLAIN) => { for (let s = -reach; s < reach; s += step) { const a = side(s, o1), b = side(s + step, o1), c = side(s + step, o2), d = side(s, o2); if (a && b) K.quad([a[0], y1, a[1]], [b[0], y1, b[1]], [c[0], y2, c[1]], [d[0], y2, d[1]], color, k); } };
+  const slab = (s1, s2, o1, o2, y1, y2, color) => { const [a, b, c, d] = [[s1, o1], [s2, o1], [s2, o2], [s1, o2]].map(p => side(...p)); if (!a || !b || !c || !d) return; for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]]) K.quad([p[0], y1, p[1]], [q[0], y1, q[1]], [q[0], y2, q[1]], [p[0], y2, p[1]], color); K.quad([a[0], y2, a[1]], [b[0], y2, b[1]], [c[0], y2, c[1]], [d[0], y2, d[1]], color); };
   strip(inn, wide, H, H, 'path'); strip(inn, inn + .75, H + .03, H + .03, 'yellow'); strip(inn, inn, 0, H, 'concrete'); strip(wide, wide, 0, H, 'concrete');
   if (open) strip(inn - .4, wide + .6, 6.9, 7.5, 'white'), strip(inn - .4, inn - .4, 6.4, 6.9, 'steel'), strip(wide + .6, wide + .6, 6.9, 7.5, 'steel');
   else strip(wide, wide, H, H + 3.5, 'white', TILE), strip(wide - .06, wide - .06, H + 2.5, H + 3.1, 'blue');
-  for (let s = -reach + 9, i = 0; s < reach - 8; s += 13, i++) { const p = side(s, 3.6), q = side(s, 4.9); if (!p || !q) continue; K.cyl(p[0], H, p[1], .32, open ? 5.8 : 3.4, open ? 'steel' : 'lime', 8); if (!open) K.cyl(p[0], H + 3.1, p[1], .34, .55, 'blue', 8, .75); K.person(...side(s + 4, 1.9 + i % 3 * .8), H, i * 3 + 1); if (i % 2) K.person(...side(s + 7.5, 2.4 + i % 4 * .5), H, i * 5 + 2); if (i % 4 === 1) { const b = side(s + 6, 5.6); K.box(b[0], H, b[1], 1.8, .5, 1.8, 'bronze'); } }
+  for (let s = -reach + 9, i = 0; s < reach - 8; s += 13, i++) { const p = side(s, 3.6), q = side(s, 4.9); if (!p || !q) continue; K.cyl(p[0], H, p[1], .32, open ? 5.8 : 3.4, open ? 'steel' : 'lime', 8); if (!open) K.cyl(p[0], H + 3.1, p[1], .34, .55, 'blue', 8, .75); if (i % 4 === 1) { const at = s + 6; slab(at - 1.5, at + 1.5, 5.5, 6.2, H + .62, H + .74, 'bronze'); slab(at - 1.5, at + 1.5, 6.2, 6.3, H + .74, H + 1.35, 'bronze'); for (const u of [-1.2, 1.1]) slab(at + u, at + u + .1, 5.6, 6.2, H, H + .62, 'dark'); } }
   for (const s of [-52, 0, 52]) { const p = side(s, open ? 5.8 : 6.7), q = side(s + 1, open ? 5.8 : 6.7); if (p && q) { const turn = Math.atan2(-(q[1] - p[1]), q[0] - p[0]) + Math.PI; spots.push({ x: p[0], z: p[1], y: H + (open ? 3 : 2.1), turn }); if (open) spots.push({ ...spots.at(-1), turn: turn + Math.PI }); } }
+
+  // the ways up to the street: a doorway in the wall, or a small stair house where the platform is outdoors
+  for (const s of STAIRS) { const [a, b, c, d, e, f] = [[-2.6, 5.7], [2.6, 5.7], [-2.6, wide], [2.6, wide], [-3, wide - .1], [3, wide - .1]].map(([u, o]) => side(s + u, o)); if (!a || !b) continue; const wall = (p, q, y1, y2, color, k) => K.quad([p[0], y1, p[1]], [q[0], y1, q[1]], [q[0], y2, q[1]], [p[0], y2, p[1]], color, k);
+    const steps = (o, tall) => { const n = 11, p = side(s - 2.3, o), q = side(s + 2.3, o), l = side(s - 2.6, o), m = side(s + 2.6, o), y = i => H + tall * i / n; for (let i = 0; i < n; i++) { const g = Math.round(150 - i * 9), c = v => '#' + (v << 16 | v << 8 | v - 6).toString(16).padStart(6, '0'); wall(p, q, y(i), y(i + .62), c(g), PLAIN); wall(p, q, y(i + .62), y(i + 1), c(Math.round(g * 1.32))); } wall(l, p, H, H + tall, 'steel'); wall(q, m, H, H + tall, 'steel'); }; // a flight of steps, seen from the front
+    if (open) steps(5.7, 3.7), wall(a, c, H, H + 4.4, 'steel'), wall(b, d, H, H + 4.4, 'steel'), wall(c, d, H, H + 4.4, 'steel'), wall(a, b, H + 3.7, H + 4.4, 'blue'), K.quad([a[0], H + 4.4, a[1]], [b[0], H + 4.4, b[1]], [d[0], H + 4.4, d[1]], [c[0], H + 4.4, c[1]], 'steel');
+    else { wall(e, f, H, H + 3.5, 'steel'); steps(wide - .14, 3.1); }
+  }
+}
+// Everything you only see from down on the platform: the rest of the wall, the ceiling and its lights, the rails and the tunnel
+function room(K, side, open, off) {
+  const H = 1.15, wide = 7, top = 7, step = 6, strip = (o1, o2, y1, y2, color, k = PLAIN, from = -90, to = 90) => { for (let s = from; s < to; s += step) { const e = Math.min(to, s + step), a = side(s, o1), b = side(e, o1), c = side(e, o2), d = side(s, o2); if (a && b) K.quad([a[0], y1, a[1]], [b[0], y1, b[1]], [c[0], y2, c[1]], [d[0], y2, d[1]], color, k); } };
+  const track = (from, to) => { for (let c = -2.95; c > -off + .5 || c === -2.95; c -= 3.74) { for (let s = from; s < to; s += 1.8) { const a = side(s, c - 1.75), b = side(s + .6, c - 1.75), d = side(s + .6, c + 1.75), e = side(s, c + 1.75); if (a && b) K.quad([a[0], .1, a[1]], [b[0], .1, b[1]], [d[0], .1, d[1]], [e[0], .1, e[1]], 'dark'); } for (const r of [-1.06, 1.06]) strip(c + r - .09, c + r + .09, .24, .24, 'steel', PLAIN, from, to), strip(c + r - .09, c + r - .09, .08, .24, 'dark', PLAIN, from, to); } };
+  track(-180, 180); strip(0, -off - 34, .02, .02, open ? 'concrete' : 'asphalt', PLAIN, -180, 180);
+  if (open) { for (let s = -84; s < 84; s += 12) strip(3.1, 3.7, 6.8, 6.8, 'white', GLOW, s, s + 5); return; }
+  strip(wide, wide, H + 3.5, top, 'white', TILE); strip(wide - .06, wide - .06, H + 4.6, H + 4.8, 'blue'); strip(wide, -off - 34, top, top, 'lime');
+  for (let s = -81; s < 82; s += 13) { const p = side(s, 3.6); if (p) K.cyl(p[0], H + 3.3, p[1], .32, top - H - 3.3, 'lime', 8); }
+  for (let s = -86; s < 84; s += 9) { strip(2, 2.35, top - .12, top - .12, 'white', GLOW, s, s + 6); strip(5.2, 5.5, top - .12, top - .12, 'white', GLOW, s, s + 6); }
+  for (const u of [-1, 1]) { // past each end: a dark tunnel with a few lamps
+    if (!side(u * 112, 0)) { const a = side(u * 90, -off - 34), b = side(u * 90, wide); if (a && b) K.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], 'concrete'); continue; } // the last stop: the track ends at a wall
+    const from = u < 0 ? -186 : 90, to = u < 0 ? -90 : 186, a = side(u * 90, .5), b = side(u * 90, wide); if (a && b) K.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], 'concrete');
+    strip(.5, .5, 0, top, 'roof', PLAIN, from, to); strip(.5, -off - 34, top, top, 'dark', PLAIN, from, to); for (let s = from + 6; s < to; s += 18) strip(.42, .42, 4.4, 4.7, 'white', GLOW, s, s + 1.2);
+  }
 }
 
 /* ---------- everything together ---------- */
+const STAIRS = [-26, 26]; // metres along a platform
 export function createStations({ net, paths, fog, uniforms, C, scenes: { world, over } }) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, uNight: { value: 0 }, uPane: { value: C('#ffcf87') } }, transparent: true, side: THREE.DoubleSide,
+    uniforms: { ...uniforms, uNight: { value: 0 }, uPane: { value: C('#ffcf87') }, uLive: { value: 0 } }, transparent: true, side: THREE.DoubleSide,
     vertexShader: 'attribute vec3 aC; attribute float aK; attribute float aZ; uniform float uEx; varying vec3 vC,vN,vP,vL; varying float vK,vD; void main(){ vC=aC; vK=aK; vP=position; vL=normal; vN=mat3(modelMatrix)*normal; vec4 p=modelViewMatrix*vec4(position+vec3(0.,aZ*uEx,0.),1.); vD=-p.z; gl_Position=projectionMatrix*p; }',
-    fragmentShader: `uniform float uNight,uUnder; uniform vec3 uPane; varying vec3 vC,vN,vP,vL; varying float vK; ${fog}
+    fragmentShader: `uniform float uNight,uUnder,uLive; uniform vec3 uPane; varying vec3 vC,vN,vP,vL; varying float vK; ${fog}
       float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       float line(float x,float w){ float f=fwidth(x)+1e-4, d=abs(fract(x-.5)-.5); return 1.-smoothstep(w-f,w+f,d); }
       void main(){
@@ -179,11 +203,11 @@ export function createStations({ net, paths, fog, uniforms, C, scenes: { world, 
         else if(k==2.&&abs(n.y)<.5){ vec2 q=vec2(along,vP.y)/vec2(3.,3.4), f=fract(q), w=fwidth(q); float on=smoothstep(.22-w.x,.22+w.x,f.x)*smoothstep(.22-w.x,.22+w.x,1.-f.x)*smoothstep(.26-w.y,.26+w.y,f.y)*smoothstep(.2-w.y,.2+w.y,1.-f.y), lit=step(.4,rnd(floor(q)))*uNight; c=mix(c,mix(vec3(.36,.46,.56),uPane,lit),on*.92); self=on*lit; }
         else if(k==3.){ vec2 q=vec2(along,vP.y)/vec2(.9,.45); c*=1.-.10*max(line(q.x,.06),line(q.y,.08)); }
         else if(k==4.){ c=mix(c,vec3(1.,.93,.7),uNight); self=uNight; }
-        float sun=max(0.,dot(n,normalize(vec3(-.5,1.,.6)))), up=n.y*.5+.5; vec3 shade=mix(vec3(.56+.10*up)+.42*sun,vec3(.30,.33,.46)+vec3(.10,.10,.13)*up+.16*sun,uNight);
+        float sun=max(0.,dot(n,normalize(vec3(-.5,1.,.6)))), up=n.y*.5+.5; vec3 shade=mix(vec3(.56+.10*up)+.42*sun,vec3(.30,.33,.46)+vec3(.10,.10,.13)*up+.16*sun,uNight); shade=mix(shade,vec3(.62,.62,.60)+.26*up+.12*sun,uLive);
         gl_FragColor=vec4(fog(mix(c*shade,c,self)),1.-.86*uUnder*step(-.5,uUnder));
       }`,
   });
-  const deckMat = mat.clone(); deckMat.uniforms = { ...mat.uniforms, uUnder: { value: 0 } }; // platforms stay bright underground
+  const deckMat = mat.clone(); deckMat.uniforms = { ...mat.uniforms, uUnder: { value: 0 }, uLive: { value: 0 } }; // platforms stay bright underground
   const mesh = (K, m, deep) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(K.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(K.nor, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(K.col, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(K.kind, 1)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(deep ? Array.from({ length: K.pos.length / 3 }, (_, i) => deep(K.pos[i * 3], K.pos[i * 3 + 2])) : new Float32Array(K.pos.length / 3), 1)); return new THREE.Mesh(g, m); };
   const board = (text, w, h, ink = '#fff', back = null, down = false) => { // lettering
     const c = document.createElement('canvas'); c.width = down ? 128 : 1024; c.height = Math.round(c.width * h / w); const g = c.getContext('2d'); if (back) { g.fillStyle = back; g.fillRect(0, 0, c.width, c.height); } g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -197,20 +221,28 @@ export function createStations({ net, paths, fog, uniforms, C, scenes: { world, 
     let clock = null; if (L.tower) for (let i = 0; i < 4; i++) { const t = i * Math.PI / 2, m = board(L.tower, 3, 26, '#fff4d6', null, true), f = board('', 7, 7, '#222', '#fffdf2'); m.position.set(56 + Math.sin(t) * 5.65, 20, 24 + Math.cos(t) * 5.65); m.rotation.y = t; f.geometry = new THREE.CircleGeometry(3.7, 36); f.position.set(56 + Math.sin(t) * 5.7, 40.2, 24 + Math.cos(t) * 5.7); f.rotation.y = t; if (clock) f.material = clock.material; else clock = f; g.add(m, f); }
     g.position.set(s.x + L.at[0], 0, -s.y - L.at[1]); g.rotation.y = a;
     // platforms, outside the outermost line each way
-    const D = kit(), spots = [], bed = []; for (const dir of [':NY', ':NJ']) {
+    const D = kit(), spots = [], bed = [], sides = []; for (const dir of [':NY', ':NJ']) {
       let best = null; for (const [n, p] of Object.entries(net.paths)) if (n.endsWith(dir) && !n.startsWith('JSQ_33_HOB') && p.seq.includes(k)) { const i = p.stops[p.seq.indexOf(k)]; if (!best || p.lane[i] > best.lane) best = { n, i, lane: p.lane[i] }; } if (!best) continue;
       const p = paths[best.n], s0 = p.s[best.i], end = p.s.at(-1), off = (best.lane + .56) * 3.4 * 1.1 + 2.95, last = s0 > end - 30, first = s0 < 30;
       for (let i = 0; i < p.x.length; i++) if (Math.abs(p.s[i] - s0) < 260) { for (let j = 0, n = i + 1 < p.x.length ? 8 : 1; j < n; j++) { const f = j / 8, e = Math.min(i + 1, p.x.length - 1), m = v => v[i] + (v[e] - v[i]) * f; bed.push([m(p.x) - s.x, -(m(p.y) - s.y), m(p.z)]); } }
-      platform(D, (d, o) => { const at = s0 + d + (last ? -84 : first ? 84 : 0); if (at < 0 || at > end) return null; let lo = 0, hi = p.s.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; p.s[m] <= at ? lo = m : hi = m; } const f = (at - p.s[lo]) / (p.s[hi] - p.s[lo] || 1), q = v => v[lo] + (v[hi] - v[lo]) * f, hx = q(p.hx), hy = q(p.hy); return [q(p.x) + hy * (off + o) - s.x, -(q(p.y) - hx * (off + o)) + s.y]; }, L.open, 90, spots);
+      const place = (d, o) => { const at = s0 + d + (last ? -84 : first ? 84 : 0); const past = at < 0 ? at : at > end ? at - end : 0; if (Math.abs(past) > 14) return null; // a little further than the last bit of track
+        let lo = 0, hi = p.s.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; p.s[m] <= at ? lo = m : hi = m; } const f = (at - past - p.s[lo]) / (p.s[hi] - p.s[lo] || 1), q = v => v[lo] + (v[hi] - v[lo]) * f, hx = q(p.hx), hy = q(p.hy); return [q(p.x) + hx * past + hy * (off + o) - s.x, -(q(p.y) + hy * past - hx * (off + o)) + s.y, q(p.z), hx, hy]; };
+      platform(D, place, L.open, 90, spots); sides.push({ d: dir.slice(1), at: place, dir(d) { const q = place(d, 0); return [q[3], -q[4], q[4], q[3]]; }, lane: best.lane, shift: last ? -84 : first ? 84 : 0, off, open: L.open, wide: 7 }); // dir: which way is along the track, and which way is out from it
     }
     const depth = (x, z) => { let b = 1e9, v = s.z; for (const q of bed) { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < b) b = d, v = q[2]; } return v; };
     deck.add(mesh(D, deckMat, depth)); const plate = board(s.name, 11, 1.7, '#ffffff', '#14213f'); for (const q of spots) { const m = new THREE.Mesh(plate.geometry, plate.material); m.position.set(q.x, q.y, q.z); m.rotation.y = q.turn; m.userData = { y: q.y, z: depth(q.x, q.z) }; deck.add(m); }
     deck.position.set(s.x, 0, -s.y); for (const [o, n] of [[g, 6], [deck, 6.5]]) o.traverse(m => { if (m.isMesh) { m.renderOrder = n; m.frustumCulled = false; } }); g.children.slice(1).forEach(m => (m.renderOrder = 6.1)); deck.children.slice(1).forEach(m => (m.renderOrder = 6.6));
-    world.add(g); over.add(deck); deck.visible = false; return (list[k] = { g, deck, clock, open: L.open, x: s.x + L.at[0], y: s.y + L.at[1] });
+    world.add(g); over.add(deck); deck.visible = false; return (list[k] = { g, deck, clock, sides, depth, at: { x: s.x, z: -s.y }, open: L.open, x: s.x + L.at[0], y: s.y + L.at[1] });
   }
   return {
     // build one at a time, so that nothing stutters
     async build() { try { await document.fonts.load('700 40px "Barlow Condensed"'); } catch {} for (const k of order) { make(k); await new Promise(r => setTimeout(r, 0)); } },
+    sides: k => list[k]?.sides || [], where: k => list[k]?.at, stairs: STAIRS,
+    // what is only seen from the platform itself, built the first time someone goes down
+    live(k) {
+      for (const j in list) if (list[j].room) list[j].room.visible = j === k; deckMat.uniforms.uLive.value = k ? 1 : 0; const q = list[k]; if (!q || q.room) return;
+      const K = kit(); for (const s of q.sides) room(K, s.at, s.open, s.off); q.room = mesh(K, deckMat, q.depth); q.room.frustumCulled = false; q.room.renderOrder = 6.4; q.deck.add(q.room);
+    },
     ready: k => !!list[k], open: k => !!LOOKS[k]?.open, all: order,
     // where to look at a station from
     look(k, narrow) { const L = LOOKS[k], s = net.stations[k]; if (!L) return null; const [x, y] = L.aim || L.at; return { x: s.x + x, y: s.y + y, dist: L.from.dist * (narrow ? 1.35 : 1), pitch: L.from.pitch, h: L.from.h, yaw: L.turn * Math.PI / 180 + L.from.yaw }; },

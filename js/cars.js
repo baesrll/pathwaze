@@ -169,11 +169,11 @@ export function carMaterial(C) {
   const { fronts, sides, signs, badges } = drawings();
   return new THREE.ShaderMaterial({
     uniforms: { uPlain: { value: 0 }, uNight: { value: 0 }, uBody: { value: C('#ffffff') }, uFronts: { value: fronts }, uSides: { value: sides }, uSigns: { value: signs }, uBadges: { value: badges } }, transparent: true, side: THREE.DoubleSide, // transparent only so it is painted after the lines
-    vertexShader: `attribute vec4 aLook; attribute vec3 aPart; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL,vT;
-      void main(){ vP=position; vN=normal; vC=aLook.rgb; vK=aLook.a; vE=aPart.x; vL=aPart.y; vT=aPart.z;
+    vertexShader: `attribute vec4 aLook; attribute vec3 aPart; attribute float aOpen; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL,vT,vO;
+      void main(){ vP=position; vN=normal; vC=aLook.rgb; vK=aLook.a; vE=aPart.x; vL=aPart.y; vT=aPart.z; vO=aOpen;
         mat3 m=mat3(instanceMatrix); vec3 s=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])); vW=normalize(m*(normal/s));
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float uPlain,uNight; uniform vec3 uBody; uniform sampler2D uFronts,uSides,uSigns,uBadges; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL,vT;
+    fragmentShader: `uniform float uPlain,uNight; uniform vec3 uBody; uniform sampler2D uFronts,uSides,uSigns,uBadges; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL,vT,vO;
       float box(vec2 p,vec2 c,vec2 h){ vec2 d=abs(p-c)-h, w=fwidth(p)+1e-4; return (1.-smoothstep(-w.x,w.x,d.x))*(1.-smoothstep(-w.y,w.y,d.y)); }
       void main(){
         float y=vP.y, z=vP.z, x=vP.x, k=floor(vK+.5); bool path=k<.5, old=k>5.5, blunt=path||old, tubes=k==8., sub=k>8.5, coach=k==2.||k==5., loco=k==3., wired=k==4.; float self=0., front=0.;
@@ -194,6 +194,7 @@ export function carMaterial(C) {
           lamp+=mix(h,vE>0.?vec3(1.,.97,.84):vec3(1.,.30,.24),1.-smoothstep(.0,r*.8,l))*bulb+h*(.42+.35*uNight)*pow(max(0.,1.-l/.60),2.)*(1.-bulb);
         } else if(abs(vN.z)>.72&&y>.145){                                                                                      // the sides
           float top=max(ts.r,max(ts.g,ts.b)), win=loco?0.:tubes?smoothstep(.36,.52,top):1.-smoothstep(.20,.36,top); c=wrap?vec3(.082,.337,.839):ts; if(wrap) win=0.; c=mix(c,warm,win*uNight*.92); self=win*uNight; c=mix(c,dark,1.-smoothstep(.16,.175,y));
+          if(vO*z>0.){ float a=abs(x), at=k==7.?abs(a-.223):k==8.?min(a,abs(a-.42)):min(a,abs(a-.31)), w=(k==8.?.036:.044)*abs(vO), e=fwidth(x), in1=(1.-smoothstep(w-e,w+e,at))*step(.17,y)*step(y,.76); vec3 inside=mix(vec3(.52,.50,.47),vec3(1.,.96,.86),smoothstep(.2,.7,y)); inside*=1.-.35*(1.-smoothstep(.0,.004+e,abs(at-.012))); c=mix(c,inside,in1); self=mix(self,1.,in1); } // open doors
         } else if(y<=.16&&abs(vN.x)<.6){                                                                                       // wheels and underframe
           c=vec3(.10,.11,.14); vec2 q=vec2((abs(x)-.34)*vL,(y-.06)*3.8); float two=min(length(q-vec2(-1.1,0.)),length(q-vec2(1.1,0.))); c=mix(vec3(.42,.44,.48),c,smoothstep(.34,.42,two));
         } else if(vN.y>.2||vN.x<.5&&y>.79){                                                                                    // the roof: ribbed steel, air conditioning or fans on top
