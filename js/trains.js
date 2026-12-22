@@ -13,6 +13,9 @@ export const LINES = {
   MN_NC:  { name: 'New Canaan Branch', short: 'New Haven', colors: ['#e00031'], cars: 6, sys: 'MN', on: '#fff' },
   MN_DAN: { name: 'Danbury Branch', short: 'New Haven', colors: ['#e00031'], cars: 5, sys: 'MN', on: '#fff' },
   MN_WAT: { name: 'Waterbury Branch', short: 'New Haven', colors: ['#e00031'], cars: 4, sys: 'MN', on: '#fff' },
+  WDW_R: { name: 'Resort Line', short: 'hotels loop monorail', colors: ['#0c9488'], cars: 6, sys: 'WDW', on: '#fff' },
+  WDW_X: { name: 'Express Line', short: 'Magic Kingdom monorail', colors: ['#e2543d'], cars: 6, sys: 'WDW', on: '#fff' },
+  WDW_E: { name: 'EPCOT Line', short: 'monorail', colors: ['#7a55d6'], cars: 6, sys: 'WDW', on: '#fff' },
 };
 // The subway: letter, color, cars, and the length of a car in metres
 for (const [ids, color, cars, car, on] of [
@@ -101,7 +104,8 @@ export function locate(tr, t) {
 }
 // Stations with a color of their own on the map and the line strips.
 export const TINTS = { GRV: '#8a3ffc' };
-export const visible = (tr, t) => t > tr.dep[0] - 90 && t < tr.arr.at(-1) + 40;
+// end: set for the monorail, whose trains carry on into the next lap at that moment
+export const visible = (tr, t) => tr.end ? t >= tr.v && t < tr.end : t > tr.dep[0] - 90 && t < tr.arr.at(-1) + 40;
 
 /* ---------- live feed ---------- */
 

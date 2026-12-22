@@ -21,14 +21,18 @@ function hull(rings, HULL = BOXY, boxes = []) { // rings: [x, width, height abov
 const PANTO = [[-.075, .075, 1, 1.015, .20], [-.05, -.042, 1.015, 1.16, .02], [.042, .05, 1.015, 1.16, .02], [-.05, .05, 1.15, 1.165, .02], [-.008, .008, 1.165, 1.19, .30]];
 const M7 = [[-.5, 1, 1], [.472, 1, 1], [.492, .98, .97], [.5, .95, .93]], FLAT = [[-.5, 1, 1], [.5, 1, 1]];
 // The kinds of car, in the order the drawings use, and the shapes each is made of: [middle car, front car]
-export const KINDS = { PA5: 0, M7A: 1, COACH: 2, LOCO: 3, M8: 4, COACH_CT: 5, PA4: 6, PA1: 7, TUBES: 8, SUB_A: 9, SUB_B: 10 }, SHAPES = [[3, 4], [0, 1], [0, 1], [2, 2], [5, 1], [0, 1], [0, 6], [7, 8], [3, 4], [0, 6], [0, 6]];
+export const KINDS = { PA5: 0, M7A: 1, COACH: 2, LOCO: 3, M8: 4, COACH_CT: 5, PA4: 6, PA1: 7, TUBES: 8, SUB_A: 9, SUB_B: 10, MONO: 11 }, SHAPES = [[3, 4], [0, 1], [0, 1], [2, 2], [5, 1], [0, 1], [0, 6], [7, 8], [3, 4], [0, 6], [0, 6], [9, 10]];
 // PA-1 to PA-3: the sides lean out to a waistline, then in again
 const HEX = [[.40, 0], [.40, .13], [.465, .15], [.5, .44], [.425, .86], [.30, .955], [0, 1], [-.30, .955], [-.425, .86], [-.5, .44], [-.465, .15], [-.40, .13], [-.40, 0]];
 const BLUNT = [[-.5, 1, 1], [.491, 1, 1], [.5, .97, .985]], BUMPER = [[.49, .507, .10, .165, .47], [.49, .52, .045, .095, .075]];
+// The monorail: a smooth tube that hangs over the sides of its beam, with a long sloping nose
+const TUBE = [[.40, 0], [.47, .05], [.5, .16], [.5, .60], [.475, .78], [.40, .91], [.26, .98], [0, 1], [-.26, .98], [-.40, .91], [-.475, .78], [-.5, .60], [-.5, .16], [-.47, .05], [-.40, 0]];
+const NOSE = [[-.5, 1, 1], [-.02, 1, 1], [.12, .99, .97], [.24, .96, .88], [.34, .90, .75], [.42, .81, .59], [.47, .70, .45], [.5, .56, .33]];
 export const carShapes = () => [
   hull(FLAT), hull(M7), hull([[-.5, 1, 1], [.30, 1, 1], [.40, .98, .93], [.475, .9, .62], [.5, .82, .5]]),
   hull(FLAT, PA5), hull(BLUNT, PA5, BUMPER), // with its bumper and coupler
   hull(FLAT, BOXY, PANTO), hull(BLUNT, BOXY, BUMPER), hull(FLAT, HEX), hull(BLUNT, HEX, BUMPER),
+  hull(FLAT, TUBE), hull(NOSE, TUBE),
 ];
 
 /* The fronts and sides, drawn once: fronts are 640 x 585, sides 1550 x 259 from the shoulder down, whatever the car's real length */
@@ -182,7 +186,16 @@ export function carMaterial(C) {
         vec3 tf=texture2D(uFronts,vec2((mod(k,3.)+fc.x)/3.,(3.-floor(k/3.)+fc.y)/4.)).rgb, ts=texture2D(uSides,vec2(sc.x,(10.-k+sc.y)/11.)).rgb; float tg=texture2D(uSigns,vec2(su.x,(4.-min(4.,floor(vT+.5))+clamp(su.y,.03,.97))/5.)).r;
         vec3 steel=vec3(.78,.80,.84), dark=vec3(.09,.10,.13), warm=vec3(1.,.86,.58), c=steel, lamp=vec3(0.);
         bool wrap=path&&vE!=0.&&x>.482&&y>.46;                                                                                  // PATH's blue runs a little way round the corner
-        if(wired&&y>1.001) c=vec3(.20,.22,.26);                                                                                // pantograph
+        if(k>10.5){                                                                                                             // the monorail: white, with a stripe in the colour it is named after
+          bool nose=vE!=0.&&x>-.02; float r=nose?1.-smoothstep(.02,.5,x)*.62:1., u=y/r, e=fwidth(y)+.002, side1=smoothstep(.30,.42,abs(vN.z)+(nose?.3:0.));
+          c=vec3(.95,.96,.97); float band=smoothstep(.27-e,.27+e,y)*(1.-smoothstep(.36-e,.36+e,y)); c=mix(c,vC,band*side1); c=mix(c,vec3(.20,.22,.26),1.-smoothstep(.07-e,.07+e,y));
+          float glass=smoothstep(.46-e,.46+e,y)*(1.-smoothstep(.74-e,.74+e,y))*step(.45,abs(vN.z)); if(nose) glass*=1.-smoothstep(.10,.12,x); float post=smoothstep(.004,.009,abs(fract(x*5.+.5)-.5)/5.); glass*=mix(1.,post,.85);
+          float shield=nose&&vN.y>.12&&x>.10?smoothstep(.40,.43,u*(1.-x*.25))*(1.-smoothstep(.93,.96,u))*smoothstep(.13,.15,x)*(1.-smoothstep(.445,.455,x)):0.; shield*=1.-smoothstep(.40,.43,abs(z)/(1.-max(0.,x-.12)*.7)); // the curved windshield
+          float dr=min(abs(abs(x)-.17),9.); if(!nose||x<.0){ float d=(1.-smoothstep(.052,.055,dr))*step(.12,y)*step(y,.80)*step(.45,abs(vN.z)); float seam=d*smoothstep(.046,.050,dr)+d*(1.-smoothstep(.002,.004,dr)); c=mix(c,vec3(.45,.48,.53),min(1.,seam)*.8); }
+          vec3 pane=vec3(.09,.12,.16)+.10*smoothstep(.5,.8,y); c=mix(c,mix(pane,warm,uNight*.92),glass); self=glass*uNight; c=mix(c,pane,shield);
+          if(nose){ vec2 at=vec2(abs(z)-.24,(y-.185)*1.2); float l=length(at*vec2(1.,1.3)), on1=x>.40?1.-smoothstep(.045,.06,l):0.; lamp+=(vE>0.?vec3(1.,.95,.80):vec3(.95,.08,.06))*(on1+(x>.40?.35*uNight*pow(max(0.,1.-l/.3),2.):0.)); }
+          if(vN.y>.9&&!nose) c=mix(c,vec3(.80,.82,.85),step(abs(z),.17));
+        } else if(wired&&y>1.001) c=vec3(.20,.22,.26);                                                                                // pantograph
         else if(blunt&&x>.5005&&y<.17) c=vec3(.33,.35,.39)*(vN.x>.5&&y>.12&&y<.145?.55:1.);                                            // bumper and coupler
         else if((vE!=0.||loco)&&(blunt?vN.x>(path?.7:.45):vN.x>.12||x>(loco?.44:.4725))){                                                  // the front
           c=y<.15?dark:tf; if(blunt&&!tubes&&!sub&&all(greaterThan(su,vec2(0.)))&&all(lessThan(su,vec2(1.)))) lamp+=(path?vec3(1.,.16,.07):vec3(1.,.90,.66))*tg;

@@ -63,11 +63,22 @@ Nobody checks the reports, and they don't reach the railroads or the police.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920.
-- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `G` guessing game, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `M` all trains, PATH only, subway only or Metro-North only, `Esc` exit
+- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `G` guessing game, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
 - **Guess the train:** about every five minutes, two trains race to their next stations. Viewers type A or B in the chat and Hudson calls the winner. Pathwaze doesn't read the chat.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
 - **Stations:** between trains, the stream visits a PATH station: first the street, then the platforms.
 - **Fun facts:** a new one every ten minutes, at 1:00, 1:10, 1:20 and so on. The normal page shows the same one.
+
+## Disney Monorail
+
+The Monorail tab shows Walt Disney World's monorail in Florida: the Resort, Express and EPCOT lines.
+
+- **Every position is an estimate.** No public live feed exists. `js/monorail.js` runs nine trains to a pattern built from typical park hours and ride times, about 8:30 am to 11 pm. Real hours change from day to day.
+- Each train wears one of the real trains' twelve colors. Which train is on which line is a guess.
+- The resort sits at its own spot on the map plane, far from New York (`PLACE` in `js/monorail.js`), not where Florida really is.
+- `js/resort.js` draws the beams, stations and simplified landmarks. No Disney logos, characters or artwork are used, and Pathwaze is not affiliated with Disney.
+- `tools/wdw.py` builds `data/wdw.json` and `data/wdw-buildings.json` from Overture Maps extracts (release 2026-12-16.0, which includes OpenStreetMap data, ODbL).
+- Add `?stream=monorail` to the address to open the stream view there.
 
 ## Hudson
 

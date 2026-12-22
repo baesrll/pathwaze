@@ -17,7 +17,7 @@ const METRO = { MN_HUD: /hudson line\b/i, MN_HAR: /harlem line\b/i, MN_NH: /new 
 export const about = (a, metro) => { const s = `${a.title} ${a.text} ${a.lines || ''}`, hit = Object.entries(metro ? METRO : ABOUT).filter(([, r]) => r.test(s)); return hit.length === 1 ? hit[0][0] : null; }; // the one line an alert names
 export const wholeLine = a => urgent(a) && !!about(a, true) && !/\d ?[ap]\.?m\.? train/i.test(`${a.title} ${a.text}`); // Metro-North posts every late train and all planned work: too much to interrupt for
 export const lineClosed = a => /suspend|severe|no (scheduled )?service/i.test(a.kind || '') && !/planned/i.test(a.kind); // the subway posts every slow train too
-const CALLED = { PATH: 'PATH', MN: 'Metro-North', SUB: 'Subway' };
+const CALLED = { PATH: 'PATH', MN: 'Metro-North', SUB: 'Subway', WDW: 'Disney Monorail' };
 export const urgent = a => URGENT.test(`${a.title} ${a.text}`);
 
 // Two trains that reach their next stations close together, or nothing when no two do
@@ -39,7 +39,7 @@ export function createStream(app) { // see main.js for what it is given
   document.body.append(el);
   const marks = [...el.querySelectorAll('.air-mark')], $ = s => el.querySelector(s), card = $('.air-card'), tag = $('.air-tag'), time = $('time');
   let on = false, auto = true, bot = true, since = 0, count = 0, seen = [], idle = 0, lock = null, cutting = 0, wide = false, first = true, show = null, lastGame = 0, known = {}, waitingNews = [], only = 'both', facts = 0, extra = 0, tour = [], dived = false, cam = false; // cam: staying down on the platforms
-  try { const k = localStorage.getItem('pathwaze-air'); if (CALLED[k]) only = k; } catch {}
+  try { const k = localStorage.getItem('pathwaze-air'); if (CALLED[k] && k !== 'WDW') only = k; } catch {}
   try { bot = localStorage.getItem('pathwaze-bot') !== 'off'; } catch {}
   const host = () => { document.body.classList.toggle('hosted', bot && on); app.sound.host = bot && on; if (bot && on) app.host.start(); else app.host.stop(); app.layout(); };
   const put = (e, h) => { if (e._h !== h) { e._h = h; e.innerHTML = h; } };
@@ -100,10 +100,11 @@ export function createStream(app) { // see main.js for what it is given
   /* Fun fact: one every ten minutes, over whatever is on screen. */
   function fact(k) { clear(); show = { kind: 'fact', k, from: now() }; app.host.skip(); app.host.hold(true); app.sound.sting('fact'); app.host.tell([['fun'], [k]]); app.bot.cheer(); }
   const quiet = () => !app.busy() && !app.sound.talking() && !app.host.pending();
-  const overview = silent => { const s = only !== 'both' && app.ready(only) ? only : 'PATH'; setWide(true, silent || s !== 'PATH'); app.overview(s); };
+  const overview = silent => { const s = only === 'WDW' || only !== 'both' && app.ready(only) ? only : 'PATH'; setWide(true, silent || s !== 'PATH'); app.overview(s); };
   function next(byHand) {
     if (cam) { const k = show?.cam ? show.k : null; if (platform(app.soonest(k))) return keys(); cam = false; }
     if (show) clear(); let step;
+    if (only === 'WDW') { count++; const x = (byHand || count % 6) && app.ready('WDW') && choose('WDW'); if (!x) return cut(() => overview()); seen = [...seen, x.id].slice(-6); return cut(() => { setWide(false); app.follow(x.id); }); } // Florida has a tour of its own
     do step = PLAN[count++ % PLAN.length]; while ((byHand && step === 'wide') || (only !== 'both' && step !== 'wide' && (step === 'station' ? 'PATH' : step) !== only));
     if (step === 'station' && visit()) return; let x; if (step !== 'wide') for (const s of only !== 'both' ? [only] : [step === 'station' ? 'PATH' : step, 'PATH', 'SUB', 'MN']) if (app.ready(s) && (x = choose(s))) break; if (!x) return cut(() => overview());
     seen = [...seen, x.id].slice(-6); cut(() => { setWide(false); app.follow(x.id); });
@@ -113,14 +114,14 @@ export function createStream(app) { // see main.js for what it is given
   function wake() { el.classList.add('show'); clearTimeout(idle); idle = setTimeout(() => el.classList.remove('show'), 4000); }
   function keys() {
     const a = $('[data-air=auto]'), s = $('[data-air=sound]'), m = app.sound.on(); $('[data-air=bot]').setAttribute('aria-pressed', bot); put($('[data-air=bot]'), app.face + (bot ? 'Hudson on' : 'Hudson off')); a.setAttribute('aria-pressed', auto); s.setAttribute('aria-pressed', m); $('[data-air=cam]').setAttribute('aria-pressed', cam);
-    put(a, icon('<path d="M4 8a6.5 6.5 0 0 1 12-1M16 12a6.5 6.5 0 0 1-12 1M16 3v4h-4M4 17v-4h4"/>') + (auto ? 'Auto on' : 'Auto off')); put($('[data-air=only]'), icon('<path d="M6 3.500h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM4 9h12M7 17l1.500-3M13 17l-1.500-3"/>') + { both: 'All trains', PATH: 'PATH only', SUB: 'Subway only', MN: 'Metro-North only' }[only]); put(s, icon('<path d="M3 8v4h3l4 3.5v-11L6 8z"/>' + (m ? '<path d="M13 7.5a3.6 3.6 0 0 1 0 5M15.4 5a7 7 0 0 1 0 10"/>' : '<path d="M13.5 8l4 4M17.5 8l-4 4"/>')) + (m ? 'Sound on' : 'Sound off'));
+    put(a, icon('<path d="M4 8a6.5 6.5 0 0 1 12-1M16 12a6.5 6.5 0 0 1-12 1M16 3v4h-4M4 17v-4h4"/>') + (auto ? 'Auto on' : 'Auto off')); put($('[data-air=only]'), icon('<path d="M6 3.500h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM4 9h12M7 17l1.500-3M13 17l-1.500-3"/>') + { both: 'All trains', PATH: 'PATH only', SUB: 'Subway only', MN: 'Metro-North only', WDW: 'Disney only' }[only]); put(s, icon('<path d="M3 8v4h3l4 3.5v-11L6 8z"/>' + (m ? '<path d="M13 7.5a3.6 3.6 0 0 1 0 5M15.4 5a7 7 0 0 1 0 10"/>' : '<path d="M13.5 8l4 4M17.5 8l-4 4"/>')) + (m ? 'Sound on' : 'Sound off'));
   }
   async function act(k) {
     if (k === 'bot') { bot = !bot; try { localStorage.setItem('pathwaze-bot', bot ? 'on' : 'off'); } catch {} host(); }
     if (k === 'game') { if (show?.kind === 'game') resume(); else if (!play()) { const s = $('[data-air=game] span'); s.textContent = 'No close race yet'; setTimeout(() => (s.textContent = 'Guess game'), 2500); } }
     if (k === 'wear') { app.nextOutfit(); if (!show && !app.busy() && !app.sound.talking()) app.host.tell([['look']]); }
-    if (k === 'cam') { if (cam) { cam = false; next(true); } else if (!platform(app.soonest())) cam = false; } if (k === 'visit') { cam = false; visit(); } if (k === 'fact') fact(factAt(slot(now()) + extra++));
-    if (k === 'only') { only = { both: 'PATH', PATH: 'SUB', SUB: 'MN', MN: 'both' }[only]; try { localStorage.setItem('pathwaze-air', only); } catch {} const t = app.tracked(); if (!show && t && only !== 'both' && (t.sys || 'PATH') !== only) next(true); else if (wide && !show) overview(true); }
+    if (k === 'cam') { if (cam) { cam = false; next(true); } else if (!platform(app.soonest())) cam = false; } if (k === 'visit') { cam = false; visit(); } if (k === 'fact') fact(factAt(slot(now()) + extra++, app.far()));
+    if (k === 'only') { only = { both: 'PATH', PATH: 'SUB', SUB: 'MN', MN: 'WDW', WDW: 'both' }[only]; try { localStorage.setItem('pathwaze-air', only); } catch {} const t = app.tracked(); if (only === 'WDW') { cam = false; app.loadMonorail(); } if (only === 'WDW' ? !show : app.far() || !show && t && only !== 'both' && (t.sys || 'PATH') !== only) next(true); else if (wide && !show) overview(true); }
     if (k === 'next') next(true); if (k === 'auto') { auto = !auto; since = now(); } if (k === 'sound') await app.sound.set(!app.sound.on()); if (k === 'theme') app.swapTheme(); if (k === 'look') app.nextLook(); if (k === 'exit') return api.stop(); keys(); wake();
   }
   el.addEventListener('click', e => { const k = e.target.closest('[data-air]')?.dataset.air; if (k) act(k); });
@@ -133,7 +134,7 @@ export function createStream(app) { // see main.js for what it is given
   const api = {
     full: false, free: () => on && bot && !show && !waitingNews.length, on: () => on, hosted: () => on && bot, wide: () => on && wide, touring: () => on && show?.kind === 'station', only: () => (on ? only : 'both'), boxes: () => [card, $('.air-top'), ...(bot ? [app.botBox()] : [])],
     async start({ sound = true, full = true } = {}) {
-      if (on) return; on = true; auto = true; count = 0; seen = []; wide = false; first = !app.live(); el.hidden = false; document.body.classList.add('stream'); app.layout(); wake(); awake(); setWide(false); show = null; known = {}; waitingNews = []; lastGame = now() - GAME + FIRST_GAME; facts = slot(now()); extra = 1;
+      if (on) return; only = app.far() ? 'WDW' : only === 'WDW' ? 'both' : only; on = true; auto = true; count = 0; seen = []; wide = false; first = !app.live(); el.hidden = false; document.body.classList.add('stream'); app.layout(); wake(); awake(); setWide(false); show = null; known = {}; waitingNews = []; lastGame = now() - GAME + FIRST_GAME; facts = slot(now()); extra = 1;
       const go = sound ? app.sound.set(true) : 0; if (full && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().then(() => (api.full = true)).catch(() => {});
       await go; if (!on) return; host(); const t = app.tracked(); if (t && visible(t, now())) { since = now(); cut(() => app.follow(t.id)); } else if (app.live()) next(true); else { overview(); app.settle(); since = now() - WIDE + 6; } keys(); api.tick(); // a few seconds for the live times to arrive
     },
@@ -150,7 +151,7 @@ export function createStream(app) { // see main.js for what it is given
       if (!on) return; const t = now(), tr = app.tracked(), out = app.running(), wait = app.starting(), live = app.live();
       const here = !wide && tr && app.following() && visible(tr, t), age = t - since;
       put(tag, live ? 'Live times' : 'Estimated times'); tag.classList.toggle('est', !live); put(time, clock(t)); $('.air-tap').hidden = !app.sound.waiting();
-      const far = !show && here && tr.sys, out2 = far ? outOf(far) : []; const tally = far ? `<p class="air-tally"><span><b>${out2.length}</b> ${far === 'SUB' ? 'subway' : 'Metro-North'} train${out2.length === 1 ? '' : 's'} running</span></p>` : `<p class="air-tally"><span><b>${out.length}</b> PATH train${out.length === 1 ? '' : 's'} running</span><span><b>${wait.length}</b> starting soon</span></p>`;
+      const far = !show && here && tr.sys, out2 = far ? outOf(far) : []; const tally = far ? `<p class="air-tally"><span><b>${out2.length}</b> ${{ SUB: 'subway train', MN: 'Metro-North train', WDW: 'monorail' }[far]}${out2.length === 1 ? '' : 's'} running</span></p>` : `<p class="air-tally"><span><b>${out.length}</b> PATH train${out.length === 1 ? '' : 's'} running</span><span><b>${wait.length}</b> starting soon</span></p>`;
       if (watch()) return api.tick();
       if (show?.kind === 'news') {
         const { a, s, line, hot, from } = show, body = words(a), more = a.title && a.text && a.text !== a.title ? words({ text: a.text }) : '';
@@ -173,17 +174,17 @@ export function createStream(app) { // see main.js for what it is given
       if (show?.kind === 'fact') {
         put(card, `<div class="air-fact"><p class="air-kind">Fun fact</p><b>${esc(textOf(show.k))}</b><p class="air-hint">A new one every 10 minutes</p></div>`); if (t - show.from > (bot ? 8 : 11) && quiet() || t - show.from > 60) { clear(); if (cam || age > LONGEST) next(); } return;
       }
-      if (slot(t) !== facts && age > 7 && quiet()) { facts = slot(t); fact(factAt(facts)); return api.tick(); }
+      if (slot(t) !== facts && age > 7 && quiet()) { facts = slot(t); fact(factAt(facts, app.far())); return api.tick(); }
       if (here) {
         const l = locate(tr, t), seq = app.seq(tr), n = seq.length - 1, at = l.next, away = Math.round((l.stopped ? tr.dep[at] : tr.arr[at]) - t), lo = Math.max(0, Math.min(at - 4, seq.length - 11)); // long trips show 11 stops at a time
-        put(card, `<div class="air-train" ${app.style(tr.line)}><p class="air-to">To ${esc(app.dest(tr))}</p>${tr.sys ? `<p class="air-via">${CALLED[tr.sys]} ${esc(app.lineName(tr.line))}<span>${esc(app.timing(tr))}</span></p>` : ''}<p class="air-stop"><small>${!l.stopped ? 'Next stop' : at === n ? 'Last stop' : at ? 'Now at' : 'Leaving'}</small><b class="${app.name(seq[at]).length > 18 ? 'long far' : app.name(seq[at]).length > 9 ? 'long' : ''}">${esc(app.name(seq[at]))}</b></p><p class="air-time">${l.stopped && at === n ? 'Here' : `${l.stopped ? '<small>Leaves in </small>' : ''}${left(away)}`}</p>
+        put(card, `<div class="air-train" ${app.style(tr.line)}><p class="air-to">${tr.line === 'WDW_R' ? 'Resort Line loop' : `To ${esc(app.dest(tr))}`}</p>${tr.sys ? `<p class="air-via">${CALLED[tr.sys]} ${esc(tr.sys === 'WDW' ? tr.no : app.lineName(tr.line))}<span>${esc(app.timing(tr))}</span></p>` : ''}<p class="air-stop"><small>${!l.stopped ? 'Next stop' : at === n ? 'Last stop' : at ? 'Now at' : 'Leaving'}</small><b class="${app.name(seq[at]).length > 18 ? 'long far' : app.name(seq[at]).length > 9 ? 'long' : ''}">${esc(app.name(seq[at]))}</b></p><p class="air-time">${l.stopped && at === n ? 'Here' : `${l.stopped ? '<small>Leaves in </small>' : ''}${left(away)}`}</p>
           <ol class="air-line">${seq.map((k, i) => i < lo || i >= lo + 11 ? '' : `<li class="${i < at || (l.stopped && i === at) ? 'past' : i === at ? 'next' : ''}"></li>`).join('')}</ol></div>${tally}${seen1(t)}`);
-      } else if (only === 'MN' || only === 'SUB') { const n = outOf(only).length; put(card, `<div class="air-all"><p class="air-stop"><small>Right now</small><b>${n} ${only === 'SUB' ? 'subway' : 'Metro-North'} train${n === 1 ? '' : 's'}</b></p></div>${seen1(t)}`); }
+      } else if (only === 'MN' || only === 'SUB' || only === 'WDW') { const n = outOf(only).length; put(card, `<div class="air-all"><p class="air-stop"><small>Right now</small><b>${n} ${only === 'WDW' ? 'monorail' : only === 'SUB' ? 'subway train' : 'Metro-North train'}${n === 1 ? '' : 's'}</b></p>${only === 'WDW' ? `<p class="air-hint">Walt Disney World, Florida. Estimated: no live times exist${n ? '' : '. Trains run from about 8:30 am to 11 pm'}</p>` : ''}</div>${seen1(t)}`); }
       else put(card, `<div class="air-all"><p class="air-stop"><small>Right now</small><b>${out.length} PATH train${out.length === 1 ? '' : 's'}</b></p>${wait.slice(0, innerHeight > innerWidth ? 2 : 3).map(x => `<p class="air-row" ${app.style(x.line)}><s></s><span>${esc(app.name(app.seq(x)[0]))} to ${esc(app.dest(x))}</span><b>${Math.max(1, Math.round((x.dep[0] - t) / 60))} min</b></p>`).join('')}</div>${seen1(t)}`);
       if (first && live) { first = false; return next(true); }
       if (!auto || app.sound.talking() || app.busy()) return;
       if (age > 12 && (only === 'both' || only === 'PATH') && t - lastGame > GAME && play()) return;
-      if (!here ? age > WIDE : age > LONGEST || (age > HOLD && !locate(tr, t).stopped && tr.arr[locate(tr, t).next] - t > 20) || t > tr.arr.at(-1) + 12) next();
+      if (!here ? age > WIDE : age > LONGEST || (age > HOLD && !locate(tr, t).stopped && tr.arr[locate(tr, t).next] - t > 20) || !tr.then && t > tr.arr.at(-1) + 12) next();
     },
   };
   return api;

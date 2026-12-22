@@ -276,3 +276,6 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 .air-fact{background:#1c2748;color:#fff}.air-station .air-about{margin-top:.55em;line-height:1.35}
 .air-via{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 .8em;font-size:.95em;font-weight:600}.air-via span::first-letter{text-transform:uppercase}
 @media(max-width:500px),(max-height:500px){.air-keys button{padding:0 9px;font-size:13px}.air-keys button svg{display:none}}
+
+.stripe{display:inline-block;width:22px;height:8px;border-radius:4px;margin-right:7px;vertical-align:1px}
+.mono .wear button{display:inline-flex;align-items:center;gap:7px}.mono .wear i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}.mono .wear small{opacity:.75}.mono .wear button:disabled{opacity:.5;cursor:default}
