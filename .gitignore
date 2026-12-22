@@ -5,3 +5,4 @@ apps/desktop/dist
 apps/ios/www
 apps/ios/ios/App/CapApp-SPM/symlinks
 __pycache__
+out
