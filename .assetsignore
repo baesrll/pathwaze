@@ -6,6 +6,4 @@ node_modules
 README.md
 server.mjs
 worker.js
-njt-relay.js
-tools
 wrangler.jsonc

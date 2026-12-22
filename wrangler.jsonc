@@ -5,7 +5,6 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "assets": { "directory": "./" },
-  // Keeps the NJ Transit sign-in. The login itself goes in the dashboard, as the secrets NJT_USERNAME and NJT_PASSWORD.
-  "durable_objects": { "bindings": [{ "name": "NJT", "class_name": "NjtFeed" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NjtFeed"] }]
+  // Railwaze (NJ Transit) used a Durable Object here; v2 removes it. Cloudflare needs both steps kept.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NjtFeed"] }, { "tag": "v2", "deleted_classes": ["NjtFeed"] }]
 }
