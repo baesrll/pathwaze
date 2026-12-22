@@ -14,7 +14,7 @@ Open http://localhost:8000. It needs Node 18 or later and nothing else.
 The Port Authority's feed can't be read directly by a web page on another site, so live trains need a small relay.
 Two are included:
 
-- **Cloudflare Pages**: connect this repository, with no framework, no build command, and `/` as the output directory. `functions/` becomes the relay by itself, and every push to `main` updates the site.
+- **Cloudflare Workers**: import this repository and keep the deploy command `npx wrangler deploy`, with no build command. `wrangler.jsonc` holds the settings, `worker.js` is the relay, and every push to `main` updates the site.
 - **Any Node host**: run `node server.mjs`. It uses the `PORT` variable if one is set.
 
 On a host that only serves files, such as GitHub Pages, the app tries the community API at `path.api.razza.dev`.
@@ -36,7 +36,7 @@ Tap a train to track it. Because the feed has no train numbers, a tracked train 
 ## Files
 
 - `js/scene.js` 3D map, `js/main.js` interface, `js/trains.js` trains and trip planner, `js/feed.js` live data and alerts
-- `server.mjs`, `functions/` the feed relay
+- `worker.js`, `server.mjs` the feed relay, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps
 - `vendor/` three.js 0.185 (MIT)
 

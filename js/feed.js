@@ -1,6 +1,6 @@
 import { parseRidepath, parseRazza } from './trains.js';
-// Tried in order; the first that answers is used until it fails. The relay (server.mjs, or
-// functions/ on Cloudflare Pages) passes on the Port Authority's own feed.
+// Tried in order; the first that answers is used until it fails. The relay (worker.js on
+// Cloudflare, server.mjs elsewhere) passes on the Port Authority's own feed.
 const RELAY = 'api/';
 const RAZZA = 'https://path.api.razza.dev/v1/stations/';
 const NAMES = { NWK: 'newark', HAR: 'harrison', JSQ: 'journal_square', GRV: 'grove_street', EXP: 'exchange_place', WTC: 'world_trade_center', NEW: 'newport', HOB: 'hoboken', CHR: 'christopher_street', '09S': 'ninth_street', '14S': 'fourteenth_street', '23S': 'twenty_third_street', '33S': 'thirty_third_street' };
