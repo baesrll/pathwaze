@@ -78,7 +78,7 @@ async function start() {
       return `<p id="count"${trains === live ? ' class="live"' : ''}>${running.length} train${running.length === 1 ? '' : 's'} running now</p>${running.length ? '<p class="note tip">Tap any train to track it.</p>' : ''}` +
         Object.keys(LINES).filter(k => k !== 'JSQ_33_HOB' || running.some(x => x.line === k)).map(k => lineRow(k, running)).join('') +
         (notices ? (notices.length ? `<button class="row wide warn" data-go="alerts" data-k="alerts"><b>${notices.length} service alert${notices.length === 1 ? '' : 's'}</b></button>` : '<p class="row wide">No service alerts</p>') : '<p class="row wide"><a href="https://www.panynj.gov/path/en/alerts.html">Check PATH service alerts</a></p>') +
-        '<button class="act" data-go="trip" data-k="plan">Plan a trip</button>';
+        '<p class="row wide"><a href="njt/">See NJ Transit trains</a></p><button class="act" data-go="trip" data-k="plan">Plan a trip</button>';
     },
     alerts() { return `${back}<h2>Service alerts</h2>` + ((notices || []).map(n => `<article><b>${esc(n.title || n.text)}</b>${n.title && n.text ? `<p>${esc(n.text)}</p>` : ''}${n.at ? `<small>${clock(n.at / 1000)}</small>` : ''}</article>`).join('') || '<p class="note">No service alerts right now.</p>'); },
     station(t) {

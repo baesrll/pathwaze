@@ -97,3 +97,5 @@ article{padding:12px 0;border-top:1px solid var(--rule);font-size:15px;overflow-
 }
 @media(max-width:350px){#dock>*{padding:0 8px;gap:5px}#clock{font-size:13px}}
 #status .wide{margin-left:-4px}
+
+.late,.row small .late{font-style:normal;color:#ffc46b}

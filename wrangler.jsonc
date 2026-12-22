@@ -4,5 +4,8 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "assets": { "directory": "./" }
+  "assets": { "directory": "./" },
+  // Keeps the NJ Transit sign-in. The login itself goes in the dashboard, as the secrets NJT_USERNAME and NJT_PASSWORD.
+  "durable_objects": { "bindings": [{ "name": "NJT", "class_name": "NjtFeed" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NjtFeed"] }]
 }
