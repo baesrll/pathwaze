@@ -19,7 +19,7 @@ button{cursor:pointer}a{color:var(--link);text-underline-offset:3px}
 .dots{display:flex;gap:3px;margin-top:3px}.dots u{width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 1px #1a203066}
 #panel{position:fixed;left:14px;top:14px;width:330px;max-height:calc(100% - 96px);display:flex;flex-direction:column;background:var(--card);border-radius:14px;box-shadow:0 8px 30px #10141e66;overflow:hidden;padding-top:12px}
 #grip{display:none}
-h1{margin:0 18px 10px;font-size:26px;line-height:1.1;font-weight:700;font-stretch:112%;letter-spacing:-.045em}
+h1{margin:0 18px 10px;font-size:26px;line-height:1.1;font-weight:700;font-stretch:112%;letter-spacing:-.045em;display:flex;align-items:center;gap:8px}h1 svg{height:32px;width:auto;flex:none}
 #search{display:flex;align-items:center;gap:10px;margin:0 16px 8px;padding:0 12px;border-radius:10px;background:var(--field);color:var(--dim);flex:none}
 #q{flex:1;height:44px;font-size:16px;color:var(--ink);outline:0;appearance:none}#q::placeholder{color:var(--dim)}#search:focus-within{outline:3px solid var(--link);outline-offset:-2px}
 kbd{font:500 13px/20px inherit;font-family:inherit;border:1px solid #667086;border-radius:5px;padding:0 7px}

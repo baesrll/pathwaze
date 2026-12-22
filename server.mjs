@@ -10,8 +10,8 @@ const FEEDS = {
   '/api/ridepath': 'https://www.panynj.gov/bin/portauthority/ridepath.json',
   '/api/alerts': 'https://www.panynj.gov/bin/portauthority/everbridge/incidents?status=All&department=Path',
 };
-const PUBLIC = /^\/(index\.html|style\.css|manifest\.json|icon\.png|(js|data|vendor)\/[\w.-]+)$/;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png' };
+const PUBLIC = /^\/(index\.html|style\.css|manifest\.json|icon\.png|logo\.svg|(js|data|vendor)\/[\w.-]+)$/;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const cache = {};
 
 // One upstream request at most every 10 seconds, however many people are watching.

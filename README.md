@@ -38,6 +38,7 @@ Tap a train to track it. Because the feed has no train numbers, a tracked train 
 - `js/scene.js` 3D map, `js/main.js` interface, `js/trains.js` trains and trip planner, `js/feed.js` live data and alerts
 - `worker.js`, `server.mjs` the feed relay, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps
+- `logo.svg`, `icon.png` logo and home screen icon
 - `vendor/` three.js 0.185 (MIT)
 
 Map data © OpenStreetMap contributors (ODbL), Overture Maps Foundation. Not affiliated with the Port Authority or PATH.
