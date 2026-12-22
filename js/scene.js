@@ -1,9 +1,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { LINES, locate } from './trains.js';
+import { carShapes, carMaterial, glowMaterial } from './cars.js';
 
 const PALS = {
-  dark: { sky: '#2b2c58', land: '#23274a', water: '#0d1534', park: '#1f3b45', major: '#555c94', minor: '#363c69', rail: '#4a5080', bld: '#363d6e', shade: '#12162f', under: '#0b0d1e', casing: '#0a0d1f', ink: '#0a0d1f', train: '#ffffff', near: '#f3f6f6', ring: '#ffffff', pane: '#ffcb80', lit: 1, glow: .34 },
-  light: { sky: '#dce6ea', land: '#ece8de', water: '#9cc3da', park: '#c4d9b3', major: '#ffffff', minor: '#faf8f2', rail: '#c8c2b4', bld: '#fffefa', shade: '#a39d90', under: '#0b0d1e', casing: '#ffffff', ink: '#16181d', train: '#16181d', near: '#2b303b', ring: '#16181d', pane: '#7f97aa', lit: .45, glow: .2 },
+  dark: { sky: '#2b2c58', land: '#23274a', water: '#0d1534', park: '#1f3b45', major: '#555c94', minor: '#363c69', rail: '#4a5080', bld: '#363d6e', shade: '#12162f', under: '#0b0d1e', casing: '#0a0d1f', ink: '#0a0d1f', train: '#ffffff', ring: '#ffffff', pane: '#ffcb80', lit: 1, glow: .34 },
+  light: { sky: '#dce6ea', land: '#ece8de', water: '#9cc3da', park: '#c4d9b3', major: '#ffffff', minor: '#faf8f2', rail: '#c8c2b4', bld: '#fffefa', shade: '#a39d90', under: '#0b0d1e', casing: '#ffffff', ink: '#16181d', train: '#16181d', ring: '#16181d', pane: '#7f97aa', lit: .45, glow: .2 },
 };
 const C = h => new THREE.Color(h).convertLinearToSRGB(); // shaders below write sRGB directly
 const EXAG = 7; // how much deeper than life the tunnels are drawn in the underground view
@@ -15,21 +16,21 @@ export function createScene(canvas, net, city) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.autoClear = false;
   const world = new THREE.Scene(), over = new THREE.Scene();
-  const cam = new THREE.PerspectiveCamera(38, 1, 10, 60000);
-  const U = { uSky: { value: C('#fff') }, uFog: { value: new THREE.Vector2(1, 2) }, uUnder: { value: 0 }, uDeep: { value: C('#000') }, uW: { value: 10 }, uEx: { value: 0 } };
+  const cam = new THREE.PerspectiveCamera(38, 1, 10, 600000);
+  const U = { uSky: { value: C('#fff') }, uFog: { value: new THREE.Vector2(1, 2) }, uUnder: { value: 0 }, uDeep: { value: C('#000') }, uW: { value: 10 }, uSlim: { value: 1 }, uEx: { value: 0 } };
 
   /* ground: flat layers painted in order, no depth */
   const tint = {};
   const flat = (key, geo, order, lines) => {
     const mat = new THREE.ShaderMaterial({
-      uniforms: { ...U, uC: (tint[key] = { value: C('#fff') }) }, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { ...U, uC: (tint[key] ||= { value: C('#fff') }) }, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: `varying float vD; void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vD=-p.z; gl_Position=projectionMatrix*p; }`,
       fragmentShader: `uniform vec3 uC,uDeep; uniform float uUnder; ${FOG} void main(){ gl_FragColor=vec4(fog(mix(uC,uDeep,uUnder*${lines ? '.8' : '.72'})),1.); }`,
     });
     const m = lines ? new THREE.LineSegments(geo, mat) : new THREE.Mesh(geo, mat);
-    m.renderOrder = order; m.frustumCulled = false; world.add(m);
+    m.renderOrder = order; m.frustumCulled = false; world.add(m); return m;
   };
-  const plane = new THREE.PlaneGeometry(160000, 160000, 40, 40); plane.rotateX(-Math.PI / 2);
+  const plane = new THREE.PlaneGeometry(1600000, 1600000, 60, 60); plane.rotateX(-Math.PI / 2);
   flat('land', plane, 0);
   const polyGeo = polys => {
     const v = [], ix = [];
@@ -46,25 +47,9 @@ export function createScene(canvas, net, city) {
     for (const l of ls) { const p = undelta(l); for (let i = 1; i < p.length; i++) v.push(p[i - 1].x, 0, -p[i - 1].y, p[i].x, 0, -p[i].y); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); return g;
   };
-  flat('minor', lineGeo(city.streets.minor), 3, true); flat('major', lineGeo(city.streets.major), 4, true); flat('rail', lineGeo(city.streets.rail), 5, true);
+  const near = [flat('minor', lineGeo(city.streets.minor), 3, true)], local = []; flat('major', lineGeo(city.streets.major), 4, true); flat('rail', lineGeo(city.streets.rail), 5, true);
 
-  /* buildings: one mesh, 8 bytes a vertex: x*2, height*2, z*2, brightness */
-  const B = city.buildings, vert = [], idx = [];
-  { let fx = 0, fy = 0, d = 0;
-    for (let b = 0; b < B.n.length; b++) {
-      fx += B.first[b * 2]; fy += B.first[b * 2 + 1];
-      const p = [new THREE.Vector2(fx, fy)];
-      for (let k = 1; k < B.n[b]; k++) { const q = p[k - 1]; p.push(new THREE.Vector2(q.x + B.d[d++], q.y + B.d[d++])); }
-      const h = B.h[b] * 2, top = vert.length / 4;
-      for (const q of p) vert.push(q.x, h, -q.y, 1000);
-      for (const f of THREE.ShapeUtils.triangulateShape(p, [])) idx.push(top + f[0], top + f[1], top + f[2]);
-      for (let k = 0; k < p.length; k++) {
-        const a = p[k], c = p[(k + 1) % p.length], L = Math.hypot(c.x - a.x, c.y - a.y) || 1;
-        const s = Math.round(1000 * (.5 + .28 * ((c.y - a.y) / L * -.75 + (c.x - a.x) / L * .66))), i = vert.length / 4; // light from the south-west
-        vert.push(a.x, 0, -a.y, s, c.x, 0, -c.y, s, c.x, h, -c.y, s, a.x, h, -a.y, s); idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
-      }
-    } }
-  const bg = new THREE.BufferGeometry(); bg.setAttribute('aP', new THREE.BufferAttribute(new Int16Array(vert), 4)); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); bg.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+  /* buildings: 8 bytes a vertex: x*2, height*2, z*2, brightness */
   const bm = new THREE.ShaderMaterial({
     uniforms: { ...U, uC: (tint.bld = { value: C('#fff') }), uS: (tint.shade = { value: C('#000') }), uL: (tint.pane = { value: C('#fff') }), uLit: (U.uLit = { value: 1 }) }, transparent: true, side: THREE.DoubleSide,
     vertexShader: `attribute vec4 aP; varying float vD,vS,vH; varying vec3 vP; void main(){ vP=aP.xyz*.5; vec4 p=modelViewMatrix*vec4(vP,1.); vD=-p.z; vS=aP.w*.001; vH=aP.y*.5; gl_Position=projectionMatrix*p; }`,
@@ -79,7 +64,26 @@ export function createScene(canvas, net, city) {
         gl_FragColor=vec4(fog(c),1.-.9*uUnder);
       }`,
   });
-  const buildings = new THREE.Mesh(bg, bm); buildings.frustumCulled = false; buildings.renderOrder = 10; world.add(buildings);
+  const town = new THREE.Group(); world.add(town);
+  function addBuildings(B, k) { // k: units per half metre
+    const vert = [], idx = []; let fx = 0, fy = 0, d = 0, reach = 0;
+    for (let b = 0; b < B.n.length; b++) {
+      fx += B.first[b * 2] * k; fy += B.first[b * 2 + 1] * k; reach = Math.max(reach, Math.hypot(fx, fy));
+      const p = [new THREE.Vector2(fx, fy)];
+      for (let i = 1; i < B.n[b]; i++) { const q = p[i - 1]; p.push(new THREE.Vector2(q.x + B.d[d++] * k, q.y + B.d[d++] * k)); }
+      const h = B.h[b] * 2, top = vert.length / 4;
+      for (const q of p) vert.push(q.x, h, -q.y, 1000);
+      for (const f of THREE.ShapeUtils.triangulateShape(p, [])) idx.push(top + f[0], top + f[1], top + f[2]);
+      for (let i = 0; i < p.length; i++) {
+        const a = p[i], c = p[(i + 1) % p.length], L = Math.hypot(c.x - a.x, c.y - a.y) || 1;
+        const s = Math.round(1000 * (.5 + .28 * ((c.y - a.y) / L * -.75 + (c.x - a.x) / L * .66))), j = vert.length / 4; // light from the south-west
+        vert.push(a.x, 0, -a.y, s, c.x, 0, -c.y, s, c.x, h, -c.y, s, a.x, h, -a.y, s); idx.push(j, j + 1, j + 2, j, j + 2, j + 3);
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('aP', new THREE.BufferAttribute(new Int16Array(vert), 4)); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach / 2 + 700); const [x, y] = B.at || [0, 0], m = new THREE.Mesh(g, bm); m.position.set(x, 0, -y); m.renderOrder = 10; town.add(m);
+  }
+  addBuildings(city.buildings, 1);
 
   /* line ribbons: constant on-screen weight, side by side where lines share track */
   const paths = {}, ribbons = {};
@@ -91,7 +95,7 @@ export function createScene(canvas, net, city) {
   }
   const ribbonMat = (color, grow) => new THREE.ShaderMaterial({
     uniforms: { ...U, uC: color, uG: { value: grow }, uA: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-    vertexShader: `attribute vec4 aR; uniform float uW,uEx,uG; void main(){ vec3 p=position; float o=(aR.z+.56)*uW*1.1+aR.w*uW*uG; p.x+=aR.x*o; p.z+=aR.y*o; p.y*=uEx; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
+    vertexShader: `attribute vec4 aR; uniform float uW,uEx,uG,uSlim; void main(){ vec3 p=position; float o=(aR.z+.56)*uW*1.1+aR.w*uW*uG*uSlim; p.x+=aR.x*o; p.z+=aR.y*o; p.y*=uEx; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
     fragmentShader: `uniform vec3 uC; uniform float uA; void main(){ gl_FragColor=vec4(uC,uA); }`,
   });
   const uGl = { value: .34 };
@@ -108,6 +112,43 @@ export function createScene(canvas, net, city) {
     (ribbons[line] ||= []).push(...ms);
   }
 
+  /* Metro-North, added once the first map is up */
+  const GAP = 1.75; // space between its lines on shared track, in line widths
+  const lane = (n, side = 0) => (n * GAP + side) / 1.1 - .56; // to the units ribbonMat uses
+  const deep = (x, y) => (x < 9500 && y < 6600 ? -14 * Math.min(1, (6600 - y) / 500) : 0); // the Park Avenue tunnel, to 97th Street
+  function unpack(p, side) {
+    let q = undelta(p.p).map((v, i) => [v.x, v.y, p.n[i]]); const long = q => q.reduce((t, v, i) => t + (i ? Math.hypot(v[0] - q[i - 1][0], v[1] - q[i - 1][1]) : 0), 0), was = long(q);
+    for (let k = 0; k < 2; k++) q = q.flatMap((v, i) => { // round off the corners
+      if (!i || i === q.length - 1) return [v]; const cut = o => { const L = Math.hypot(o[0] - v[0], o[1] - v[1]) || 1, f = Math.min(.25, 60 / L); return v.map((c, j) => c + (o[j] - c) * f); }; return [cut(q[i - 1]), cut(q[i + 1])];
+    });
+    const n = q.length, x = q.map(v => v[0]), y = q.map(v => v[1]), s = [0], hx = [], hy = [];
+    for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]);
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), L = Math.hypot(x[b] - x[a], y[b] - y[a]) || 1; hx[i] = (x[b] - x[a]) / L; hy[i] = (y[b] - y[a]) / L; }
+    return { x, y, s, hx, hy, z: x.map((v, i) => deep(v, y[i])), lane: q.map(v => lane(v[2], side)), fit: s[n - 1] / (was || 1) };
+  }
+  let far = null; // its stations: { keys, ink, face }
+  async function addRegion(mn, { ground, streets, buildings }) {
+    const rest = () => new Promise(f => setTimeout(f, 0)); // keep the map moving while this loads
+    // open sea past the edge of the mapped area, roughly
+    const sea = [[8000, -17000, 8000, -36000, 7000, -80000, -7000, -130000, -40000, -170000, -75000, -7e5, 7e5, -7e5, 7e5, 70000, 173000, 62000, 173000, -36000, 23000, -36000, 23000, -17000]].map(p => [p.map((v, i) => i < 2 ? v : v - p[i - 2])]);
+    flat('water', polyGeo([...ground.water, ...sea]), 1); await rest(); flat('park', polyGeo(ground.park), 2); await rest();
+    near.push(flat('minor', lineGeo(streets.minor), 3, true)); local.push(flat('minor', lineGeo(streets.street), 3, true)); flat('major', lineGeo(streets.major), 4, true); flat('rail', lineGeo(streets.rail), 5, true); await rest();
+    const shapes = [];
+    for (const p of Object.values(mn.info)) Object.defineProperty(paths, p.path, { configurable: true, enumerable: true, get() { const q = (shapes[p.shape] ||= unpack(mn.shapes[p.shape], .62)), v = { ...q, at: p.at.map(d => d * q.fit) }; Object.defineProperty(paths, p.path, { value: v }); return v; } }); // unpacked when a train first uses it
+    for (const piece of mn.draw) {
+      const p = unpack(piece), v = [], r = [], ix = [], color = { value: C(LINES[piece.l].colors[0]) };
+      for (let i = 0; i < p.x.length; i++) { for (const e of [-1, 1]) { v.push(p.x[i], p.z[i], -p.y[i]); r.push(p.hy[i], p.hx[i], p.lane[i], e); } if (i) { const a = i * 2; ix.push(a - 2, a - 1, a, a - 1, a + 1, a); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(r, 4)); g.setIndex(ix);
+      const ms = [new THREE.Mesh(g, glowMat(color)), new THREE.Mesh(g, ribbonMat(tint.casing, 1.1)), new THREE.Mesh(g, ribbonMat(color, .76))];
+      ms.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = i; over.add(m); }); (ribbons[piece.l] ||= []).push(...ms);
+    }
+    const ink = new THREE.InstancedMesh(disc, inkMat, mn.keys.length), face = new THREE.InstancedMesh(disc, faceMat, mn.keys.length); ink.renderOrder = 4; face.renderOrder = 5;
+    for (const m of [ink, face]) { m.frustumCulled = false; over.add(m); }
+    for (const k of mn.keys) { const s = mn.stations[k]; stops[k] = { x: s.x, z: -s.y, d: s.z, big: s.n > 300 || s.lines.length > 1 }; }
+    far = { keys: mn.keys, ink, face };
+    for (const b of buildings) { addBuildings(b, 2); if (town.children.length % 12 === 0) await rest(); }
+  }
+
   /* stations */
   const disc = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), stops = {};
   const inkMat = new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), faceMat = new THREE.MeshBasicMaterial({ depthTest: false, transparent: true });
@@ -119,35 +160,44 @@ export function createScene(canvas, net, city) {
   }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(stemPos, 3));
   const stems = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ depthTest: false, transparent: true })); stems.renderOrder = 3; stems.frustumCulled = false; over.add(stems);
+  const carMat = carMaterial(C), poolMat = glowMaterial();
   const you = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: C('#2f8bff'), depthTest: false, transparent: true })); you.visible = false; you.renderOrder = 6; over.add(you);
 
   const halo = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: C('#ffffff'), depthTest: false, transparent: true })); halo.visible = false; halo.renderOrder = 6; over.add(halo);
   const glow = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: C('#ffffff'), depthTest: false, transparent: true, opacity: .3 })); glow.visible = false; glow.renderOrder = 6; over.add(glow);
 
-  /* trains: marked transparent only so they are painted after the ribbons, which are */
-  const MAX = 900, box = new THREE.BoxGeometry(1, 1, 1);
-  const body = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: C('#f3f6f6'), transparent: true }), MAX);
-  const roof = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ transparent: true }), MAX);
-  const glass = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: C('#1a2023'), transparent: true }), MAX);
-  for (const m of [body, roof, glass]) { m.frustumCulled = false; m.renderOrder = 7; over.add(m); }
-  over.add(new THREE.AmbientLight('#fff', 2.1)); const sun = new THREE.DirectionalLight('#fff', 1.6); sun.position.set(-.5, 1, .6); over.add(sun);
+  /* trains: see cars.js for what they look like */
+  const MAX = 1600, fleet = carShapes().map(geo => {
+    const g = geo.clone(), look = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), part = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2); g.setAttribute('aLook', look); g.setAttribute('aPart', part);
+    const m = new THREE.InstancedMesh(g, carMat, MAX); m.frustumCulled = false; m.renderOrder = 8; over.add(m); return { m, look, part, n: 0 };
+  });
+  const pg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), pk = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); pg.setAttribute('aKind', pk);
+  const pool = new THREE.InstancedMesh(pg, poolMat, MAX); pool.frustumCulled = false; pool.renderOrder = 7; over.add(pool); // shadows, and light from the headlights
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler();
 
   /* camera: ground target, distance, yaw, pitch from straight down */
-  const view = { x: 0, y: 0, dist: 5000, yaw: 0, pitch: .8 }, goal = { ...view };
+  const view = { x: 0, y: 0, h: 0, dist: 5000, yaw: 0, pitch: .8 }, goal = { ...view };
   let under = 0, underGoal = 0, W = 1, H = 1, pal = PALS.light; const sky = new THREE.Color();
   const place = () => {
     const sp = Math.sin(view.pitch), cp = Math.cos(view.pitch);
-    cam.position.set(view.x + Math.sin(view.yaw) * sp * view.dist, cp * view.dist, -view.y + Math.cos(view.yaw) * sp * view.dist);
+    cam.position.set(view.x + Math.sin(view.yaw) * sp * view.dist, view.h + cp * view.dist, -view.y + Math.cos(view.yaw) * sp * view.dist);
     cam.up.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw)); if (view.pitch > .05) cam.up.set(0, 1, 0);
-    cam.lookAt(view.x, 0, -view.y); cam.near = view.dist * .04; cam.far = view.dist * 12 + 30000; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    cam.lookAt(view.x, view.h, -view.y); ground.constant = -view.h; cam.near = view.dist * .04; cam.far = view.dist * 12 + 30000; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   };
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(UP, 0), nd = new THREE.Vector2();
   faceMat.color.copy(C('#ffffff')); stems.material.color.copy(C('#ffffff'));
   let sharp = 2;
+  const turns = {}; // where a path doubles back on itself, as at Hoboken: metres along it, or 0
+  function reversal(path) {
+    if (turns[path] !== undefined) return turns[path]; const hits = [], end = paths[path].s.at(-1);
+    for (let s = 60; s < end - 60; s += 5) { const a = api.at(path, s - 45), b = api.at(path, s + 45); if (a.hx * b.hx + a.hy * b.hy < -.5) hits.push(s); }
+    return turns[path] = hits.length ? (hits[0] + hits.at(-1)) / 2 : 0;
+  }
   const api = {
+    // At Hoboken a train pulls in, then backs out: keep all its cars on one side of the turn.
+    fold(t, len) { const turn = t.line === 'JSQ_33_HOB' && reversal(t.path); return !turn ? t.s : t.s <= turn ? Math.min(t.s, turn - 22 - len / 2) : Math.max(t.s, turn + 22 + len / 2); },
     lighter() { sharp = 1; api.resize(); },
-    paths, view, goal, stops,
+    paths, view, goal, stops, addRegion,
     theme(name) {
       pal = PALS[name]; for (const k in tint) tint[k].value.copy(C(pal[k]));
       sky.copy(C(pal.sky)); U.uDeep.value.copy(C(pal.under)); inkMat.color.copy(C(pal.ink)); halo.material.color.copy(C(pal.ring)); glow.material.color.copy(C(pal.ring)); U.uLit.value = pal.lit; uGl.value = pal.glow;
@@ -158,7 +208,7 @@ export function createScene(canvas, net, city) {
     underground(on) { if (on !== undefined) underGoal = on ? 1 : 0; return underGoal; },
     highlight(line) { for (const k in ribbons) ribbons[k].forEach(m => { m.material.uniforms.uA.value = !line || line === k || (line === 'JSQ_33_HOB' && (k === 'JSQ_33' || k === 'HOB_33')) ? 1 : .12; }); },
     mark(q) { // pulsing ring under the tracked train
-      halo.visible = glow.visible = !!q; if (!q) return;
+      halo.visible = glow.visible = !!q && view.dist > 700; if (!q) return; // up close the train speaks for itself
       const base = Math.max(75, view.dist * .032), k = q.t % 2 / 2; for (const m of [halo, glow]) m.position.set(q.x, q.h, q.z);
       glow.scale.setScalar(base); halo.scale.setScalar(base * (q.t ? 1 + k * .9 : 1)); halo.material.opacity = q.t ? 1 - k : 1;
     },
@@ -175,28 +225,47 @@ export function createScene(canvas, net, city) {
     },
     frame(dt, trains, focus, still) {
       const k = still ? 1 : 1 - Math.exp(-dt * 9);
-      for (const f of ['x', 'y', 'yaw', 'pitch']) view[f] += (goal[f] - view[f]) * k; view.dist *= (goal.dist / view.dist) ** k;
+      for (const f of ['x', 'y', 'h', 'yaw', 'pitch']) view[f] += (goal[f] - view[f]) * k; view.dist *= (goal.dist / view.dist) ** k;
       under += (underGoal - under) * (still ? 1 : 1 - Math.exp(-dt * 4)); if (Math.abs(under - underGoal) < .002) under = underGoal;
-      U.uUnder.value = under; U.uSky.value.copy(sky).lerp(U.uDeep.value, under * .8); gl.setClearColor(U.uSky.value); U.uEx.value = under * EXAG; U.uW.value = Math.max(3.4, view.dist * .0036 * Math.min(1.5, Math.max(1, 900 / H)));
+      U.uUnder.value = under; U.uSky.value.copy(sky).lerp(U.uDeep.value, under * .8); gl.setClearColor(U.uSky.value); U.uEx.value = under * EXAG; 
+      const z = Math.min(1, Math.max(0, Math.log(view.dist / 15000) / 2.2)); // thinner lines from far off, so shared track stays readable
+      U.uW.value = Math.max(3.4, view.dist * (.0036 - .0017 * z) * Math.min(1.5, Math.max(1, 900 / H)));
+      U.uSlim.value = 1 - .62 * Math.min(1, Math.max(0, (900 - view.dist) / 600)); // slimmer lines up close, so the trains stand out
       U.uFog.value.set(view.dist * 1.5 + 2500, view.dist * 4.5 + 8000); bm.depthWrite = under < .5; place();
+      town.visible = view.dist < 26000; for (const m of near) m.visible = view.dist < 45000; for (const m of local) m.visible = view.dist < 16000;
       const w = U.uW.value;
-      for (const c of codes) { const s = stops[c]; s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (c === focus ? 2.7 : 1.9)); }
+      for (const c of codes) { const s = stops[c]; s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (c === focus ? 2.7 : z > .3 ? 1.25 : 1.9)); }
       stems.scale.y = Math.max(1e-4, U.uEx.value); stems.visible = under > .02; you.scale.setScalar(w * 2);
-      const far = view.dist > 3200, wide = Math.max(2.9, w * (far ? 1.75 : 1.4)), len = 15.5 * Math.min(2.4, Math.max(1, (wide / 2.9) ** .5)), tall = Math.min(wide * 1.1, 3.7 * (wide / 2.9) ** .75);
-      body.material.color.copy(C(under > .5 ? '#ffffff' : far ? pal.train : pal.near)); // seen from far off, trains are one solid shade around their line colour
-      let n = 0;
+      if (far) for (let i = 0; i < far.keys.length; i++) {
+        const k = far.keys[i], q = stops[k], e = w * (k === focus ? 2.9 : z > .15 ? (q.big ? 2.1 : 1.25) : 1.9); V.set(q.x, q.d * U.uEx.value, q.z); Q.identity();
+        far.ink.setMatrixAt(i, M.compose(V, Q, S.setScalar(e))); far.face.setMatrixAt(i, M.compose(V, Q, S.setScalar(e * .66)));
+      }
+      if (far) far.ink.instanceMatrix.needsUpdate = far.face.instanceMatrix.needsUpdate = true;
+      // close up, trains are detailed and nearly life size; from far off each is a short solid bar around its line colour, big enough to see and tap
+      const plain = Math.min(1, Math.max(0, (view.dist - 2200) / 1200)), night = Math.max(pal.lit === 1 ? 1 : 0, under);
+      carMat.uniforms.uPlain.value = plain; carMat.uniforms.uNight.value = night; carMat.uniforms.uBody.value.copy(C(under > .5 ? '#ffffff' : pal.train)); poolMat.uniforms.uNight.value = night; poolMat.uniforms.uA.value = 1 - plain;
+      for (const f of fleet) f.n = 0; let np = 0;
       for (const t of trains) {
-        const L = LINES[t.line];
-        for (let c = 0; c < L.cars && n < MAX; c++) {
-          const s = t.s + (L.cars / 2 - c - .5) * len; if (s < 0 && c) break;
-          const q = api.at(t.path, s), a = Math.atan2(q.hy, q.hx), lift = t.id === t.follow ? 1.25 : 1;
-          E.set(0, a, Math.atan(q.slope), 'YXZ'); Q.setFromEuler(E);
-          const put = (m, l, h, wd, y) => { V.set(q.x, q.h + y, q.z); S.set(l, h, wd); m.setMatrixAt(n, M.compose(V, Q, S)); };
-          put(body, len * (far ? 1.02 : .94), tall, wide * lift, tall / 2); put(glass, far ? 0 : len * .8, tall * .3, wide * lift * 1.03, tall * .62); put(roof, len * (far ? 1.02 : .86), tall * .2, wide * .62 * lift, tall * 1.08);
-          roof.setColorAt(n, C(L.colors[c % L.colors.length])); n++;
+        const L = LINES[t.line], mn = L.sys === 'MN', own = mn ? 25.9 : 15.5, base = mn ? 3.2 : 2.9, wide = Math.max(base, w * (1.5 + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
+        const cars = view.dist > 9000 ? 3 : all, len = Math.max(all * own * (mn ? Math.min(grow, 1.5) : grow), wide * 2.6) / cars, tall = Math.min(wide * 1.15, (mn ? 4.2 : 3.7) * (wide / base) ** .8) * (1 - plain * .6), lift = t.id === t.follow ? 1.12 : 1, col = C(L.colors[0]); t.len = len * cars;
+        const turn = t.line === 'JSQ_33_HOB' && reversal(t.path), entering = turn && t.s <= turn; t.s = api.fold(t, t.len);
+        const end = entering ? turn - 22 : paths[t.path].s.at(-1), start = turn && !entering ? turn + 22 : 0;
+        for (let c = 0; c < cars; c++) {
+          const s = t.s + (cars / 2 - c - .5) * len; if (s < 0 && c) break;
+          const q = api.at(t.path, s), h = Math.max(20, len * .5), a = api.at(t.path, Math.min(end, s + h)), b = api.at(t.path, Math.max(start, s - h)), first = c === 0, last = c === cars - 1 || s - len < 0;
+          const loco = t.loco && (t.path.endsWith('NY') ? last : first), f = fleet[loco ? 2 : first || last ? 1 : 0]; if (f.n >= MAX || np + 2 > MAX) break;
+          const flip = last && !first; // the cab at the back faces backwards
+          E.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (flip ? Math.PI : 0), Math.atan(q.slope) * (flip ? -1 : 1), 'YXZ'); Q.setFromEuler(E);
+          const two = L.colors[1] && c % 2 ? C(L.colors[1]) : col;
+          V.set(q.x, q.h, q.z); S.set(len * (.965 + plain * .055), tall, wide * lift); f.m.setMatrixAt(f.n, M.compose(V, Q, S));
+          f.look.setXYZW(f.n, two.r, two.g, two.b, loco ? 3 : mn ? (t.loco ? 2 : 1) : 0); f.part.setXY(f.n, first ? 1 : last ? -1 : 0, own); f.n++;
+          if (plain < 1) {
+            S.set(len * 1.06, 1, wide * lift * 1.7); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 0);
+            if (first && night > .3) { const r = 60 * grow; V.set(q.x + Math.cos(E.y) * (len / 2 + r / 2), q.h + .1, q.z - Math.sin(E.y) * (len / 2 + r / 2)); S.set(r, 1, wide * 4); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 1); }
+          }
         }
       }
-      for (const m of [body, roof, glass]) { m.count = n; m.instanceMatrix.needsUpdate = true; } if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
+      for (const f of fleet) { f.m.count = f.n; f.m.instanceMatrix.needsUpdate = f.look.needsUpdate = f.part.needsUpdate = true; } pool.count = np; pool.instanceMatrix.needsUpdate = pk.needsUpdate = true;
       gl.clear(); gl.render(world, cam); gl.clearDepth(); gl.render(over, cam);
     },
   };

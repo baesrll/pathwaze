@@ -2,11 +2,17 @@
 // where arr/dep are epoch seconds at each stop of its path.
 
 export const LINES = {
-  NWK_WTC:    { name: 'Newark – World Trade Center', short: 'NWK–WTC', colors: ['#d93a30'], cars: 9 },
+  NWK_WTC:    { name: 'Newark – World Trade Center', short: 'NWK–WTC', colors: ['#d93a30'], cars: 9, on: '#fff' },
   HOB_33:     { name: 'Hoboken – 33rd Street', short: 'HOB–33', colors: ['#4d92fb'], cars: 8 },
   JSQ_33:     { name: 'Journal Square – 33rd Street', short: 'JSQ–33', colors: ['#ff9900'], cars: 8 },
   HOB_WTC:    { name: 'Hoboken – World Trade Center', short: 'HOB–WTC', colors: ['#65c100'], cars: 8 },
   JSQ_33_HOB: { name: 'Journal Square – 33rd Street via Hoboken', short: 'JSQ–33 via HOB', colors: ['#4d92fb', '#ff9900'], cars: 8 },
+  MN_HUD: { name: 'Hudson Line', short: 'Poughkeepsie', colors: ['#12a150'], cars: 8, sys: 'MN' },
+  MN_HAR: { name: 'Harlem Line', short: 'White Plains Southeast Wassaic', colors: ['#2f62e0'], cars: 8, sys: 'MN', on: '#fff' },
+  MN_NH:  { name: 'New Haven Line', short: 'Stamford Connecticut', colors: ['#e00031'], cars: 8, sys: 'MN', on: '#fff' },
+  MN_NC:  { name: 'New Canaan Branch', short: 'New Haven', colors: ['#e00031'], cars: 6, sys: 'MN', on: '#fff' },
+  MN_DAN: { name: 'Danbury Branch', short: 'New Haven', colors: ['#e00031'], cars: 5, sys: 'MN', on: '#fff' },
+  MN_WAT: { name: 'Waterbury Branch', short: 'New Haven', colors: ['#e00031'], cars: 4, sys: 'MN', on: '#fff' },
 };
 export const DWELL = 25;
 
@@ -164,32 +170,45 @@ export function reconstruct(events, seqs, now, prev = []) {
 
 /* ---------- trip planner: earliest arrival over real departures ---------- */
 
-export function plan(trains, seqs, from, to, t0, change = 120) {
+// Stations near enough to change between on foot, in seconds. main.js adds these once both networks are loaded.
+export const WALKS = {};
+export const CHANGE = 120;
+
+function connections(trains, seqs, t0) {
   const con = [];
-  for (const tr of trains) for (let i = 0; i < tr.arr.length - 1; i++) {
-    const dep = i ? tr.dep[i] : tr.dep[0];
-    if (dep >= t0) con.push({ tr, i, a: seqs[tr.path][i], b: seqs[tr.path][i + 1], dep, arr: tr.arr[i + 1] });
-  }
-  con.sort((a, b) => a.dep - b.dep || a.arr - b.arr);
+  for (const tr of trains) for (let i = 0; i < tr.arr.length - 1; i++) { const dep = tr.dep[i]; if (dep >= t0) con.push({ tr, i, a: seqs[tr.path][i], b: seqs[tr.path][i + 1], dep, arr: tr.arr[i + 1] }); }
+  return con.sort((a, b) => a.dep - b.dep || a.arr - b.arr);
+}
+function scan(con, from, to, t0, change) {
   const best = { [from]: t0 - change }, link = {}, board = new Map();
+  const walk = k => { for (const [w, sec] of WALKS[k] || []) if (best[k] + sec < (best[w] ?? Infinity)) { best[w] = best[k] + sec; link[w] = { walk: sec, from: k }; } };
+  walk(from);
   for (const c of con) {
-    if (c.dep >= (best[to] ?? Infinity)) break;
+    if (c.dep < t0) continue; if (c.dep >= (best[to] ?? Infinity)) break;
     if (!board.has(c.tr.id) && (best[c.a] ?? Infinity) + change <= c.dep) board.set(c.tr.id, c);
-    if (board.has(c.tr.id) && c.arr < (best[c.b] ?? Infinity)) { best[c.b] = c.arr; link[c.b] = [board.get(c.tr.id), c]; }
+    if (board.has(c.tr.id) && c.arr < (best[c.b] ?? Infinity)) { best[c.b] = c.arr; link[c.b] = [board.get(c.tr.id), c]; walk(c.b); }
   }
   if (!link[to]) return null;
   const legs = [];
-  for (let at = to; at !== from;) { const [a, b] = link[at]; legs.unshift({ train: a.tr, from: a.a, to: b.b, dep: a.dep, arr: b.arr, i: a.i, j: b.i + 1 }); at = a.a; }
+  for (let at = to; at !== from;) {
+    const l = link[at];
+    if (l.walk) { legs.unshift({ walk: l.walk, from: l.from, to: at }); at = l.from; continue; }
+    const [a, b] = l; legs.unshift({ train: a.tr, from: a.a, to: b.b, dep: a.dep, arr: b.arr, i: a.i, j: b.i + 1 }); at = a.a;
+  }
+  legs.forEach((l, i) => { // a walk starts when the train before it arrives, or just in time for the first train
+    if (l.walk) { l.dep = i ? legs[i - 1].arr : legs[1] ? legs[1].dep - l.walk : t0; l.arr = l.dep + l.walk; }
+  });
   return legs;
 }
+export const plan = (trains, seqs, from, to, t0, change = CHANGE) => scan(connections(trains, seqs, t0), from, to, t0, change);
 export function options(trains, seqs, from, to, t0, n = 3) {
-  const out = []; let t = t0;
+  const con = connections(trains, seqs, t0), out = []; let t = t0;
   while (out.length < n) {
-    let legs = plan(trains, seqs, from, to, t); if (!legs) break;
-    const later = plan(trains, seqs, from, to, legs[0].dep + 1);
-    // skip an option that leaves earlier but gets there no sooner
-    if (later && later.at(-1).arr <= legs.at(-1).arr) { t = legs[0].dep + 1; continue; }
-    out.push(legs); t = legs[0].dep + 1;
+    const legs = scan(con, from, to, t, CHANGE); if (!legs) break;
+    if (legs.length === 1 && legs[0].walk) { out.push(legs); break; }
+    const next = legs[0].dep + 1, later = scan(con, from, to, next, CHANGE); t = next;
+    if (later && later.at(-1).arr <= legs.at(-1).arr) continue; // leaves earlier but gets there no sooner
+    out.push(legs);
   }
   return out;
 }

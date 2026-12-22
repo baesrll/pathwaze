@@ -1,6 +1,6 @@
 # Pathwaze
 
-A 3D map of every PATH train, inspired by [Subwaze](https://subwaze.io/).
+A 3D map of every PATH and Metro-North train, inspired by [Subwaze](https://subwaze.io/).
 Plain HTML, CSS and JavaScript. There is no build step.
 
 ## Run it
@@ -11,14 +11,14 @@ Open http://localhost:8000. It needs Node 18 or later and nothing else.
 
 ## Put it online
 
-The Port Authority's feed can't be read directly by a web page on another site, so live trains need a small relay.
+The Port Authority's feed can't be read directly by a web page on another site, so live trains need a small relay. Metro-North's live feed goes through it too.
 Two are included:
 
 - **Cloudflare Workers**: import this repository and keep the deploy command `npx wrangler deploy`, with no build command. `wrangler.jsonc` holds the settings, `worker.js` is the relay, and every push to `main` updates the site.
 - **Any Node host**: run `node server.mjs`. It uses the `PORT` variable if one is set.
 
 On a host that only serves files, such as GitHub Pages, the app tries the community API at `path.api.razza.dev`.
-If nothing answers, it shows "Estimated times" and follows a typical timetable.
+If nothing answers, it shows "Estimated" and follows a typical timetable. Metro-North trains then follow their official timetable.
 
 ## How trains are placed
 
@@ -27,18 +27,30 @@ at successive stations into trains, then places each one between stations.
 
 Tap a train to track it. Because the feed has no train numbers, a tracked train is matched again by line and timing at each update.
 
+Metro-North trains start from the official timetable and are matched to the MTA's live feed by train number (`js/mnr.js`).
+A train that reports its GPS position is put there. The rest are placed by their predicted arrival times.
+
+## Refresh the Metro-North timetable
+
+The timetable in `data/` runs through late May 2027. To replace it, download the MTA's
+[Metro-North GTFS file](https://rrgtfsfeeds.s3.amazonaws.com/gtfsmnr.zip) and run:
+
+    python3 tools/metro_north.py gtfsmnr.zip
+
 ## Limits
 
 - Estimated weekday frequencies come from PATH's 2019 timetable. Weekend daytime frequencies follow the May 2026 service change.
 - Tunnel depths are approximate, and drawn seven times deeper than life.
+- Metro-North buses are left out, so the Waterbury Branch is empty while buses replace its trains. The Port Jervis and Pascack Valley lines, which NJ Transit runs, aren't in the MTA's file.
 - Service alerts need the relay. Without it, the panel links to PATH's alerts page.
 
 ## Files
 
 - `js/scene.js` 3D map, `js/main.js` interface, `js/trains.js` trains and trip planner, `js/feed.js` live data and alerts
+- `js/mnr.js` Metro-North timetable and live feed, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps
 - `logo.svg`, `icon.png` logo and home screen icon
 - `vendor/` three.js 0.185 (MIT)
 
-Map data © OpenStreetMap contributors (ODbL), Overture Maps Foundation. Not affiliated with the Port Authority or PATH.
+Map data © OpenStreetMap contributors (ODbL), Overture Maps Foundation. Not affiliated with the Port Authority, PATH or the MTA.

@@ -3,6 +3,7 @@
 .assetsignore
 .wrangler
 node_modules
+tools
 README.md
 server.mjs
 worker.js
