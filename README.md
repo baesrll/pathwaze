@@ -55,7 +55,7 @@ On a tall screen the bottom part stays clear for a chat. Move the mouse or tap t
 Hudson is a robot conductor who says what is happening, with captions: how many trains are running, what leaves next, the busiest line, new service alerts and a few facts about PATH.
 He is there all the time in the stream view. On the normal page, **Ask Hudson** gives one round of news.
 His outfit follows the calendar, or pick one under **Ask Hudson**.
-His lines are fixed recordings of a computer-made voice, so he reads out that there is an alert and shows its words in the caption.
+His own lines are recordings of a computer-made voice. He also reads out service alerts, with their words in the caption. On the website, Cloudflare's speech model (Deepgram Aura) reads each alert once and `worker.js` keeps the recording for the day. A daily limit in `worker.js` stays inside Cloudflare's free allowance. When that isn't available, and in the apps, the device's own voice reads the alert.
 
 ## Sound
 
@@ -79,6 +79,7 @@ The audio isn't played inside Pathwaze.
 - `js/scene.js` 3D map, `js/main.js` interface, `js/trains.js` trains and trip planner, `js/feed.js` live data and alerts
 - `js/stream.js` stream view, `js/sound.js` train sounds and announcements
 - `js/bot.js` Hudson himself, `js/outfits.js` what he wears, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say
+- `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
 - `js/mnr.js` Metro-North timetable and live feed, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps

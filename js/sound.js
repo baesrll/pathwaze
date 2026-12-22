@@ -2,6 +2,7 @@
 // Everything here is original. The voice is computer-made (Kokoro, Apache 2.0) and the rest is made of noise and tones
 // as it plays, so there is no recording of PATH and nothing anyone else holds the rights to.
 import { locate } from './trains.js';
+import { nameOf, spoken } from './alerts.js';
 
 // data/voice.mp3 holds every announcement one after another: [start, length] in seconds.
 // n = the next stop is, a = this is, d = this train is going to, v = the same by way of Hoboken
@@ -10,6 +11,7 @@ const CLIPS = {nNWK: [0.25,1.372], aNWK: [1.872,1.024], nHAR: [3.146,1.47], aHAR
 export function createSound() {
   let ctx = null, out, talk, rumble, hum, tones = [], voice = null, loading = null, on = false, until = 0, playing = [];
   let bot = null, ear = null, mine = []; const clips = new Map(); // Hudson's voice
+  let aloud = null, primed = false; const synth = globalThis.speechSynthesis; // the device's own voice, for alerts the relay can't read
   let ride = null; // the train being heard: { id, said, s, at, speed, next, stopped, rail }
 
   function build() {
@@ -38,6 +40,24 @@ export function createSound() {
     }
     if (heard.length) api.log = [...api.log, ...heard].slice(-40);
   }
+  function clip(key, url, wait) { // fetched once, and the last 30 are kept
+    if (!clips.has(key)) { clips.set(key, fetch(url, { signal: AbortSignal.timeout(wait) }).then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))); clips.get(key).catch(() => clips.delete(key)); if (clips.size > 30) clips.delete(clips.keys().next().value); }
+    return clips.get(key);
+  }
+  function heard(b) { // play it as soon as nobody else is talking; gives the seconds until then
+    const s = ctx.createBufferSource(), t = Math.max(ctx.currentTime + .03, until); s.buffer = b; s.connect(bot); s.start(t); until = s.till = t + b.duration + .3; mine.push(s); s.onended = () => { const i = mine.indexOf(s); if (i >= 0) mine.splice(i, 1); };
+    out.gain.setTargetAtTime(.4, t, .08); out.gain.setTargetAtTime(1, until, .25); return t - ctx.currentTime;
+  }
+  function device(text) { // the voice built into the phone or computer
+    const local = (synth?.getVoices() || []).filter(v => /^en[-_]US/i.test(v.lang) && v.localService), v = local.find(v => /guy|david|aaron|evan|tom|alex|mark|reed/i.test(v.name)) || local[0]; if (!v) return null;
+    return new Promise(res => {
+      const u = new SpeechSynthesisUtterance(text), secs = text.length / 14; u.voice = v; u.lang = 'en-US'; u.pitch = 1.1; u.rate = 1.05; let done, limit; const end = new Promise(r => (done = r));
+      const stop = () => { if (aloud !== stop) return; aloud = null; clearTimeout(limit); out.gain.setTargetAtTime(1, ctx.currentTime, .25); done(); res(null); };
+      aloud = stop; limit = setTimeout(() => { stop(); synth.cancel(); }, 2500);
+      u.onstart = () => { if (aloud !== stop) return; clearTimeout(limit); limit = setTimeout(() => { stop(); synth.cancel(); }, (secs * 2 + 5) * 1000); out.gain.setTargetAtTime(.4, ctx.currentTime, .08); res({ late: 0, secs, end }); };
+      u.onend = u.onerror = stop; synth.speak(u);
+    });
+  }
   function hush() { for (const s of playing) try { s.stop(); } catch {} playing = []; until = mine.length ? Math.max(...mine.map(s => s.till)) : 0; if (ctx) { out.gain.cancelScheduledValues(0); out.gain.value = 1; } }
 
   const api = {
@@ -45,22 +65,31 @@ export function createSound() {
     // Hudson's lines, one file each. Gives the seconds until it is heard, or 0 when the sound is off.
     async speak(key) {
       if (!on || !ctx || ctx.state !== 'running') return 0;
-      if (!clips.has(key)) { clips.set(key, fetch(`voice/${key}.mp3`, { signal: AbortSignal.timeout(4000) }).then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))); if (clips.size > 30) clips.delete(clips.keys().next().value); }
-      let b; const turn = mine.turn; try { b = await clips.get(key); } catch { clips.delete(key); return 0; } if (!on || mine.turn !== turn) return 0;
-      const s = ctx.createBufferSource(), t = Math.max(ctx.currentTime + .03, until); s.buffer = b; s.connect(bot); s.start(t); until = s.till = t + b.duration + .3; mine.push(s); s.onended = () => { const i = mine.indexOf(s); if (i >= 0) mine.splice(i, 1); };
-      out.gain.setTargetAtTime(.4, t, .08); out.gain.setTargetAtTime(1, until, .25); return t - ctx.currentTime;
+      let b; const turn = mine.turn; try { b = await clip(key, `voice/${key}.mp3`, 4000); } catch { return 0; } if (!on || mine.turn !== turn) return 0;
+      return heard(b);
     },
-    cutBot() { mine.turn = (mine.turn || 0) + 1; if (!mine.length) return; for (const s of mine.splice(0)) try { s.stop(); } catch {} until = ctx.currentTime + .1; out.gain.cancelScheduledValues(0); out.gain.setTargetAtTime(1, ctx.currentTime, .2); },
+    // An alert's own words. fetchAlert gets the recording ready while he introduces it; readAlert plays it, or has the device read it.
+    // Gives { late, secs, end } or null when it can't be heard.
+    fetchAlert(text) { if (on && ctx?.state === 'running') clip('alert:' + text, 'api/voice?k=' + nameOf(text), 9000).catch(() => {}); },
+    async readAlert(text) {
+      if (!on || !ctx || ctx.state !== 'running') return null; const turn = mine.turn, gone = () => !on || mine.turn !== turn;
+      const b = await Promise.race([clip('alert:' + text, 'api/voice?k=' + nameOf(text), 9000).catch(() => null), new Promise(r => setTimeout(r, 4000))]); if (gone()) return null;
+      if (b) { api.read = 'relay'; return { late: heard(b), secs: b.duration }; }
+      const r = await device(spoken(text)); if (gone()) return null; api.read = r ? 'device' : 'none'; return r;
+    },
+    read: '', // how the last alert was read
+    cutBot() { mine.turn = (mine.turn || 0) + 1; if (aloud) { aloud(); synth.cancel(); } if (!mine.length) return; for (const s of mine.splice(0)) try { s.stop(); } catch {} until = ctx.currentTime + .1; out.gain.cancelScheduledValues(0); out.gain.setTargetAtTime(1, ctx.currentTime, .2); },
     sting(kind) { // a few notes: news, start of a game, or a win
       if (!on || !ctx || ctx.state !== 'running') return; const t = Math.max(ctx.currentTime + .05, until), N = { news: [[523, 0], [523, .14], [784, .28, 1.1]], game: [[587, 0], [740, .13], [880, .26, .7]], win: [[523, 0], [659, .12], [784, .24], [1047, .36, 1.3], [1319, .36, 1.3]] }[kind];
       for (const [f, d, l = .35] of N) { bell(f, t + d, l, .15); bell(f / 2, t + d, l, .07); } until = t + N.at(-1)[1] + .6;
     },
-    level() { if (!on || !ctx || ctx.state !== 'running') return null; const d = new Uint8Array(512); ear.getByteTimeDomainData(d); let m = 0; for (const x of d) m = Math.max(m, Math.abs(x - 128)); return Math.min(1, m / 62); }, // how loud he is, for his mouth
+    level() { if (!on || !ctx || ctx.state !== 'running' || aloud) return null; const d = new Uint8Array(512); ear.getByteTimeDomainData(d); let m = 0; for (const x of d) m = Math.max(m, Math.abs(x - 128)); return Math.min(1, m / 62); }, // how loud he is, for his mouth
     log: [], // what has been said lately, newest last
-    on: () => on, waiting: () => on && ctx.state !== 'running', talking: () => !!ctx && ctx.currentTime < until,
+    on: () => on, waiting: () => on && ctx.state !== 'running', talking: () => !!ctx && (ctx.currentTime < until || !!aloud),
     async set(want) {
       if (want === on) return; on = want; ride = null;
       if (!on) { api.cutBot(); hush(); await ctx?.suspend(); return; }
+      if (synth && !primed) { primed = true; try { synth.getVoices(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch {} } // iPhones only let a page speak later if it first speaks on a tap
       if (!ctx) build(); load(); ctx.resume().catch(() => {});
     },
     wake() { if (on && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); },
@@ -82,7 +111,7 @@ export function createSound() {
       if (Math.abs(s - ride.rail) > 24) { ride.rail = s; if (v > 2) { const gap = Math.min(.22, 2.3 / v); thump(T, .3 * k + .06); thump(T + gap, .24 * k + .05); } }
       // the voice, each line once
       const once = (key, f) => { if (!ride.said.has(key)) { ride.said.add(key); f(); } };
-      if (tr.sys || !voice || T < ride.hello || T < until) return;
+      if (tr.sys || !voice || T < ride.hello || T < until || aloud) return;
       const at = seq[l.next], end = seq[last], via = tr.line === 'JSQ_33_HOB' ? 'v' + end : 'd' + end;
       if (!ride.said.size) { once('hello', () => api.host || say(via)); if (l.stopped && l.next) once('a' + l.next, () => {}); return; }
       if (l.stopped) {
@@ -92,7 +121,7 @@ export function createSound() {
       } else if (left < 14) once('a' + l.next, () => say('a' + at)); else once('n' + l.next, () => say('n' + at));
     },
   };
-  document.addEventListener('visibilitychange', () => { if (on) document.hidden ? ctx.suspend() : api.wake(); });
+  document.addEventListener('visibilitychange', () => { if (on) { if (document.hidden) { if (aloud) api.cutBot(); ctx.suspend(); } else api.wake(); } });
   for (const e of ['pointerup', 'keydown', 'touchend']) addEventListener(e, api.wake, { capture: true, passive: true });
   return api;
 }

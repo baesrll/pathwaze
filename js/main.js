@@ -5,7 +5,7 @@ import { metroNorth, mergeLive } from './mnr.js';
 import { createSound } from './sound.js';
 import { createBot, FACE } from './bot.js';
 import { createHost } from './host.js';
-import { OUTFITS, today } from './outfits.js';
+import { OUTFITS, today, newYork } from './outfits.js';
 import { createStream } from './stream.js';
 import { poll, alerts, pollMetroNorth, metroNorthAlerts } from './feed.js';
 
@@ -301,12 +301,17 @@ async function start() {
   const bot = createBot({ sound, still: () => calm.matches, place(el) { if (stream.on()) return void (el.style = ''); const r = $('stage').getBoundingClientRect(), p = $('panel').getBoundingClientRect(); el.style = `left:${Math.round(r.left + 8)}px;bottom:${Math.round(innerHeight - (phone.matches ? p.top : r.bottom) + 8)}px`; } });
   addEventListener('resize', () => bot.shown() && setTimeout(() => stream.on() || host.on() && $('bot').removeAttribute('style')));
   let outfit = 'auto'; try { const k = localStorage.getItem('pathwaze-outfit'); if (OUTFITS.some(x => x[0] === k)) outfit = k; } catch {}
-  const wearing = () => outfit === 'auto' ? today(now() * 1000) : outfit, dress = k => { outfit = k; bot.wear(wearing()); try { localStorage.setItem('pathwaze-outfit', k); } catch {} render(true); };
-  bot.wear(wearing()); setInterval(() => bot.wear(wearing()), 60000);
+  const wearing = () => outfit === 'auto' ? today(now() * 1000) : outfit, dress = k => { outfit = k; bot.wear(worn = wearing()); try { localStorage.setItem('pathwaze-outfit', k); } catch {} render(true); };
+  const season = () => { const k = wearing(), { md } = newYork(now() * 1000); return k === 'santa' && (md === 1224 || md === 1225) ? 'xmas' : k; };
+  let worn = wearing(), year = newYork(now() * 1000).y, party = null; bot.wear(worn);
+  setInterval(() => { // the calendar moves on, maybe in the middle of a stream
+    const k = wearing(), y = newYork(now() * 1000).y; bot.wear(k); if (y > year) party = 'season-newyear'; else if (k !== worn && outfit === 'auto') party ||= 'look'; worn = k; year = y;
+    if (party && !stream.on()) party = null; if (party && stream.free() && !bot.busy() && !sound.talking()) { host.tell([[party]]); bot.cheer(); party = null; }
+  }, 5000);
   const riding = () => tracked && !tracked.sys && mode.name === 'train' && visible(tracked, now()) ? tracked : null;
   const host = createHost({
     now, live: () => !!live.length, running: () => { const t = now(); return trains.filter(x => !x.sys && visible(x, t)); }, starting: () => { const t = now(); return waiting(t).filter(x => x.dep[0] - t <= SOON); },
-    metro: () => { const t = now(); return trains.filter(x => x.sys && visible(x, t)).length; }, alerts: () => notices, metroAlerts: () => mnNotices, seq: tr => seqs[tr.path], ride: riding, outfit: wearing, talking: () => sound.talking(),
+    metro: () => { const t = now(); return trains.filter(x => x.sys && visible(x, t)).length; }, alerts: () => notices, metroAlerts: () => mnNotices, seq: tr => seqs[tr.path], ride: riding, season, holiday: () => [1224, 1225, 101].includes(newYork(now() * 1000).md), talking: () => sound.talking(),
     room() { const r = sound.on() && riding(); if (!r) return 99; const t = now(), l = locate(r, t), end = seqs[r.path].length - 1; return l.stopped ? (l.next === end ? 99 : r.dep[l.next] - 6 - t) : r.arr[l.next] - 14 - t; }, // seconds until the next announcement
   }, bot);
   async function askHudson() {

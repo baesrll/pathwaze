@@ -5,6 +5,9 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "assets": { "directory": "./" },
-  // Railwaze (NJ Transit) used a Durable Object here; v2 removes it. Cloudflare needs both steps kept.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NjtFeed"] }, { "tag": "v2", "deleted_classes": ["NjtFeed"] }]
+  // Hudson reading alerts aloud: Cloudflare's speech model, and a place to keep the day's recordings
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "VOICE", "class_name": "Voice" }] },
+  // Railwaze (NJ Transit) used a Durable Object here; v2 removes it. v3 adds Hudson's voice. Cloudflare needs every step kept.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NjtFeed"] }, { "tag": "v2", "deleted_classes": ["NjtFeed"] }, { "tag": "v3", "new_sqlite_classes": ["Voice"] }]
 }

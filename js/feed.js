@@ -1,6 +1,7 @@
 import { parseRidepath, parseRazza } from './trains.js';
 import { parseLive } from './mnr.js';
 import { FEEDS } from './feeds.js';
+import { pathAlerts, metroAlerts } from './alerts.js';
 const NATIVE = !!globalThis.Capacitor?.isNativePlatform?.(); // the iPhone app can read the feeds itself
 const feed = name => NATIVE ? FEEDS['/api/' + name] : 'api/' + name;
 // PATH sources are tried in order; the first that answers is used until it fails.
@@ -35,15 +36,7 @@ export async function poll() {
 }
 
 // PATH service alerts, newest first, or null when they can't be read.
-export async function alerts() {
-  try {
-    const j = await getJSON(feed('alerts')); if (j.status !== 'Success' || !Array.isArray(j.data)) return null;
-    return j.data.map(d => {
-      const m = d.incidentMessage || {}, v = Object.fromEntries((m.formVariableItems || []).map(x => [x.variableName, [].concat(x.val ?? []).join(', ')]));
-      return { title: m.subject || '', text: m.preMessage || m.body || '', lines: v.Lines || v.Line || '', at: Date.parse(d.ModifiedDate || d.CreatedDate) || 0, closed: /closed/i.test(d.incidentStatus || d.status || '') };
-    }).filter(a => (a.title || a.text) && !a.closed && !(a.at && Date.now() - a.at > 864e5)).sort((a, b) => b.at - a.at);
-  } catch { return null; }
-}
+export async function alerts() { try { return pathAlerts(await getJSON(feed('alerts'))); } catch { return null; } }
 
 /* ---------- Metro-North, from the MTA through the same relay ---------- */
 
@@ -54,10 +47,4 @@ export async function pollMetroNorth() {
   } catch { return null; }
 }
 // Alerts in force now, newest first, or null when they can't be read.
-export async function metroNorthAlerts() {
-  try {
-    const j = await getJSON(feed('mnr-alerts')), t = Date.now() / 1000, en = x => (x?.translation || []).find(y => y.language === 'en')?.text || x?.translation?.[0]?.text || '', clean = s => s.replace(/\[([\w ]+) icon\]/g, '').replace(/\[(\w+)\]/g, '$1');
-    return (j.entity || []).filter(e => e.alert && (e.alert.active_period || []).some(p => (p.start || 0) <= t && (!p.end || p.end > t)))
-      .map(e => ({ title: clean(en(e.alert.header_text)), text: clean(en(e.alert.description_text)), at: ((e.alert['transit_realtime.mercury_alert'] || {}).updated_at || e.alert.active_period[0].start || 0) * 1000 })).filter(a => a.title || a.text).sort((a, b) => b.at - a.at);
-  } catch { return null; }
-}
+export async function metroNorthAlerts() { try { return metroAlerts(await getJSON(feed('mnr-alerts'))); } catch { return null; } }

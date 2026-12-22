@@ -2,6 +2,7 @@
 // On a tall screen everything sits in the upper part, leaving the bottom for a chat.
 import { locate, visible } from './trains.js';
 import { words } from './host.js';
+import { reading } from './alerts.js';
 import { LINES as SAID } from './lines.js';
 
 const HOLD = 45, LONGEST = 80, WIDE = 14; // seconds on a train, at most on a train, and on the whole map
@@ -76,7 +77,7 @@ export function createStream(app) { // see main.js for what it is given
     if (waitingNews.length && show?.kind !== 'news') { news(waitingNews.shift()); return true; }
   }
   function news({ a, metro }) {
-    clear(); const line = about(a, metro), hot = urgent(a), said = [[hot ? (metro ? 'break-mn' : 'break-path') : 'alert-new']]; if (line && SAID['hit-' + line]) said.push(['hit-' + line]);
+    clear(); const line = about(a, metro), hot = urgent(a), said = [[hot ? (metro ? 'break-mn' : 'break-path') : 'alert-new']]; if (line && SAID['hit-' + line]) said.push(['hit-' + line]); said.at(-1).push(reading(a));
     show = { kind: 'news', a, metro, line, hot, from: now() }; cut(() => { setWide(true, true); app.spot(metro, line); });
     app.host.hold(true); app.sound.sting('news'); app.host.tell(said, metro ? 'metroAlert' : 'alert'); if (hot) { app.bot.mood(true); el.classList.add('alarm'); app.tint('#d92a20'); }
   }
@@ -104,7 +105,7 @@ export function createStream(app) { // see main.js for what it is given
   document.addEventListener('fullscreenchange', () => { if (on && api.full && !document.fullscreenElement) api.stop(); });
 
   const api = {
-    full: false, on: () => on, hosted: () => on && bot, wide: () => on && wide, boxes: () => [card, $('.air-top'), ...(bot ? [app.botBox()] : [])],
+    full: false, free: () => on && bot && !show && !waitingNews.length, on: () => on, hosted: () => on && bot, wide: () => on && wide, boxes: () => [card, $('.air-top'), ...(bot ? [app.botBox()] : [])],
     async start({ sound = true, full = true } = {}) {
       if (on) return; on = true; auto = true; count = 0; seen = []; wide = false; first = !app.live(); el.hidden = false; document.body.classList.add('stream'); app.layout(); wake(); awake(); setWide(false); show = null; known = {}; waitingNews = []; lastGame = now() - GAME + FIRST_GAME;
       const go = sound ? app.sound.set(true) : 0; if (full && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().then(() => (api.full = true)).catch(() => {});

@@ -165,4 +165,6 @@ export const LINES = {
   "hit-MN_HUD": ["It’s about the Hudson Line.", 1.25],
   "hit-MN_HAR": ["It’s about the Harlem Line.", 1.22],
   "hit-MN_NH": ["It’s about the New Haven Line.", 1.35],
+  "another": ["Here is another one.", 1.0],
+  "season-xmas": ["Merry Christmas, everybody!", 1.31]
 };

@@ -53,6 +53,11 @@ function figure(canvas) {
 // The line drawing of him used on buttons
 export const FACE = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 14l2-8q12-5 24 0l2 8z" fill="#1c2748"/><path d="M9 13h30v3H9z" fill="#ffb020"/><circle cx="24" cy="9" r="2.4" fill="#ffb020"/><rect x="2" y="23" width="6" height="11" rx="3" fill="#ffe9ad"/><rect x="40" y="23" width="6" height="11" rx="3" fill="#ffe9ad"/><rect x="5" y="15" width="38" height="28" rx="9" fill="#1b57c4"/><rect x="9" y="19" width="30" height="20" rx="6" fill="#0b0e16"/><rect x="15" y="22.500" width="5" height="8" rx="2.500" fill="#7fd4ff"/><rect x="28" y="22.500" width="5" height="8" rx="2.500" fill="#7fd4ff"/><path d="M18 34.500h12" stroke="#ffd98a" stroke-width="2.600" stroke-linecap="round"/></svg>';
 
+// An alert in pieces short enough for the caption, cut where there is a pause if possible
+export function pieces(s, most = 92) {
+  const out = []; while (s.length > most) { const c = s.slice(0, most + 1), at = Math.max(c.lastIndexOf('. ') + 1, c.lastIndexOf(', ') + 1), i = at > most * .45 ? at : Math.max(c.lastIndexOf(' '), 0) || most; out.push(s.slice(0, i).trim()); s = s.slice(i).trim(); }
+  return s ? [...out, s] : out;
+}
 export function createBot({ sound, still, place }) {
   const el = document.createElement('div'); el.id = 'bot'; el.hidden = true; el.innerHTML = '<p role="status"><span></span></p><canvas aria-label="Hudson, the robot conductor"></canvas>'; document.body.append(el);
   const cap = el.querySelector('p'), words = el.querySelector('span'), canvas = el.querySelector('canvas'); let fig = null, last = 0, busy = false, outfit = 'conductor', from = 0, till = 0, turn = 0, w = 0;
@@ -68,12 +73,17 @@ export function createBot({ sound, still, place }) {
     show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { if (!fig) { fig = figure(canvas); fig.wear(outfit); } } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
     hide() { api.quiet(); el.hidden = true; },
     quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); sound.cutBot(); }, // stop in the middle of a line
-    // Say one line, then optionally show some text without reading it aloud. Resolves when it is over.
+    // Say one line, then optionally read out an alert. With the sound off, its words are only shown. Resolves when it is over.
     async say(key, note) {
-      const mine = ++turn, [text, secs] = LINES[key]; busy = true; const late = await sound.speak(key); if (mine !== turn) return; // how long until it is heard
+      const mine = ++turn, [text, secs] = LINES[key]; busy = true; if (note) sound.fetchAlert(note); const late = await sound.speak(key); if (mine !== turn) return; // how long until it is heard
       if (late > .05) await wait(late); if (mine !== turn) return;
       api.log = [...api.log, key].slice(-60); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); await wait(secs + (note ? .3 : .9)); if (mine !== turn) return;
-      if (note) { words.textContent = note; await wait(Math.min(11, Math.max(4.5, note.length / 14))); if (mine !== turn) return; }
+      if (note) {
+        const r = await sound.readAlert(note); if (mine !== turn) return; if (r?.late > .05) { await wait(r.late); if (mine !== turn) return; }
+        const time = r ? r.secs : Math.max(4.5, note.length / 14), all = pieces(note); if (r) { from = performance.now(); till = from + time * 1000; }
+        for (const p of all) { words.textContent = p.replace(/\b([A-Z\d]{2,3})-(?=[A-Z\d]{2,3}\b)/g, '$1-\u2060'); await Promise.race([wait(time * p.length / note.length), r?.end || wait(99)]); if (mine !== turn) return; }
+        if (r?.end) { till = performance.now() + 3e4; await r.end; till = 0; } await wait(.7); if (mine !== turn) return;
+      }
       busy = false; cap.classList.remove('on');
     },
   };
