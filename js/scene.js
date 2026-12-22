@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { LINES, locate } from './trains.js';
-import { carShapes, carMaterial, glowMaterial } from './cars.js';
+import { carShapes, carMaterial, glowMaterial, SIGNS } from './cars.js';
 
 const PALS = {
   dark: { sky: '#2b2c58', land: '#23274a', water: '#0d1534', park: '#1f3b45', major: '#555c94', minor: '#363c69', rail: '#4a5080', bld: '#363d6e', shade: '#12162f', under: '#0b0d1e', casing: '#0a0d1f', ink: '#0a0d1f', train: '#ffffff', ring: '#ffffff', pane: '#ffcb80', lit: 1, glow: .34 },
@@ -169,7 +169,7 @@ export function createScene(canvas, net, city) {
 
   /* trains: see cars.js for what they look like */
   const MAX = 1600, fleet = carShapes().map(geo => {
-    const g = geo.clone(), look = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), part = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2); g.setAttribute('aLook', look); g.setAttribute('aPart', part);
+    const g = geo.clone(), look = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), part = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); g.setAttribute('aLook', look); g.setAttribute('aPart', part);
     const m = new THREE.InstancedMesh(g, carMat, MAX); m.frustumCulled = false; m.renderOrder = 8; over.add(m); return { m, look, part, n: 0 };
   });
   const pg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), pk = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); pg.setAttribute('aKind', pk);
@@ -249,17 +249,17 @@ export function createScene(canvas, net, city) {
       for (const t of trains) {
         const L = LINES[t.line], mn = L.sys === 'MN', own = mn ? 25.9 : 15.5, base = mn ? 3.2 : 2.9, wide = Math.max(base, w * (1.5 + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
         const cars = view.dist > 9000 ? 3 : all, len = Math.max(all * own * (mn ? Math.min(grow, 1.5) : grow), wide * 2.6) / cars, tall = Math.min(wide * 1.15, (mn ? 4.2 : 3.7) * (wide / base) ** .8) * (1 - plain * .6), lift = t.id === t.follow ? 1.12 : 1, col = C(L.colors[0]); t.len = len * cars;
-        const turn = t.line === 'JSQ_33_HOB' && reversal(t.path), entering = turn && t.s <= turn; t.s = api.fold(t, t.len);
+        const sign = mn ? 0 : Math.max(0, SIGNS.indexOf(net.paths[t.path].seq.at(-1))), turn = t.line === 'JSQ_33_HOB' && reversal(t.path), entering = turn && t.s <= turn; t.s = api.fold(t, t.len);
         const end = entering ? turn - 22 : paths[t.path].s.at(-1), start = turn && !entering ? turn + 22 : 0;
         for (let c = 0; c < cars; c++) {
           const s = t.s + (cars / 2 - c - .5) * len; if (s < 0 && c) break;
           const q = api.at(t.path, s), h = Math.max(20, len * .5), a = api.at(t.path, Math.min(end, s + h)), b = api.at(t.path, Math.max(start, s - h)), first = c === 0, last = c === cars - 1 || s - len < 0;
-          const loco = t.loco && (t.path.endsWith('NY') ? last : first), f = fleet[loco ? 2 : first || last ? 1 : 0]; if (f.n >= MAX || np + 2 > MAX) break;
+          const loco = t.loco && (t.path.endsWith('NY') ? last : first), f = fleet[(mn ? 0 : 3) + (loco ? 2 : first || last ? 1 : 0)]; if (f.n >= MAX || np + 2 > MAX) break;
           const flip = last && !first; // the cab at the back faces backwards
           E.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (flip ? Math.PI : 0), Math.atan(q.slope) * (flip ? -1 : 1), 'YXZ'); Q.setFromEuler(E);
           const two = L.colors[1] && c % 2 ? C(L.colors[1]) : col;
           V.set(q.x, q.h, q.z); S.set(len * (.965 + plain * .055), tall, wide * lift); f.m.setMatrixAt(f.n, M.compose(V, Q, S));
-          f.look.setXYZW(f.n, two.r, two.g, two.b, loco ? 3 : mn ? (t.loco ? 2 : 1) : 0); f.part.setXY(f.n, first ? 1 : last ? -1 : 0, own); f.n++;
+          f.look.setXYZW(f.n, two.r, two.g, two.b, loco ? 3 : mn ? (t.loco ? 2 : 1) : 0); f.part.setXYZ(f.n, first ? 1 : last ? -1 : 0, own, sign); f.n++;
           if (plain < 1) {
             S.set(len * 1.06, 1, wide * lift * 1.7); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 0);
             if (first && night > .3) { const r = 60 * grow; V.set(q.x + Math.cos(E.y) * (len / 2 + r / 2), q.h + .1, q.z - Math.sin(E.y) * (len / 2 + r / 2)); S.set(r, 1, wide * 4); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 1); }

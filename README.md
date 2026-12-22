@@ -58,6 +58,7 @@ The audio isn't played inside Pathwaze.
 - `js/mnr.js` Metro-North timetable and live feed, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps
+- `js/cars.js` draws PATH's trains after its PA-5 cars, with each train's destination on the sign
 - `logo.svg`, `icon.png` logo and home screen icon
 - `js/feeds.js` the live feeds' addresses, shared by the relay and the apps
 - `vendor/` three.js 0.185 (MIT), Inter and Barlow Condensed fonts (OFL)

@@ -339,7 +339,9 @@ async function start() {
   function drawLabels(f) {
     const boxes = [...solid], W = map.clientWidth, H = map.clientHeight, put = (el, must, ...spots) => { // take the first spot that is clear
       const [w, h] = dim(el), free = ([x, y]) => x > 2 && x + w < W - 2 && y > 2 && y + h < H - 2 && !boxes.some(b => x < b[2] + 3 && x + w > b[0] - 3 && y < b[3] + 2 && y + h > b[1] - 2);
-      const at = spots.find(free) || (must && [Math.max(4, Math.min(W - w - 4, spots[0][0])), spots[0][1]]); el.style.visibility = at ? 'visible' : 'hidden';
+      let at = spots.find(free); if (!at && must) { // it has to show: keep it on screen, and below the buttons
+        at = [Math.max(4, Math.min(W - w - 4, spots[0][0])), spots[0][1]]; for (const b of solid) if (at[0] < b[2] && at[0] + w > b[0] && at[1] < b[3] && at[1] + h > b[1]) at[1] = b[3] + 6;
+      } el.style.visibility = at ? 'visible' : 'hidden';
       if (at) { boxes.push([at[0], at[1], at[0] + w, at[1] + h]); el.style.transform = `translate(${at[0].toFixed(1)}px,${at[1].toFixed(1)}px)`; }
     };
     const hide = el => (el.style.visibility = 'hidden');
@@ -362,7 +364,7 @@ async function start() {
   /* ---------- frame ---------- */
   function layout() {
     const o = map.getBoundingClientRect(); SX = o.left; SY = o.top; scene.resize(); const r = $('panel').getBoundingClientRect();
-    solid = [r, ...$('tools').children].map(b => { b = b.getBoundingClientRect?.() || b; return [b.left - SX, b.top - SY, b.right - SX, b.bottom - SY]; });
+    solid = [r, $('tools')].map(b => { b = b.getBoundingClientRect?.() || b; return [b.left - SX, b.top - SY, b.right - SX, b.bottom - SY]; });
     phone.matches ? scene.pad(0, Math.min(innerHeight * .46, r.height) / 2) : scene.pad(0, 0);
   }
   addEventListener('resize', layout); phone.addEventListener('change', () => render(true)); new ResizeObserver(layout).observe($('stage'));
