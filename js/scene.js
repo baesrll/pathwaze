@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { LINES, locate } from './trains.js';
 
-const PAL = { sky: '#66748f', land: '#7a8396', water: '#4f7093', park: '#64796f', major: '#a3adc0', minor: '#8b94a7', rail: '#5f6779', bld: '#99a2b5', shade: '#565e70', under: '#2b3140', casing: '#2a303d', ink: '#171b24' };
+const PAL = { sky: '#2b2c58', land: '#23274a', water: '#0d1534', park: '#1f3b45', major: '#555c94', minor: '#363c69', rail: '#4a5080', bld: '#363d6e', shade: '#12162f', under: '#0b0d1e', casing: '#0a0d1f', ink: '#0a0d1f' };
 const C = h => new THREE.Color(h).convertLinearToSRGB(); // shaders below write sRGB directly
 const EXAG = 7; // how much deeper than life the tunnels are drawn in the underground view
 
@@ -63,9 +63,18 @@ export function createScene(canvas, net, city) {
     } }
   const bg = new THREE.BufferGeometry(); bg.setAttribute('aP', new THREE.BufferAttribute(new Int16Array(vert), 4)); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); bg.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
   const bm = new THREE.ShaderMaterial({
-    uniforms: { ...U, uC: (tint.bld = { value: C('#fff') }), uS: (tint.shade = { value: C('#000') }) }, transparent: true, side: THREE.DoubleSide,
-    vertexShader: `attribute vec4 aP; varying float vD,vS,vH; void main(){ vec4 p=modelViewMatrix*vec4(aP.xyz*.5,1.); vD=-p.z; vS=aP.w*.001; vH=aP.y*.5; gl_Position=projectionMatrix*p; }`,
-    fragmentShader: `uniform vec3 uC,uS; uniform float uUnder; varying float vS,vH; ${FOG} void main(){ float s=vS>.99?1.:vS*(.72+.28*smoothstep(0.,45.,vH)); gl_FragColor=vec4(fog(mix(uS,uC,s)),1.-.9*uUnder); }`,
+    uniforms: { ...U, uC: (tint.bld = { value: C('#fff') }), uS: (tint.shade = { value: C('#000') }), uL: { value: C('#ffcb80') } }, transparent: true, side: THREE.DoubleSide,
+    vertexShader: `attribute vec4 aP; varying float vD,vS,vH; varying vec3 vP; void main(){ vP=aP.xyz*.5; vec4 p=modelViewMatrix*vec4(vP,1.); vD=-p.z; vS=aP.w*.001; vH=aP.y*.5; gl_Position=projectionMatrix*p; }`,
+    // lit windows: a grid on each wall, some on, blending to an even glow when too small to see
+    fragmentShader: `uniform vec3 uC,uS,uL; uniform float uUnder; varying float vS,vH; varying vec3 vP; ${FOG}
+      float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+      void main(){
+        float s=vS>.99?1.:vS*(.72+.28*smoothstep(0.,45.,vH)); vec3 c=mix(uS,uC,s);
+        vec3 n=cross(dFdx(vP),dFdy(vP)); vec2 g=vec2(dot(vP.xz,normalize(vec2(-n.z,n.x)+1e-6))/6.,vP.y/5.); float w=max(fwidth(g.x),fwidth(g.y));
+        if(vS<.99){ vec2 q=fract(g); float on=step(.5,rnd(mod(floor(g),289.)+floor(vP.y/40.)))*step(.22,q.x)*step(q.x,.78)*step(.25,q.y)*step(q.y,.8);
+          c=mix(c,uL,mix(on*.95,.13,smoothstep(.3,.9,w))*smoothstep(1.,5.,vH)); }
+        gl_FragColor=vec4(fog(c),1.-.9*uUnder);
+      }`,
   });
   const buildings = new THREE.Mesh(bg, bm); buildings.frustumCulled = false; buildings.renderOrder = 10; world.add(buildings);
 
@@ -82,14 +91,16 @@ export function createScene(canvas, net, city) {
     vertexShader: `attribute vec4 aR; uniform float uW,uEx,uG; void main(){ vec3 p=position; float o=(aR.z+.56)*uW*1.1+aR.w*uW*uG; p.x+=aR.x*o; p.z+=aR.y*o; p.y*=uEx; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
     fragmentShader: `uniform vec3 uC; uniform float uA; void main(){ gl_FragColor=vec4(uC,uA); }`,
   });
+  // soft light each line throws on the city
+  const glowMat = color => { const m = ribbonMat(color, 4.2); m.vertexShader = m.vertexShader.replace('attribute vec4 aR;', 'attribute vec4 aR; varying float vE;').replace('void main(){', 'void main(){ vE=aR.w;'); m.fragmentShader = 'uniform vec3 uC; uniform float uA; varying float vE; void main(){ float k=1.-abs(vE); gl_FragColor=vec4(uC,uA*.34*k*k); }'; return m; };
   tint.casing = { value: C('#fff') };
   for (const [k, p] of Object.entries(paths)) {
     const line = k.split(':')[0]; if (line === 'JSQ_33_HOB') continue; // overnight pattern runs on the other ribbons
     const v = [], r = [], ix = [];
     for (let i = 0; i < p.x.length; i++) { for (const e of [-1, 1]) { v.push(p.x[i], p.z[i], -p.y[i]); r.push(p.hy[i], p.hx[i], p.lane[i], e); } if (i) { const a = i * 2; ix.push(a - 2, a - 1, a, a - 1, a + 1, a); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(r, 4)); g.setIndex(ix);
-    const ms = [new THREE.Mesh(g, ribbonMat(tint.casing, .82)), new THREE.Mesh(g, ribbonMat({ value: C(LINES[line].colors[0]) }, .5))];
-    ms.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = i + 1; over.add(m); });
+    const ms = [new THREE.Mesh(g, glowMat({ value: C(LINES[line].colors[0]) })), new THREE.Mesh(g, ribbonMat(tint.casing, .82)), new THREE.Mesh(g, ribbonMat({ value: C(LINES[line].colors[0]) }, .5))];
+    ms.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = i; over.add(m); });
     (ribbons[line] ||= []).push(...ms);
   }
 
@@ -107,7 +118,7 @@ export function createScene(canvas, net, city) {
   const you = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: C('#2f8bff'), depthTest: false, transparent: true })); you.visible = false; you.renderOrder = 6; over.add(you);
 
   const halo = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: C('#ffffff'), depthTest: false, transparent: true })); halo.visible = false; halo.renderOrder = 6; over.add(halo);
-  const glow = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: C('#ffffff'), depthTest: false, transparent: true, opacity: .22 })); glow.visible = false; glow.renderOrder = 6; over.add(glow);
+  const glow = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: C('#ffffff'), depthTest: false, transparent: true, opacity: .3 })); glow.visible = false; glow.renderOrder = 6; over.add(glow);
 
   /* trains: marked transparent only so they are painted after the ribbons, which are */
   const MAX = 900, box = new THREE.BoxGeometry(1, 1, 1);

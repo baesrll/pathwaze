@@ -3,26 +3,33 @@
 <head>
 <meta charset="utf-8">
 <title>Pathwaze</title>
-<meta name="claude:search" content="A 3D map of the PATH trains between New Jersey and Manhattan. Trains move along the real tracks over a model of the city. Tap a station for arrivals each way, tap a train to track it with a countdown to its next stop, plan a trip between any two of the 13 stations, or go underground to see the tunnels. A live transit map or train tracker, in dusk blue.">
+<meta name="claude:search" content="A 3D map of the PATH trains between New Jersey and Manhattan. Trains move along the real tracks over a model of the city. Tap a station for arrivals each way, tap a train to track it with a countdown to its next stop, plan a trip between any two of the 13 stations, or go underground to see the tunnels. A live transit map or train tracker, over a night city with lit windows.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Every PATH train on a 3D map of Newark, Jersey City, Hoboken and Manhattan.">
-<meta name="theme-color" content="#262b37">
+<meta name="theme-color" content="#0d1024">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pathwaze">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="map" tabindex="0" aria-label="3D map of PATH trains. Drag to move, scroll to zoom, arrow keys also work."></canvas>
 <div id="labels"></div>
 <p id="hint" role="status" hidden></p>
+<h1 id="brand"><svg viewBox="12 1.5 45 61.5" aria-hidden="true"><g fill="none" stroke-width="7.4" stroke-linecap="round"><path d="M16 59V24a18.4 18.4 0 1 1 18.4 18.4" stroke="#ff9900"/><path d="M24.6 59V24a9.8 9.8 0 1 1 9.8 9.8" stroke="#4d92fb"/></g><circle cx="34.4" cy="24" r="4.4" fill="#fff"/></svg>pathwaze</h1>
+<div id="dock">
+  <p id="clock"></p>
+  <button id="status" aria-expanded="false">Loading trains</button>
+</div>
 <section id="panel" class="home" aria-label="PATH trains">
   <button id="grip" aria-label="Expand or shrink panel"><i></i></button>
-  <h1><svg viewBox="12 1.5 45 61.5" aria-hidden="true"><g fill="none" stroke-width="7.4" stroke-linecap="round"><path d="M16 59V24a18.4 18.4 0 1 1 18.4 18.4" stroke="#ff9900"/><path d="M24.6 59V24a9.8 9.8 0 1 1 9.8 9.8" stroke="#4d92fb"/></g><circle cx="34.4" cy="24" r="4.4" fill="#fff"/></svg>pathwaze</h1>
-  <label id="search"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg><input id="q" type="search" placeholder="Station or line" aria-label="Search stations and lines" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+  <div id="find">
+    <label id="search"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg><input id="q" type="search" placeholder="Station or line" aria-label="Search stations and lines" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+    <button id="near"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M15 1L1 7l6 2 2 6z"/></svg>Near me</button>
+  </div>
   <div id="track" hidden><button id="trackgo"></button><button id="trackx" aria-label="Stop tracking"><svg viewBox="0 0 16 16" width="15" height="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div>
   <div id="view"><p class="note">Building the map: <span id="load">0 KB</span></p></div>
 </section>
@@ -31,13 +38,8 @@
   <button id="tilt" aria-pressed="true">3D</button>
   <button id="in" aria-label="Zoom in">+</button>
   <button id="out" aria-label="Zoom out">&minus;</button>
+  <button id="north" aria-label="Face north"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2l5 10H7z" fill="#ff6a5e"/><path d="M12 22L7 12h10z" fill="currentColor" opacity=".5"/></svg></button>
 </nav>
-<div id="dock">
-  <button id="near"><svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M15 1L1 7l6 2 2 6z"/></svg><span class="wide">Nearest station</span><span class="slim">Near me</span></button>
-  <span id="clock"></span>
-  <button id="status" aria-expanded="false">Loading trains</button>
-  <button id="north" aria-label="Face north"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2l5 10H7z" fill="#ff7468"/><path d="M12 22L7 12h10z" fill="currentColor" opacity=".45"/></svg></button>
-</div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
