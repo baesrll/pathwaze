@@ -102,6 +102,9 @@ async function start() {
   const side = (tr, d) => (tr === 'MN' ? (d === 'NY' ? 'Toward Grand Central' : 'Away from Grand Central') : d === 'NY' ? 'Toward Manhattan' : 'Toward New Jersey');
   const SCANNER = 'https://www.broadcastify.com/listen/feed/1189';
   const scanner = () => `<section class="card scan"><h2>NYPD transit radio</h2><p class="note">Police scanner for the subway in the Bronx and Manhattan. It opens on Broadcastify, usually after a short ad.</p><button class="act" data-scan data-k="scan"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="1.6" fill="currentColor"/><path d="M6.4 13.6a5 5 0 0 1 0-7.2M13.6 6.4a5 5 0 0 1 0 7.2M3.6 16.4a9 9 0 0 1 0-12.8M16.4 3.6a9 9 0 0 1 0 12.8"/></svg>Listen on Broadcastify</button></section>`;
+  // Metro-North's cars by type, Connecticut's included. Public rosters, December 2026: they shift a little as cars come and go.
+  const FLEET = [['M8', 471, 'New Haven Line', '#c8102e'], ['M7A', 334, 'Hudson and Harlem Lines', '#0b4aa8'], ['Coaches', 184, 'Pulled by locomotives past the electric track', '#8d9299'], ['M3A', 140, 'Hudson and Harlem Lines, from the 1980s', '#0b4aa8']];
+  const fleet = t => `<section class="card fleet"><h2>How many trains</h2><p class="note">Metro-North has <b>${mn.daily(t).toLocaleString('en-US')} trains</b> on today’s timetable. It runs them with about <b>${(Math.round(FLEET.reduce((a, f) => a + f[1], 0) / 10) * 10).toLocaleString('en-US')} passenger cars</b>:</p>${FLEET.map(([n, c, w, k]) => `<div class="row"><s style="--c1:${k}"></s><span><b>${n}</b><small>${w}</small></span><em>${c}</em></div>`).join('')}</section>`;
   const headline = n => `<h2 id="count"><b>${n}</b> train${n === 1 ? '' : 's'} running now</h2>`;
   const tripForm = () => `<div class="trip"><label>From${pickList('from', from)}</label><label>To${pickList('to', to)}</label>
         <button id="swap" aria-label="Swap from and to"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V3M1 7l4-4 4 4M13 2v17M9 15l4 4 4-4"/></svg></button></div>`;
@@ -124,7 +127,7 @@ async function start() {
       }
       return (phone.matches ? headline(running.length) : '') + `<section class="card"><h2>Lines</h2>${tabs()}` +
         (sys === 'MN' && !mn ? `<p class="note">${mnState === 'failed' ? 'The Metro-North map could not load. Reload the page to try again.' : 'Loading the Metro-North map…'}</p>` : of.filter(k => (LINES[k].sys || 'PATH') === sys && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('')) +
-        `</section><section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
+        `</section>${sys === 'MN' && mn ? fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
     },
     alerts() {
       const all = every(), list = all.map(n => `<article><b>${n.sys}: ${esc(n.title || n.text)}</b>${n.title && n.text ? `<p>${esc(n.text)}</p>` : ''}${n.at ? `<small>${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>` : ''}</article>`).join('');
@@ -170,7 +173,7 @@ async function start() {
       return `${back}<h2>${on ? 'Live trains' : 'Estimated trains'}</h2><p class="note">${on
         ? 'Arrival times come from the Port Authority. PATH does not publish train positions, so each train is placed between stations from its next arrival time. Distances on the map are along the track.'
         : 'The live PATH feed can’t be reached from this page, so trains follow PATH’s typical timetable. Expect real trains to differ by several minutes, and more during delays.'}</p>
-        <h3>Metro-North</h3><p class="note">${mnLive() ? 'Trains are placed by their own GPS where they report it, and by the MTA’s live arrival times where they don’t.' : 'The MTA’s live feed can’t be reached right now, so trains follow the official timetable and won’t show delays.'} Buses are left out, and so are the Port Jervis and Pascack Valley lines, which NJ Transit runs.</p>
+        <h3>Metro-North</h3><p class="note">${mnLive() ? 'Trains are placed by their own GPS where they report it, and by the MTA’s live arrival times where they don’t.' : 'The MTA’s live feed can’t be reached right now, so trains follow the official timetable and won’t show delays.'} Buses are left out, and so are the Port Jervis and Pascack Valley lines, which NJ Transit runs. Car counts are approximate, from public rosters in December 2026, and include Connecticut’s cars.</p>
         <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH, the MTA, the NYPD or Broadcastify. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
     },
   };

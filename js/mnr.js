@@ -45,6 +45,8 @@ export function metroNorth(net, { days, runs, sets, trips }) {
   }
   return {
     stations, keys, seqs, info, spots, byStop, shapes: net.shapes, draw: net.draw, last: dates.at(-1),
+    // how many trains the timetable has for the day t falls in; a railroad's day runs until about 3 am
+    daily(t) { const p = ny(t - 10800); return day(Date.UTC(p.year, p.month - 1, p.day)).length; },
     // every train running, or due out, between t0 and t1
     between(t0, t1) {
       const out = [], p = ny(t0);
