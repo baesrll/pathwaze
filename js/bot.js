@@ -1,6 +1,7 @@
 // Hudson, the robot conductor: a small 3D character with a caption, who says what is happening on the map.
 import * as THREE from '../vendor/three.module.min.js';
 import { LINES } from './lines.js';
+import { wardrobe } from './outfits.js';
 
 const box = (w, h, d, r) => { // a box with rounded edges
   const b = .06, s = new THREE.Shape(), x = w / 2 - b, y = h / 2 - b; r = Math.min(r, x, y);
@@ -14,7 +15,7 @@ function figure(canvas) {
   const M = (c, o) => new THREE.MeshStandardMaterial({ color: c, roughness: .45, metalness: .05, ...o }), steel = M('#c3c9d2', { roughness: .32, metalness: .25 }), blue = M('#1b57c4'), navy = M('#1c2748', { roughness: .7 }), dark = M('#0b0e16', { roughness: .25 }), gold = M('#ffb020', { roughness: .35 }), white = M('#f4f5f7'), glow = new THREE.MeshBasicMaterial({ color: '#ffe9ad' });
   const put = (p, g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o; }, all = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(); scene.add(all); all.add(body, head);
   // the coat, its buttons, the belt and the two wheels he rolls on
-  const coat = put(body, new THREE.SphereGeometry(1, 40, 28), navy, 0, -.98); coat.scale.set(.84, .82, .7); put(body, new THREE.TorusGeometry(.79, .055, 12, 48), steel, 0, -1.2).rotation.x = Math.PI / 2; body.children[1].scale.set(1, .84, 1);
+  const cloth = navy.clone(), sleeve = navy.clone(), coat = put(body, new THREE.SphereGeometry(1, 40, 28), cloth, 0, -.98); coat.scale.set(.84, .82, .7); put(body, new THREE.TorusGeometry(.79, .055, 12, 48), steel, 0, -1.2).rotation.x = Math.PI / 2; body.children[1].scale.set(1, .84, 1);
   for (const y of [-.72, -.96]) for (const x of [-.17, .17]) put(body, new THREE.SphereGeometry(.052, 16, 12), gold, x, y, .69 - Math.abs(y + .98) * .16);
   for (const x of [-.36, .36]) { const w = put(body, new THREE.CylinderGeometry(.27, .27, .16, 36), dark, x, -1.72); w.rotation.z = Math.PI / 2; const h = put(body, new THREE.CylinderGeometry(.13, .13, .18, 24), steel, x, -1.72); h.rotation.z = Math.PI / 2; }
   // a scarf in the colors of the lines
@@ -29,22 +30,22 @@ function figure(canvas) {
   put(cap, new THREE.CylinderGeometry(.7, .7, .07, 44), gold, 0, .04); const peak = put(cap, new THREE.CylinderGeometry(.8, .84, .055, 40, 1, false, -1.25, 2.5), dark, 0, -.03, .3); peak.rotation.x = .24; put(cap, new THREE.SphereGeometry(.13, 28, 18), gold, 0, .29, .8).scale.z = .45;
   // the face is drawn on the window
   const fc = document.createElement('canvas'); fc.width = 300; fc.height = 172; const g = fc.getContext('2d'), tex = new THREE.CanvasTexture(fc); tex.colorSpace = THREE.SRGBColorSpace; put(head, new THREE.PlaneGeometry(1.4, .8), new THREE.MeshBasicMaterial({ map: tex, transparent: true }), 0, .64, .722);
-  const arm = x => { const a = new THREE.Group(); a.position.set(x * .74, -.62, .05); all.add(a); const s = put(a, new THREE.CapsuleGeometry(.125, .5, 8, 18), navy, 0, -.32); put(a, new THREE.CylinderGeometry(.145, .145, .07, 24), gold, 0, -.6); put(a, new THREE.SphereGeometry(.175, 24, 18), white, 0, -.76); s.castShadow = false; return a; }, L = arm(-1), R = arm(1);
-  let mouth = 0, open = 0, wave = 0, blink = 2, talk = 0;
+  const arm = x => { const a = new THREE.Group(); a.position.set(x * .74, -.62, .05); all.add(a); const s = put(a, new THREE.CapsuleGeometry(.125, .5, 8, 18), sleeve, 0, -.32); put(a, new THREE.CylinderGeometry(.145, .145, .07, 24), gold, 0, -.6); put(a, new THREE.SphereGeometry(.175, 24, 18), white, 0, -.76); s.castShadow = false; return a; }, L = arm(-1), R = arm(1);
+  const dress = wardrobe(head, cap, cloth, sleeve, put, M); let worried = false, joy = 0, mouth = 0, open = 0, hop = 0, wave = 0, blink = 2, talk = 0;
   function face(t, happy) {
-    g.clearRect(0, 0, 300, 172); g.fillStyle = '#7fd4ff'; const shut = blink < .13 ? .1 : 1, look = Math.sin(t * .7) * 5;
-    for (const x of [88, 212]) { if (happy) { g.lineWidth = 15; g.lineCap = 'round'; g.strokeStyle = '#7fd4ff'; g.beginPath(); g.arc(x, 74, 21, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); } else { const h = 60 * shut; g.beginPath(); g.roundRect(x - 19 + look, 58 - h / 2, 38, h, Math.min(15, h / 2)); g.fill(); } }
+    g.clearRect(0, 0, 300, 172); g.fillStyle = '#7fd4ff'; if (worried) { g.strokeStyle = '#ffb35c'; g.lineWidth = 9; g.lineCap = 'round'; for (const [a, b] of [[62, 108], [238, 192]]) { g.beginPath(); g.moveTo(a, 34); g.lineTo(b, 18); g.stroke(); } } const shut = blink < .13 ? .1 : 1, look = Math.sin(t * .7) * 5;
+    for (const x of [88, 212]) { if (happy) { g.lineWidth = 15; g.lineCap = 'round'; g.strokeStyle = '#7fd4ff'; g.beginPath(); g.arc(x, 74, 21, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); } else { const h = (worried ? 42 : 60) * shut; g.beginPath(); g.roundRect(x - 19 + look, (worried ? 68 : 58) - h / 2, 38, h, Math.min(15, h / 2)); g.fill(); } }
     g.fillStyle = '#ffd98a'; for (let i = 0; i < 9; i++) { const h = 7 + mouth * 46 * (1 - Math.abs(i - 4) / 6.5) * (.62 + .38 * Math.sin(t * 21 + i * 1.9)); g.beginPath(); g.roundRect(150 - 58 + i * 13, 130 - h / 2, 8, h, 4); g.fill(); } tex.needsUpdate = true;
   }
   return {
     size() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return; gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); },
-    greet() { wave = 2.4; },
+    greet() { wave = 2.4; }, cheer() { joy = 4; }, mood(v) { worried = v; }, wear: dress,
     draw(t, dt, speaking, level, still) {
-      mouth += ((speaking ? Math.min(1, level) : 0) - mouth) * Math.min(1, dt * 22); talk += ((speaking ? 1 : 0) - talk) * Math.min(1, dt * 5); wave = Math.max(0, wave - dt); blink -= dt; if (blink < 0) blink = 2 + Math.random() * 3.5;
+      mouth += ((speaking ? Math.min(1, level) : 0) - mouth) * Math.min(1, dt * 22); talk += ((speaking ? 1 : 0) - talk) * Math.min(1, dt * 5); wave = Math.max(0, wave - dt); joy = Math.max(0, joy - dt); hop += ((joy > 0 ? 1 : 0) - hop) * Math.min(1, dt * 8); blink -= dt; if (blink < 0) blink = 2 + Math.random() * 3.5;
       const m = still ? 0 : 1, up = Math.min(1, wave * 2, (2.4 - wave) * 3 + .001) * (wave > 0 ? 1 : 0); open += (up - open) * Math.min(1, dt * 9);
-      all.position.y = Math.sin(t * 1.7) * .035 * m; all.rotation.y = -.3 + Math.sin(t * .55) * .07 * m; body.rotation.z = Math.sin(t * 1.1) * .018 * m;
-      head.rotation.set(Math.sin(t * 5.2) * .035 * talk * m, Math.sin(t * .8) * .1 * m, Math.sin(t * 1.3) * .035 * m + Math.sin(t * 3.1) * .03 * talk * m);
-      R.rotation.set(-.12, 0, .3 + open * 2.15 + Math.sin(t * 11) * .28 * open * m); L.rotation.set(-.15 - talk * (.95 + Math.sin(t * 3.4) * .22 * m), 0, -.32 - talk * .22); face(t, open > .5); gl.render(scene, cam);
+      all.position.y = (Math.sin(t * 1.7) * .035 + Math.abs(Math.sin(t * 7)) * .13 * hop) * m; all.rotation.y = -.3 + Math.sin(t * .55) * .07 * m; body.rotation.z = Math.sin(t * 1.1) * .018 * m;
+      head.rotation.set(Math.sin(t * 5.2) * .035 * talk * m, (Math.sin(t * .8) * .1 + (worried ? Math.sin(t * 6) * .07 : 0)) * m, Math.sin(t * 1.3) * .035 * m + Math.sin(t * 3.1) * .03 * talk * m);
+      const up2 = Math.max(open, hop); R.rotation.set(-.12, 0, .3 + up2 * 2.15 + Math.sin(t * 11) * .28 * up2 * m); L.rotation.set((-.15 - talk * (.95 + Math.sin(t * 3.4) * .22 * m)) * (1 - hop), 0, -.32 - talk * .22 * (1 - hop) - hop * (2.13 + Math.sin(t * 11 + 1) * .28 * m)); face(t, !worried && up2 > .5); gl.render(scene, cam);
     },
   };
 }
@@ -54,7 +55,7 @@ export const FACE = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 14
 
 export function createBot({ sound, still, place }) {
   const el = document.createElement('div'); el.id = 'bot'; el.hidden = true; el.innerHTML = '<p role="status"><span></span></p><canvas aria-label="Hudson, the robot conductor"></canvas>'; document.body.append(el);
-  const cap = el.querySelector('p'), words = el.querySelector('span'), canvas = el.querySelector('canvas'); let fig = null, last = 0, busy = false, from = 0, till = 0, turn = 0, w = 0;
+  const cap = el.querySelector('p'), words = el.querySelector('span'), canvas = el.querySelector('canvas'); let fig = null, last = 0, busy = false, outfit = 'conductor', from = 0, till = 0, turn = 0, w = 0;
   function loop(ms) {
     if (el.hidden) return; requestAnimationFrame(loop); if (ms - last < 30) return; const dt = Math.min(.1, (ms - last) / 1000), t = ms / 1000; last = ms;
     if (canvas.clientWidth * 1e4 + canvas.clientHeight !== w) { w = canvas.clientWidth * 1e4 + canvas.clientHeight; fig.size(); }
@@ -62,8 +63,9 @@ export function createBot({ sound, still, place }) {
   }
   const wait = s => new Promise(r => setTimeout(r, s * 1000));
   const api = {
+    wear(name) { outfit = name; fig?.wear(name); }, cheer: () => fig?.cheer(), mood: v => fig?.mood(v),
     log: [], shown: () => !el.hidden, busy: () => busy, box: () => el,
-    show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { fig ||= figure(canvas); } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
+    show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { if (!fig) { fig = figure(canvas); fig.wear(outfit); } } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
     hide() { api.quiet(); el.hidden = true; },
     quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); sound.cutBot(); }, // stop in the middle of a line
     // Say one line, then optionally show some text without reading it aloud. Resolves when it is over.

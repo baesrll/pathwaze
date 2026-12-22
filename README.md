@@ -46,12 +46,15 @@ The timetable in `data/` runs through late May 2027. To replace it with the curr
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920.
-- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `Esc` exit
+- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `G` guessing game, `O` Hudson's outfit, `Esc` exit
+- **Guess the train:** about every five minutes, two trains race to their next stations. Viewers type A or B in the chat and Hudson calls the winner. Pathwaze doesn't read the chat.
+- **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line.
 
 ## Hudson
 
 Hudson is a robot conductor who says what is happening, with captions: how many trains are running, what leaves next, the busiest line, new service alerts and a few facts about PATH.
 He is there all the time in the stream view. On the normal page, **Ask Hudson** gives one round of news.
+His outfit follows the calendar, or pick one under **Ask Hudson**.
 His lines are fixed recordings of a computer-made voice, so he reads out that there is an alert and shows its words in the caption.
 
 ## Sound
@@ -75,7 +78,7 @@ The audio isn't played inside Pathwaze.
 
 - `js/scene.js` 3D map, `js/main.js` interface, `js/trains.js` trains and trip planner, `js/feed.js` live data and alerts
 - `js/stream.js` stream view, `js/sound.js` train sounds and announcements
-- `js/bot.js` Hudson himself, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say
+- `js/bot.js` Hudson himself, `js/outfits.js` what he wears, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say
 - `js/mnr.js` Metro-North timetable and live feed, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps

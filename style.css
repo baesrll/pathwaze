@@ -181,6 +181,23 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 .air-train{display:grid;grid-template-columns:1fr auto;column-gap:.8em;align-items:end}.air-to,.air-line{grid-column:1/-1}.air-stop b{font-size:3.1em}.air-time{font-size:2.5em;text-align:right;white-space:nowrap}
 .air-keys{left:12px;right:12px;max-width:none;justify-content:center}}
 
+/* the guessing game and breaking news */
+.air-kind{display:flex;align-items:center;gap:.6em;font-weight:700}.air-kind span{padding:.1em .6em;border-radius:99px;background:#ffffff2e;font-size:.9em}
+.air-game,.air-news{padding:1em 1.2em 1.1em}.air-game>b,.air-news>b{display:block;margin:.2em 0 .3em;font:700 2.3em/1.04 var(--head);text-wrap:balance}.air-news>b{overflow-wrap:anywhere}
+.air-news{background:#1c2748;color:#fff}.air-news.hot{background:#c4201a}.air-news>p:not([class]){font-size:.95em;line-height:1.35}.air-news .air-row{margin-top:.5em!important}.air-news .air-row s{outline:2px solid #fff}
+.air-pick{display:flex;align-items:center;gap:.7em;margin-top:.45em!important;padding:.5em .7em;border-radius:.8em;background:var(--soft);transition:opacity .3s}.air-pick i{flex:none;display:grid;place-items:center;width:1.75em;height:1.75em;border-radius:50%;background:var(--c1);color:var(--on);font:700 1.5em/1 var(--head);width:1.5em;height:1.5em}
+.air-pick b{display:block;font:700 1.55em/1.05 var(--head)}#air .air-pick small{font-weight:500;color:var(--dim)}.air-pick.won{background:var(--good);box-shadow:0 0 0 .18em #1fa65a}#air .air-pick.won small{color:var(--goodtext)}.air-pick.lost{opacity:.5}
+.air-hint{margin-top:.6em!important;font-weight:600}
+.air-mark{position:absolute;left:0;top:0;width:0;height:0;font:700 24px/40px var(--head);font-style:normal}.air-mark::before{content:"A";position:absolute;right:8px;bottom:8px;width:40px;height:40px;border-radius:50% 50% 4px 50%;background:#0a0d1f;color:#fff;border:3px solid #fff;line-height:34px;text-align:center;box-shadow:0 2px 10px #0a0d1f80}.air-mark{font-size:24px;color:transparent}
+.air-mark.b::before{content:"B";right:auto;left:8px;border-radius:50% 50% 50% 4px}.air-mark.won::before{background:#17843f;animation:pop .5s 3}
+@keyframes pop{50%{scale:1.35}}
+.air-flash{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 0 1.2vmin #e0261d,inset 0 0 14vmin #e0261dc0}.alarm .air-flash{opacity:.55;animation:alarm 1.4s 3}@keyframes alarm{50%{opacity:1}}
+.wear{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.wear button{min-height:44px;padding:0 14px;border-radius:11px;background:var(--soft);font-size:15px;font-weight:600}.wear [aria-pressed=true]{background:var(--ink);color:var(--card)}
+.nb{white-space:nowrap}
+@media(orientation:portrait){.air-game{display:grid;grid-template-columns:1fr 1fr;gap:.4em .6em;padding:.8em 1em .9em}.air-game>b{grid-column:1/-1;grid-row:2}.air-game>b{margin:0;font-size:2em}.air-pick{grid-column:1/-1;margin:0!important;padding:.32em .6em}.air-pick span{flex:1;display:flex;align-items:baseline;justify-content:space-between;gap:.6em}.air-pick b{font-size:1.45em}.air-hint{margin:0!important;grid-row:1;grid-column:2;text-align:right}.air-pick{gap:.45em}.air-pick i{width:1.25em;height:1.25em}#air .air-pick small{white-space:nowrap}
+.mapview #bot{--b:22vw!important;bottom:23.5vh!important;left:1vw;right:auto!important;flex-direction:row-reverse!important}.mapview #bot p{max-width:70vw!important}}
+@media(prefers-reduced-motion:reduce){.alarm .air-flash,.air-mark.won::before{animation:none}}
+
 /* Hudson, the robot conductor */
 #bot{--b:clamp(120px,20vh,190px);position:fixed;z-index:6;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:4px;pointer-events:none}
 #bot canvas{flex:none;width:var(--b);height:calc(var(--b)*1.24)}
@@ -188,6 +205,7 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 .stream #bot{--b:min(23vw,40vh);right:2vw;bottom:0;flex-direction:row}.stream #bot p{font-size:calc(1.15*min(1vw,1.9vh) + 6px);max-width:33vw;margin-bottom:max(3vh,12px)}
 .tell .act{display:flex;align-items:center;gap:12px;width:100%;height:auto;margin:10px 0 0;padding:10px 14px;border-radius:13px;background:var(--soft);color:var(--ink);text-align:left}.tell svg{flex:none;width:46px;height:46px}.tell b,.tell small{display:block}.tell small{font-size:14px;font-weight:500;color:var(--dim)}
 .air-keys svg[viewBox="0 0 48 48"]{width:22px;height:22px}
+@media(max-width:900px),(max-height:600px){.air-keys button{min-height:44px;padding:0 11px;font-size:14px;gap:5px}}
 @media(orientation:landscape){.hosted .air-keys{bottom:auto;top:calc(3*var(--u));max-width:54%}}
 @media(orientation:portrait){.stream #bot{--b:33vw;right:1vw;bottom:26vh}.stream #bot p{font-size:3.7vw;max-width:61vw;margin-bottom:2vw}}
 @media(prefers-reduced-motion:reduce){#bot p{transition:none}}

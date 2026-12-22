@@ -51,6 +51,10 @@ export function createSound() {
       out.gain.setTargetAtTime(.4, t, .08); out.gain.setTargetAtTime(1, until, .25); return t - ctx.currentTime;
     },
     cutBot() { mine.turn = (mine.turn || 0) + 1; if (!mine.length) return; for (const s of mine.splice(0)) try { s.stop(); } catch {} until = ctx.currentTime + .1; out.gain.cancelScheduledValues(0); out.gain.setTargetAtTime(1, ctx.currentTime, .2); },
+    sting(kind) { // a few notes: news, start of a game, or a win
+      if (!on || !ctx || ctx.state !== 'running') return; const t = Math.max(ctx.currentTime + .05, until), N = { news: [[523, 0], [523, .14], [784, .28, 1.1]], game: [[587, 0], [740, .13], [880, .26, .7]], win: [[523, 0], [659, .12], [784, .24], [1047, .36, 1.3], [1319, .36, 1.3]] }[kind];
+      for (const [f, d, l = .35] of N) { bell(f, t + d, l, .15); bell(f / 2, t + d, l, .07); } until = t + N.at(-1)[1] + .6;
+    },
     level() { if (!on || !ctx || ctx.state !== 'running') return null; const d = new Uint8Array(512); ear.getByteTimeDomainData(d); let m = 0; for (const x of d) m = Math.max(m, Math.abs(x - 128)); return Math.min(1, m / 62); }, // how loud he is, for his mouth
     log: [], // what has been said lately, newest last
     on: () => on, waiting: () => on && ctx.state !== 'running', talking: () => !!ctx && ctx.currentTime < until,
