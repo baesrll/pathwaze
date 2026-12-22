@@ -1,0 +1,17 @@
+# Puts Hudson's clips that go together into one file each, voice/pack-<name>.mp3, and writes js/packs.js, which says where each clip starts.
+# Run it from the project folder after adding clips of these kinds to voice/. Clips already packed are kept.
+import os, re, json
+GROUPS = {'mono': ['mono', 'mfact'], 'time': ['in', 'min'], 'show': ['guess', 'hit', 'season', 'break']}
+have = {}
+if os.path.exists('js/packs.js'):
+    for k, (g, a, n) in json.loads(open('js/packs.js').read().split('PACKED = ')[1].rstrip().rstrip(';')).items(): have[k] = open(f'voice/pack-{g}.mp3', 'rb').read()[a:a + n]
+new = [f for f in sorted(os.listdir('voice')) if any(f.split('-')[0] in v for v in GROUPS.values()) and f.endswith('.mp3')]
+for f in new: have[f[:-4]] = open('voice/' + f, 'rb').read()
+where = {}
+for g, kinds in GROUPS.items():
+    data = b''
+    for k in sorted(k for k in have if k.split('-')[0] in kinds): where[k] = [g, len(data), len(have[k])]; data += have[k]
+    open(f'voice/pack-{g}.mp3', 'wb').write(data); print(g, len(data) // 1024, 'KB')
+open('js/packs.js', 'w').write('// Clips kept together in voice/pack-<name>.mp3: [name, first byte, length]. Written by tools/packs.py.\nexport const PACKED = ' + json.dumps(where, separators=(',', ':')) + ';\n')
+for f in new: os.remove('voice/' + f)
+print(len(where), 'clips packed')

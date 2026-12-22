@@ -1,6 +1,7 @@
 // Riding along with a train: station announcements, door chimes and the sound of the train itself.
 // Everything here is original. The voice is computer-made (Kokoro, Apache 2.0) and the rest is made of noise and tones
 // as it plays, so there is no recording of PATH and nothing anyone else holds the rights to.
+import { PACKED } from './packs.js';
 import { locate } from './trains.js';
 import { nameOf, spoken } from './alerts.js';
 
@@ -40,8 +41,12 @@ export function createSound() {
     }
     if (heard.length) api.log = [...api.log, ...heard].slice(-40);
   }
+  const packs = new Map(), get = async (url, wait) => { const r = await fetch(url, { signal: AbortSignal.timeout(wait) }); if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); };
+  async function unpack(key) { // clips that go together share a file, which is kept once it has come
+    const [name, at, n] = PACKED[key]; if (!packs.has(name)) { const p = get(`voice/pack-${name}.mp3`, 15000); packs.set(name, p); p.catch(() => packs.delete(name)); } return (await packs.get(name)).slice(at, at + n);
+  }
   function clip(key, url, wait) { // fetched once, and the last 30 are kept
-    if (!clips.has(key)) { clips.set(key, fetch(url, { signal: AbortSignal.timeout(wait) }).then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))); clips.get(key).catch(() => clips.delete(key)); if (clips.size > 30) clips.delete(clips.keys().next().value); }
+    if (!clips.has(key)) { clips.set(key, (PACKED[key] ? unpack(key) : get(url, wait)).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))); clips.get(key).catch(() => clips.delete(key)); if (clips.size > 30) clips.delete(clips.keys().next().value); }
     return clips.get(key);
   }
   function heard(b) { // play it as soon as nobody else is talking; gives the seconds until then

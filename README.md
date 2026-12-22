@@ -112,7 +112,7 @@ The audio isn't played inside Pathwaze.
 - `js/people.js` the people on the platforms and Live view's crowds. They are drawn: how many there are is a guess from the hour, the time to the next train and riders' crowding reports. The trains they board follow the live times. An address ending in `?platform=GRV` opens Live view there (same codes)
 - `js/facts.js` which fun fact is showing
 - `js/stream.js` stream view, `js/sound.js` train sounds and announcements
-- `js/bot.js` Hudson himself, `js/outfits.js` what he wears, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say
+- `js/bot.js` Hudson himself, `js/outfits.js` what he wears, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say. `tools/packs.py` puts clips that go together into one file
 - `js/reports.js` what riders can report and the rules for keeping it, `js/riders.js` sending and showing reports
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
 - `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models

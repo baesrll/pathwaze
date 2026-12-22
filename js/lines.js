@@ -1,4 +1,4 @@
-// Everything Hudson can say: [the caption, seconds]. voice/<name>.mp3 holds each line as sound.
+// Everything Hudson can say: [the caption, seconds]. voice/<name>.mp3 holds each line as sound, or one of the packs in js/packs.js does.
 export const LINES = {
   "plat": ["Now we’re on the platform.", 1.13],
   "come": ["Here comes a train!", 0.96],
