@@ -2,6 +2,8 @@ import { createScene, along } from './scene.js';
 import { KINDS, portrait } from './cars.js';
 import { LINES, WALKS, scheduled, reconstruct, locate, visible, options, TINTS } from './trains.js';
 import { metroNorth, mergeLive } from './mnr.js';
+import { createSound } from './sound.js';
+import { createStream } from './stream.js';
 import { poll, alerts, pollMetroNorth, metroNorthAlerts } from './feed.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -118,6 +120,8 @@ async function start() {
   let look = 'PA5'; try { const k = localStorage.getItem('pathwaze-train'); if (TYPES.some(x => x[0] === k)) look = k; } catch {} scene.pathStyle(look);
   const faces = {}, face = k => (faces[k] ||= portrait(KINDS[k]));
   const types = ride => `<section class="${ride ? '' : 'card '}types"><h2>PATH train types</h2><div class="kinds" role="group" aria-label="PATH train type">${TYPES.map(([k, n, y]) => `<button data-look="${k}" data-k="look${k}" aria-pressed="${look === k}"><span class="${k === 'MIX' ? 'four' : ''}">${(k === 'MIX' ? TYPES.slice(0, 4).map(x => x[0]) : [k]).map(x => `<img src="${face(x)}" alt="">`).join('')}</span><b>${n}</b><small>${y}</small></button>`).join('')}</div><p class="note">${TYPES.find(x => x[0] === look)[3]}${look === 'PA5' ? '' : ' Just for fun: the real trains today are all PA-5.'}</p>${ride ? '' : '<button class="act" data-ride data-k="ride">See one up close</button>'}</section>`;
+  const LINK = location.protocol === 'https:' && !globalThis.Capacitor && self === globalThis.top ? location.origin + location.pathname + '?stream' : ''; // an address a streaming program can open
+  const goLive = () => `<section class="card golive"><h2>Go live</h2><p class="note">A full-screen view made for streaming. It moves from train to train by itself and announces every stop.</p><button class="act red" data-live data-k="live">Start stream view</button>${LINK ? `<p class="note">Streaming from a computer? Add this address to OBS or TikTok LIVE Studio as a browser or link source:</p><p class="copy"><code>${esc(LINK)}</code><button data-copy data-k="copy">Copy</button></p>` : ''}</section>`;
   const headline = n => `<h2 id="count"><b>${n}</b> train${n === 1 ? '' : 's'} running now</h2>`;
   const tripForm = () => `<div class="trip"><label>From${pickList('from', from)}</label><label>To${pickList('to', to)}</label>
         <button id="swap" aria-label="Swap from and to"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V3M1 7l4-4 4 4M13 2v17M9 15l4 4 4-4"/></svg></button></div>`;
@@ -140,7 +144,7 @@ async function start() {
       }
       return (phone.matches ? headline(running.length) : '') + `<section class="card"><h2>Lines</h2>${tabs()}${sys === 'PATH' ? pathNow(running, t) : ''}` +
         (sys === 'MN' && !mn ? `<p class="note">${mnState === 'failed' ? 'The Metro-North map could not load. Reload the page to try again.' : 'Loading the Metro-North map…'}</p>` : of.filter(k => (LINES[k].sys || 'PATH') === sys && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('')) +
-        `</section>${sys === 'PATH' ? starting(t) + types() : mn ? fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
+        `</section>${sys === 'PATH' ? starting(t) + goLive() + types() : mn ? fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
     },
     alerts() {
       const all = every(), list = all.map(n => `<article><b>${n.sys}: ${esc(n.title || n.text)}</b>${n.title && n.text ? `<p>${esc(n.text)}</p>` : ''}${n.at ? `<small>${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>` : ''}</article>`).join('');
@@ -187,6 +191,7 @@ async function start() {
         ? 'Arrival times come from the Port Authority. PATH does not publish train positions, so each train is placed between stations from its next arrival time. Distances on the map are along the track.'
         : 'The live PATH feed can’t be reached from this page, so trains follow PATH’s typical timetable. Expect real trains to differ by several minutes, and more during delays.'}</p>
         <h3>Metro-North</h3><p class="note">${mnLive() ? 'Trains are placed by their own GPS where they report it, and by the MTA’s live arrival times where they don’t.' : 'The MTA’s live feed can’t be reached right now, so trains follow the official timetable and won’t show delays.'} Buses are left out, and so are the Port Jervis and Pascack Valley lines, which NJ Transit runs. Car counts are approximate, from public rosters in December 2026, and include Connecticut’s cars.</p>
+        <h3>Sound</h3><p class="note">The announcements use a computer-made voice, and the train sounds are made on the page. None of it is a PATH recording.</p>
         <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH, the MTA, the NYPD or Broadcastify. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
     },
   };
@@ -250,7 +255,9 @@ async function start() {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.go) { go(d.go); }
     else if (d.sys) { sys = d.sys; try { localStorage.setItem('pathwaze-railroad', sys); } catch {} render(true); frameUp(); }
-    else if (d.look) { look = d.look; scene.pathStyle(look); try { localStorage.setItem('pathwaze-train', look); } catch {} render(true); }
+    else if (d.look) wear(d.look);
+    else if ('live' in d) goStream();
+    else if ('copy' in d) navigator.clipboard.writeText(LINK).then(() => (b.textContent = 'Copied'), () => getSelection().selectAllChildren(b.previousSibling));
     else if ('ride' in d) { const t = now(), out = trains.filter(x => !x.sys && visible(x, t)), x = out.find(x => !locate(x, t).stopped) || out[0]; x ? toTrain(x.id) : hint('No PATH trains are running right now', 5000); }
     else if ('scan' in d) open(SCANNER, '_blank', `popup,noopener,width=480,height=760,left=${Math.max(0, screenX + outerWidth - 500)},top=${Math.max(0, screenY + 60)}`);
     else if (d.train) toTrain(d.train); else if (d.stop) toStation(d.stop);
@@ -260,6 +267,7 @@ async function start() {
     else if ('lock' in d) { lock = true; render(); }
     else if (b.id === 'swap') { [from, to] = [to, from]; save(); render(true); }
   });
+  function wear(k) { look = k; scene.pathStyle(look); try { localStorage.setItem('pathwaze-train', look); } catch {} render(true); }
   const save = () => { try { localStorage.setItem('pathwaze-trip', JSON.stringify([from, to])); } catch {} };
   box.addEventListener('change', e => { if (e.target.id === 'from') from = e.target.value; if (e.target.id === 'to') to = e.target.value; save(); const id = e.target.id; render(true); $(id)?.focus({ preventScroll: true }); });
   $('near').onclick = locateMe;
@@ -280,6 +288,21 @@ async function start() {
   $('status').onclick = () => go(mode.name === 'about' ? 'home' : 'about');
   $('grip').onclick = () => { const c = $('panel').classList; c.contains('min') ? c.remove('min') : c.contains('big') ? (c.remove('big'), c.add('min')) : c.add('big'); layout(); };
   addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|SELECT/.test(e.target.tagName)) { e.preventDefault(); $('q').focus(); } if (e.key === 'Escape') { picking = false; hint(''); clearSearch(); if (mode.name === 'home') render(true); if (mode.name !== 'home') go('home'); } });
+
+  /* ---------- sound, and the stream view ---------- */
+  let snap = 0; // frames left in which the camera jumps instead of gliding
+  const sound = createSound(), ears = () => $('snd').setAttribute('aria-pressed', sound.on());
+  $('snd').onclick = async () => { await sound.set(!sound.on()); ears(); hint(!sound.on() ? '' : tracked && !done(tracked) ? 'Sound is on' : 'Sound is on. Tap a PATH train to ride along', 4000); };
+  const stream = createStream({
+    esc, clock, now, sound, logo: $('brand').querySelector('svg').outerHTML, tracked: () => tracked, following: () => mode.name === 'train', live: () => !!live.length, layout: () => layout(),
+    running: () => { const t = now(); return trains.filter(x => !x.sys && visible(x, t)); }, starting: () => { const t = now(); return waiting(t).filter(x => x.dep[0] - t <= SOON); },
+    seq: tr => seqs[tr.path], name: k => ST[k].name, dest, style, follow: toTrain, settle: () => (snap = 3),
+    overview() { go('home'); const w = map.clientWidth / map.clientHeight; Object.assign(goal, homes.PATH, { dist: Math.min(21000, Math.max(7600, 7300 / (.66 * w))) }); pitch(w < 1 ? .55 : .8); if (w < 1) { goal.yaw = 0; goal.y += goal.dist * .13; } },
+    swapTheme: () => $('theme').querySelector('[aria-pressed=false]').click(), nextLook: () => wear(TYPES[(TYPES.findIndex(x => x[0] === look) + 1) % TYPES.length][0]),
+    left() { ears(); if (/[?&]stream/.test(location.search)) try { history.replaceState(null, '', location.pathname + location.hash); } catch {} go(tracked && !done(tracked) ? 'train' : 'home'); if (mode.name === 'home') frameUp(); },
+  });
+  const goStream = o => { picking = false; hint(''); stream.start(o); ears(); };
+  $('air-go').onclick = () => goStream();
 
   /* ---------- map controls ---------- */
   const zoom = f => { goal.dist = Math.min(420000, Math.max(130, goal.dist * f)); };
@@ -337,7 +360,7 @@ async function start() {
   function tap(x, y) {
     if (pressed && !picking) return pressed.isConnected && pressed.act();
     if (picking) { const p = scene.pick(x, y); if (p) { picking = false; here({ ...p }); } return; }
-    const tr = trainAt(x, y, phone.matches ? 34 : 24); let best = tr ? [tr.d, () => toTrain(tr.id)] : [30, null];
+    const tr = trainAt(x, y, phone.matches ? 34 : 24); let best = tr ? [tr.d, () => { toTrain(tr.id); stream.picked(); }] : [30, null];
     for (const k of order) { const s = scene.station(k), d = Math.hypot(s.x - x, s.y - y) + 8; if (d < best[0]) best = [d, () => toStation(k)]; }
     best[1]?.();
   }
@@ -382,8 +405,8 @@ async function start() {
   /* ---------- frame ---------- */
   function layout() {
     const o = map.getBoundingClientRect(); SX = o.left; SY = o.top; scene.resize(); const r = $('panel').getBoundingClientRect();
-    solid = [r, $('tools')].map(b => { b = b.getBoundingClientRect?.() || b; return [b.left - SX, b.top - SY, b.right - SX, b.bottom - SY]; });
-    phone.matches ? scene.pad(0, Math.min(innerHeight * .46, r.height) / 2) : scene.pad(0, 0);
+    solid = (stream.on() ? stream.boxes() : [r, $('tools')]).map(b => { b = b.getBoundingClientRect?.() || b; return [b.left - SX, b.top - SY, b.right - SX, b.bottom - SY]; });
+    stream.on() ? scene.pad(...(map.clientWidth > map.clientHeight ? [map.clientWidth * .1, 0] : [0, -map.clientHeight * .04])) : phone.matches ? scene.pad(0, Math.min(innerHeight * .46, r.height) / 2) : scene.pad(0, 0);
   }
   addEventListener('resize', layout); phone.addEventListener('change', () => render(true)); new ResizeObserver(layout).observe($('stage'));
   // #c=x,y,distance,turn,tilt remembers the camera in the address, as Subwaze does
@@ -398,7 +421,7 @@ async function start() {
     requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000); last = ms;
     slow = dt > .034 ? slow + 1 : Math.max(0, slow - 2); if (slow > 45) { slow = -1e9; scene.lighter(); } // older phones: fewer pixels, smoother motion
     const t = calm.matches ? Math.floor(now() / 5) * 5 : now(), follow = tracked && !done(tracked) ? tracked.id : null;
-    if (ms - tick > 1000) { tick = ms; refresh(); resolve(); render(); moveStrips(); }
+    if (ms - tick > 1000) { tick = ms; refresh(); resolve(); render(); moveStrips(); stream.tick(); }
     shown = []; const seen = new Set();
     for (const tr of trains) {
       if (!visible(tr, t)) continue; const want = along(scene.paths[tr.path], tr, t); let s = pos.get(tr.id);
@@ -409,6 +432,9 @@ async function start() {
     const f = follow && shown.find(x => x.id === follow), q = f && (f.s = scene.fold(f, long.get(f.id) || 125), scene.at(f.path, f.s));
     goal.h = !q || view.dist > 700 ? 0 : lock ? q.h : goal.h; // down to the tunnel when following a train there
     if (q && lock) { const c = view.dist < 700 ? scene.at(f.path, f.s + Math.max(0, (long.get(f.id) || 125) / 2 - (map.clientWidth < 500 ? 16 : 30))) : q; goal.x = c.x; goal.y = -c.z; }
+    if (q && lock && stream.on() && Math.hypot(goal.x - view.x, goal.y - view.y) > 350) snap = 2; // its times changed, or another train was picked
+    if (snap) { snap--; Object.assign(view, goal); }
+    { const quiet = stream.on() && mode.name !== 'train', tr = f && !quiet ? tracked : null; sound.frame(tr, tr && pos.get(tr.id), tr && seqs[tr.path], now()); }
     const line = mode.line; scene.mark(q && { ...q, t: calm.matches ? 0 : ms / 1000 });
     scene.frame(dt, line ? shown.filter(x => x.line === line || x.id === follow) : shown, mode.name === 'station' && mode.id, calm.matches);
     if (f) long.set(f.id, f.len); // as drawn, so the camera can aim at the front
@@ -433,5 +459,6 @@ async function start() {
   }
   region().catch(e => { console.error(e); mnState = 'failed'; render(true); });
   pullAlerts(); refresh(); resolve(); render(true); layout(); requestAnimationFrame(frame); pull();
+  if (/[?&]stream/.test(location.search)) goStream({ full: false }); // opened as a streaming program's browser source
 }
 start().catch(e => { console.error(e); $('view').innerHTML = '<p class="card note">The map could not load. Reload the page to try again. It needs a browser with WebGL turned on.</p>'; $('state').textContent = 'Not loaded'; });

@@ -6,7 +6,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { FEEDS } from './site/js/feeds.js';
 
 const SITE = join(import.meta.dirname, 'site'), HOME = 'pathwaze://app/index.html';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 protocol.registerSchemesAsPrivileged([{ scheme: 'pathwaze', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 async function answer(request) {
@@ -41,7 +41,7 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     protocol.handle('pathwaze', answer);
-    session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === 'geolocation'));
+    session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(['geolocation', 'fullscreen', 'screen-wake-lock'].includes(permission)));
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'View', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'quit' }] }]));
     open();
   });

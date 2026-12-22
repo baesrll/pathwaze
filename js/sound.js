@@ -1,0 +1,81 @@
+// Riding along with a train: station announcements, door chimes and the sound of the train itself.
+// Everything here is original. The voice is computer-made (Kokoro, Apache 2.0) and the rest is made of noise and tones
+// as it plays, so there is no recording of PATH and nothing anyone else holds the rights to.
+import { locate } from './trains.js';
+
+// data/voice.mp3 holds every announcement one after another: [start, length] in seconds.
+// n = the next stop is, a = this is, d = this train is going to, v = the same by way of Hoboken
+const CLIPS = {nNWK: [0.25,1.372], aNWK: [1.872,1.024], nHAR: [3.146,1.47], aHAR: [4.866,1.03], nJSQ: [6.147,1.78], aJSQ: [8.177,1.324], nGRV: [9.751,1.657], aGRV: [11.658,1.243], nEXP: [13.151,1.95], aEXP: [15.351,1.438], nWTC: [17.039,2.125], aWTC: [19.414,1.599], nNEW: [21.263,1.448], aNEW: [22.961,1.084], nHOB: [24.295,1.535], aHOB: [26.08,1.108], nCHR: [27.438,1.856], aCHR: [29.544,1.482], n09S: [31.276,1.63], a09S: [33.157,1.275], n14S: [34.681,1.76], a14S: [36.691,1.321], n23S: [38.262,1.905], a23S: [40.418,1.537], n33S: [42.205,1.977], a33S: [44.432,1.517], dWTC: [46.199,2.323], d33S: [48.772,2.273], dHOB: [51.295,1.829], dJSQ: [53.374,2.054], dNWK: [55.678,1.602], v33S: [57.53,3.54], vJSQ: [61.32,3.287], last: [64.857,2.529], shut: [67.636,1.249]};
+
+export function createSound() {
+  let ctx = null, out, talk, rumble, hum, tones = [], voice = null, loading = null, on = false, until = 0, playing = [];
+  let ride = null; // the train being heard: { id, said, s, at, speed, next, stopped, rail }
+
+  function build() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // iPhone: play even with the ring switch off
+    ctx = new (globalThis.AudioContext || globalThis.webkitAudioContext)(); const comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
+    out = ctx.createGain(); out.connect(comp); talk = ctx.createGain(); talk.gain.value = 1.5; talk.connect(comp);
+    const n = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = n.getChannelData(0); let b = 0;
+    for (let i = 0; i < d.length; i++) { b = (b + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = b * 3.5; }
+    for (let i = 0, f = 4000; i < f; i++) d[d.length - f + i] = d[d.length - f + i] * (1 - i / f) + d[i] * (i / f); // so the loop has no click
+    const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(); src.buffer = n; src.loop = true; src.loopStart = 4000 / ctx.sampleRate; src.loopEnd = 4; low.type = 'lowpass'; low.frequency.value = 180;
+    const g = ctx.createGain(); g.gain.value = 0; src.connect(low).connect(g).connect(out); src.start(); rumble = { g, low };
+    const hg = ctx.createGain(), hl = ctx.createBiquadFilter(); hg.gain.value = 0; hl.type = 'lowpass'; hl.frequency.value = 900; hl.connect(hg).connect(out); // the motors
+    tones = [1, 2.02, 3.01].map((m, i) => { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = i ? 'sine' : 'triangle'; o.frequency.value = 60 * m; v.gain.value = [.5, .3, .14][i]; o.connect(v).connect(hl); o.start(); return { o, m }; }); hum = hg;
+  }
+  const load = () => (loading ||= fetch('data/voice.mp3').then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then(v => (voice = v)).catch(e => { loading = null; console.warn(e.message); }));
+  const bell = (f, t, l = .7, v = .16) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + l); o.connect(g).connect(talk); o.start(t); o.stop(t + l); };
+  const chime = up => { const t = Math.max(ctx.currentTime, until), [a, b] = up ? [659, 880] : [784, 587]; bell(a, t); bell(b, t + .28, .9); until = t + .95; };
+  const thump = (t, v) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(48, t + .07); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + .1); o.connect(g).connect(out); o.start(t); o.stop(t + .11); }; // wheels over a rail joint
+  function say(...keys) {
+    if (!voice) return; const heard = [];
+    for (const k of keys) {
+      const c = CLIPS[k]; if (!c) continue; const s = ctx.createBufferSource(), t = Math.max(ctx.currentTime + .05, until); s.buffer = voice; s.connect(talk); s.start(t, c[0] - .02, c[1] + .08); until = t + c[1] + .35; heard.push(k);
+      playing.push(s); s.onended = () => (playing = playing.filter(x => x !== s));
+      out.gain.setTargetAtTime(.4, t, .08); out.gain.setTargetAtTime(1, until, .25); // quieter behind the voice
+    }
+    if (heard.length) api.log = [...api.log, ...heard].slice(-40);
+  }
+  function hush() { for (const s of playing) try { s.stop(); } catch {} playing = []; until = 0; if (ctx) { out.gain.cancelScheduledValues(0); out.gain.value = 1; } }
+
+  const api = {
+    log: [], // what has been said lately, newest last
+    on: () => on, waiting: () => on && ctx.state !== 'running', talking: () => !!ctx && ctx.currentTime < until,
+    async set(want) {
+      if (want === on) return; on = want; ride = null;
+      if (!on) { hush(); await ctx?.suspend(); return; }
+      if (!ctx) build(); load(); ctx.resume().catch(() => {});
+    },
+    wake() { if (on && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); },
+    // Every frame: the train being followed (or none), how far along its path it is, and the stops it makes
+    frame(tr, s, seq, now) {
+      if (!on || !ctx || ctx.state !== 'running') return; const T = ctx.currentTime;
+      if (!tr) { if (ride) { ride = null; hush(); } rumble.g.gain.setTargetAtTime(0, T, .4); hum.gain.setTargetAtTime(0, T, .3); return; }
+      if (!voice && loading) return;
+      const l = locate(tr, now), last = seq.length - 1, left = tr.arr[l.next] - now;
+      if (!ride || ride.id !== tr.id) {
+        const same = ride && ride.path === tr.path && Math.abs(ride.v - tr.v) < 300; // a live train's id can change when its times do
+        if (same) ride.id = tr.id; else { hush(); ride = { id: tr.id, path: tr.path, v: tr.v, said: new Set(), s, at: now, speed: 0, rail: s, hello: T + 1 }; }
+      }
+      ride.v = tr.v; const dt = now - ride.at;
+      if (dt > .08) { const v = Math.min(32, Math.max(0, (s - ride.s) / dt)); ride.speed += ((l.stopped ? 0 : v) - ride.speed) * Math.min(1, dt * 1.5); ride.s = s; ride.at = now; }
+      const v = ride.speed, k = Math.min(1, v / 22);
+      rumble.g.gain.setTargetAtTime(.05 + .5 * k, T, .25); rumble.low.frequency.setTargetAtTime(130 + 620 * k, T, .3);
+      hum.gain.setTargetAtTime(v > .4 ? .035 + .05 * (1 - k) : .006, T, .25); for (const t of tones) t.o.frequency.setTargetAtTime((52 + v * 17) * t.m, T, .2);
+      if (Math.abs(s - ride.rail) > 24) { ride.rail = s; if (v > 2) { const gap = Math.min(.22, 2.3 / v); thump(T, .3 * k + .06); thump(T + gap, .24 * k + .05); } }
+      // the voice, each line once
+      const once = (key, f) => { if (!ride.said.has(key)) { ride.said.add(key); f(); } };
+      if (tr.sys || !voice || T < ride.hello || T < until) return;
+      const at = seq[l.next], end = seq[last], via = tr.line === 'JSQ_33_HOB' ? 'v' + end : 'd' + end;
+      if (!ride.said.size) { once('hello', () => say(via)); if (l.stopped && l.next) once('a' + l.next, () => {}); return; }
+      if (l.stopped) {
+        if (l.next === last) return once('end', () => { once('a' + last, () => say('a' + end)); say('last'); });
+        once('open' + l.next, () => l.next && chime(true)); once('a' + l.next, () => say('a' + at));
+        if (tr.dep[l.next] - now < 6 && tr.dep[l.next] > now) once('shut' + l.next, () => { say('shut'); chime(false); });
+      } else if (left < 14) once('a' + l.next, () => say('a' + at)); else once('n' + l.next, () => say('n' + at));
+    },
+  };
+  document.addEventListener('visibilitychange', () => { if (on) document.hidden ? ctx.suspend() : api.wake(); });
+  for (const e of ['pointerup', 'keydown', 'touchend']) addEventListener(e, api.wake, { capture: true, passive: true });
+  return api;
+}

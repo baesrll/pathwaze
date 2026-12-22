@@ -22,6 +22,8 @@ try {
   ok(await until(`document.querySelector('#status').classList.contains('live')`, 25), 'the clock says ' + await run(`document.querySelector('#state').innerText`));
   await until(`!/timetable/.test(document.querySelector('#lead').innerText)`, 20); console.log('    ', (await run(`document.querySelector('#lead').innerText`)).replace(/\n+/g, ' | '));
   ok(await run(`document.fonts.load('700 20px "Barlow Condensed"').then(f => f.length > 0)`), 'fonts are bundled');
+  ok(await run(`fetch('data/voice.mp3').then(r => r.arrayBuffer()).then(b => new OfflineAudioContext(1, 8, 24000).decodeAudioData(b)).then(v => v.duration > 60)`), 'the announcements are bundled and play');
+  await run(`document.querySelector('[data-live]').click()`, true).catch(() => {}); ok(await until(`document.querySelector('.air-card')?.innerText.length > 5`, 10), 'the stream view opens'); await run(`document.querySelector('[data-air=exit]').click()`); ok(await until(`document.querySelector('#air').hidden`, 5), 'and closes');
   ok(await run(`typeof require === 'undefined' && typeof process === 'undefined'`), 'the page has no access to the computer');
   ok((await run(`fetch('../../../main.js').then(r => r.status)`)) === 404 && (await run(`fetch('..%2f..%2fpackage.json').then(r => r.status)`)) === 404, 'only the site\'s own files are served');
   await run(`document.querySelector('[data-sys=MN]').click()`); await wait(3500); mkdirSync('dist', { recursive: true });
