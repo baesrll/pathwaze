@@ -1,5 +1,5 @@
 # Builds the Windows EXE and test-builds the iPhone app, whenever the apps change or when started by hand.
-# The EXE is under "Artifacts" at the bottom of each run's page.
+# The EXE goes to a draft release, which only the repository's owners see until they publish it.
 name: Apps
 on:
   workflow_dispatch:
@@ -13,6 +13,7 @@ jobs:
     name: Windows EXE
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions: { contents: write }
     defaults: { run: { working-directory: apps/desktop } }
     steps:
       - uses: actions/checkout@v7
@@ -28,9 +29,15 @@ jobs:
           if (-not $exe) { throw 'Pathwaze did not install' }
           node test.mjs $exe.FullName
           exit $LASTEXITCODE
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: { name: Pathwaze for Windows, path: "apps/desktop/dist/Pathwaze-Setup-*.exe" }
+      - name: Put it in the draft release for this version
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$draft" = false ]; then echo "$tag is already published, so it is left alone. Raise the version in package.json for a new one."; exit 0; fi
+          if [ "$draft" = none ]; then gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Pathwaze ${tag#v} for Windows" --notes "Download the EXE and open it. Windows may say it protected your PC, because the app isn't signed yet: choose More info, then Run anyway."; fi
+          gh release upload "$tag" dist/Pathwaze-Setup-*.exe --clobber
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: windows-screenshot, path: apps/desktop/dist/screenshot.png }
