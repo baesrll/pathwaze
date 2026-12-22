@@ -57,7 +57,7 @@ export function createScene(canvas, net, city) {
     fragmentShader: `uniform vec3 uC,uS,uL; uniform float uUnder,uLit,uCut; varying float vS,vH; varying vec3 vP; ${FOG}
       float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       void main(){
-        if(vD<uCut) discard; // nothing stands between you and a train you are following
+        if(vD<uCut) discard; // tall buildings right in front of the camera don't block a train you are following
         float s=vS>.99?1.:vS*(.72+.28*smoothstep(0.,45.,vH)); vec3 c=mix(uS,uC,s);
         vec3 n=cross(dFdx(vP),dFdy(vP)); vec2 g=vec2(dot(vP.xz,normalize(vec2(-n.z,n.x)+1e-6))/6.,vP.y/5.); float w=max(fwidth(g.x),fwidth(g.y));
         if(vS<.99){ vec2 q=fract(g); float on=step(.5,rnd(mod(floor(g),289.)+floor(vP.y/40.)))*step(.22,q.x)*step(q.x,.78)*step(.25,q.y)*step(q.y,.8);
@@ -262,7 +262,7 @@ export function createScene(canvas, net, city) {
       const z = Math.min(1, Math.max(0, Math.log(view.dist / 15000) / 2.2)); // thinner lines from far off, so shared track stays readable
       U.uW.value = Math.max(3.4, view.dist * (.0036 - .0017 * z) * Math.min(1.5, Math.max(1, 900 / H)));
       U.uSlim.value = 1 - .62 * Math.min(1, Math.max(0, (900 - view.dist) / 600)); // slimmer lines up close, so the trains stand out
-      U.uFog.value.set(view.dist * 1.5 + 2500, view.dist * 4.5 + 8000); bm.depthWrite = under < .5; U.uCut.value = view.dist < 700 ? view.dist * .82 : 0; place();
+      U.uFog.value.set(view.dist * 1.5 + 2500, view.dist * 4.5 + 8000); bm.depthWrite = under < .5; U.uCut.value = view.dist < 700 ? view.dist * .55 : 0; place();
       town.visible = view.dist < 26000; for (const m of near) m.visible = view.dist < 45000; for (const m of local) m.visible = view.dist < 16000;
       const w = U.uW.value;
       for (const c of codes) { const s = stops[c]; s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (c === focus ? 2.7 : z > .3 ? 1.25 : 1.9)); }

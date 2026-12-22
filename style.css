@@ -96,7 +96,7 @@ h3{margin:18px 0 8px;font-size:15px;font-weight:600;color:var(--dim)}
 @media(hover:hover){.line>button:hover b,button.row:hover b,#news button:hover span,#menu button:hover{text-decoration:underline;text-underline-offset:3px}.strip button:hover::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 35%,transparent)}}
 
 .tabs{display:flex;gap:3px;margin:12px 0 6px;padding:3px;border-radius:12px;background:var(--soft)}
-.tabs button{flex:1;min-height:44px;border-radius:9px;font-weight:600;font-size:15px;color:var(--dim)}
+.tabs button{flex:1 1 auto;padding:0 6px;white-space:nowrap;min-height:44px;border-radius:9px;font-weight:600;font-size:15px;color:var(--dim)}
 .tabs [aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0003}.tabs+.line{border:0}
 
 /* subway lines */
@@ -144,7 +144,7 @@ h3+.row,.hero+.row,.card>.row:first-child{border-top:0}
 .stops li.past{color:var(--dim)}.stops li.past::after{border-color:var(--dim)}
 .stops li.next{font-weight:700}.stops li.next::after{background:var(--ink)}
 .stops .link{min-height:0;margin:0;padding:0 14px 18px 0;color:inherit;font-weight:inherit}
-.stops span{font-variant-numeric:tabular-nums}
+.stops span{font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* trips, alerts */
 .trip{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px;margin:12px 0 0}
@@ -176,6 +176,6 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
   #view{gap:10px}#count{font-size:34px;margin:2px 4px 0}.card{padding:14px 16px 16px}
   #tools{top:10px;right:10px;bottom:auto}#tools #in,#tools #out{display:none}#hint{top:70px}
 }
-@media(max-width:400px){.tabs button{flex:1 1 auto;padding:0 6px;white-space:nowrap}.routes.wide button{gap:6px}.routes.wide small{font-size:13px}}
+@media(max-width:400px){.routes.wide button{gap:6px}.routes.wide small{font-size:13px}}
 @media(max-width:350px){.routes button{gap:5px;padding:4px}.routes b{min-width:28px;height:28px;font-size:16px}#brand{font-size:23px}#brand svg{height:26px}#clock span{display:none}#status{padding:0 11px;gap:7px}}
 @media(prefers-reduced-motion:reduce){.run i,.strip button{transition:none}#status::before{animation:none!important}}

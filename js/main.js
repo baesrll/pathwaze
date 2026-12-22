@@ -395,7 +395,7 @@ async function start() {
   function drawLabels(f) {
     const boxes = [...solid], W = map.clientWidth, H = map.clientHeight, put = (el, must, ...spots) => { // take the first spot that is clear
       const [w, h] = dim(el), free = ([x, y]) => x > 2 && x + w < W - 2 && y > 2 && y + h < H - 2 && !boxes.some(b => x < b[2] + 3 && x + w > b[0] - 3 && y < b[3] + 2 && y + h > b[1] - 2);
-      const at = spots.find(free) || (must && spots[0]); el.style.visibility = at ? 'visible' : 'hidden';
+      const at = spots.find(free) || (must && [Math.max(4, Math.min(W - w - 4, spots[0][0])), spots[0][1]]); el.style.visibility = at ? 'visible' : 'hidden';
       if (at) { boxes.push([at[0], at[1], at[0] + w, at[1] + h]); el.style.transform = `translate(${at[0].toFixed(1)}px,${at[1].toFixed(1)}px)`; }
     };
     const hide = el => (el.style.visibility = 'hidden');
