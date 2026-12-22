@@ -104,7 +104,8 @@ h3{margin:18px 0 8px;font-size:15px;font-weight:600;color:var(--dim)}
 .routes button{flex:0 1 calc(25% - 4.5px);display:flex;align-items:center;gap:8px;min-height:44px;padding:5px;border-radius:24px;background:var(--soft)}
 .routes b{flex:none;display:grid;place-items:center;min-width:34px;height:34px;border-radius:17px;background:var(--c1);color:var(--on);font:700 19px/1 Inter,sans-serif}
 .routes small{font-size:14px;font-weight:600;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}.routes .idle{opacity:.5}
-.routes.wide button{flex:1 1 auto}.routes.wide small{padding-right:6px}.routes+.note{font-size:14px}.fine{margin-top:12px}.fine .strip i{width:3px;height:3px;margin-left:-1.5px;top:17px}.fine .strip button{width:16px;margin-left:-8px}.fine .strip button::before{left:3px;width:10px}
+.routes .late b{position:relative}.routes .late b::after{content:"!";position:absolute;right:-8px;top:-6px;width:17px;height:17px;border-radius:50%;background:var(--red);color:#fff;border:2px solid var(--card);font:800 11px/13px Inter,sans-serif;text-align:center}
+.routes.wide{flex-wrap:wrap}.routes.wide button{flex:1 1 auto}.routes.wide small{padding-right:6px}.routes+.note{font-size:14px}.fine{margin-top:12px}.fine .strip i{width:3px;height:3px;margin-left:-1.5px;top:17px}.fine .strip button{width:16px;margin-left:-8px}.fine .strip button::before{left:3px;width:10px}
 .title .rt{min-width:32px;height:32px;border-radius:16px;font-size:18px;vertical-align:3px}
 .card>.dots{flex-wrap:wrap;margin:8px 0 0}.card>.dots .rt,.find .rt{width:auto;min-width:22px;height:22px;box-shadow:none}
 .scan .act{display:flex;align-items:center;justify-content:center;gap:9px}
@@ -175,5 +176,6 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
   #view{gap:10px}#count{font-size:34px;margin:2px 4px 0}.card{padding:14px 16px 16px}
   #tools{top:10px;right:10px;bottom:auto}#tools #in,#tools #out{display:none}#hint{top:70px}
 }
-@media(max-width:350px){#brand{font-size:23px}#brand svg{height:26px}#clock span{display:none}#status{padding:0 11px;gap:7px}}
+@media(max-width:400px){.tabs button{flex:1 1 auto;padding:0 6px;white-space:nowrap}.routes.wide button{gap:6px}.routes.wide small{font-size:13px}}
+@media(max-width:350px){.routes button{gap:5px;padding:4px}.routes b{min-width:28px;height:28px;font-size:16px}#brand{font-size:23px}#brand svg{height:26px}#clock span{display:none}#status{padding:0 11px;gap:7px}}
 @media(prefers-reduced-motion:reduce){.run i,.strip button{transition:none}#status::before{animation:none!important}}
