@@ -1,7 +1,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { LINES, locate } from './trains.js';
 
-const PAL = { sky: '#2b2c58', land: '#23274a', water: '#0d1534', park: '#1f3b45', major: '#555c94', minor: '#363c69', rail: '#4a5080', bld: '#363d6e', shade: '#12162f', under: '#0b0d1e', casing: '#0a0d1f', ink: '#0a0d1f' };
+const PALS = {
+  dark: { sky: '#2b2c58', land: '#23274a', water: '#0d1534', park: '#1f3b45', major: '#555c94', minor: '#363c69', rail: '#4a5080', bld: '#363d6e', shade: '#12162f', under: '#0b0d1e', casing: '#0a0d1f', ink: '#0a0d1f', train: '#ffffff', near: '#f3f6f6', ring: '#ffffff', pane: '#ffcb80', lit: 1, glow: .34 },
+  light: { sky: '#dce6ea', land: '#ece8de', water: '#9cc3da', park: '#c4d9b3', major: '#ffffff', minor: '#faf8f2', rail: '#c8c2b4', bld: '#fffefa', shade: '#a39d90', under: '#0b0d1e', casing: '#ffffff', ink: '#16181d', train: '#16181d', near: '#2b303b', ring: '#16181d', pane: '#7f97aa', lit: .45, glow: .2 },
+};
 const C = h => new THREE.Color(h).convertLinearToSRGB(); // shaders below write sRGB directly
 const EXAG = 7; // how much deeper than life the tunnels are drawn in the underground view
 
@@ -63,16 +66,16 @@ export function createScene(canvas, net, city) {
     } }
   const bg = new THREE.BufferGeometry(); bg.setAttribute('aP', new THREE.BufferAttribute(new Int16Array(vert), 4)); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); bg.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
   const bm = new THREE.ShaderMaterial({
-    uniforms: { ...U, uC: (tint.bld = { value: C('#fff') }), uS: (tint.shade = { value: C('#000') }), uL: { value: C('#ffcb80') } }, transparent: true, side: THREE.DoubleSide,
+    uniforms: { ...U, uC: (tint.bld = { value: C('#fff') }), uS: (tint.shade = { value: C('#000') }), uL: (tint.pane = { value: C('#fff') }), uLit: (U.uLit = { value: 1 }) }, transparent: true, side: THREE.DoubleSide,
     vertexShader: `attribute vec4 aP; varying float vD,vS,vH; varying vec3 vP; void main(){ vP=aP.xyz*.5; vec4 p=modelViewMatrix*vec4(vP,1.); vD=-p.z; vS=aP.w*.001; vH=aP.y*.5; gl_Position=projectionMatrix*p; }`,
     // lit windows: a grid on each wall, some on, blending to an even glow when too small to see
-    fragmentShader: `uniform vec3 uC,uS,uL; uniform float uUnder; varying float vS,vH; varying vec3 vP; ${FOG}
+    fragmentShader: `uniform vec3 uC,uS,uL; uniform float uUnder,uLit; varying float vS,vH; varying vec3 vP; ${FOG}
       float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       void main(){
         float s=vS>.99?1.:vS*(.72+.28*smoothstep(0.,45.,vH)); vec3 c=mix(uS,uC,s);
         vec3 n=cross(dFdx(vP),dFdy(vP)); vec2 g=vec2(dot(vP.xz,normalize(vec2(-n.z,n.x)+1e-6))/6.,vP.y/5.); float w=max(fwidth(g.x),fwidth(g.y));
         if(vS<.99){ vec2 q=fract(g); float on=step(.5,rnd(mod(floor(g),289.)+floor(vP.y/40.)))*step(.22,q.x)*step(q.x,.78)*step(.25,q.y)*step(q.y,.8);
-          c=mix(c,uL,mix(on*.95,.13,smoothstep(.3,.9,w))*smoothstep(1.,5.,vH)); }
+          c=mix(c,uL,mix(on*.95,.13,smoothstep(.3,.9,w))*smoothstep(1.,5.,vH)*uLit); }
         gl_FragColor=vec4(fog(c),1.-.9*uUnder);
       }`,
   });
@@ -91,8 +94,9 @@ export function createScene(canvas, net, city) {
     vertexShader: `attribute vec4 aR; uniform float uW,uEx,uG; void main(){ vec3 p=position; float o=(aR.z+.56)*uW*1.1+aR.w*uW*uG; p.x+=aR.x*o; p.z+=aR.y*o; p.y*=uEx; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
     fragmentShader: `uniform vec3 uC; uniform float uA; void main(){ gl_FragColor=vec4(uC,uA); }`,
   });
+  const uGl = { value: .34 };
   // soft light each line throws on the city
-  const glowMat = color => { const m = ribbonMat(color, 4.2); m.vertexShader = m.vertexShader.replace('attribute vec4 aR;', 'attribute vec4 aR; varying float vE;').replace('void main(){', 'void main(){ vE=aR.w;'); m.fragmentShader = 'uniform vec3 uC; uniform float uA; varying float vE; void main(){ float k=1.-abs(vE); gl_FragColor=vec4(uC,uA*.34*k*k); }'; return m; };
+  const glowMat = color => { const m = ribbonMat(color, 4.2); m.uniforms.uGl = uGl; m.vertexShader = m.vertexShader.replace('attribute vec4 aR;', 'attribute vec4 aR; varying float vE;').replace('void main(){', 'void main(){ vE=aR.w;'); m.fragmentShader = 'uniform vec3 uC; uniform float uA,uGl; varying float vE; void main(){ float k=1.-abs(vE); gl_FragColor=vec4(uC,uA*uGl*k*k); }'; return m; };
   tint.casing = { value: C('#fff') };
   for (const [k, p] of Object.entries(paths)) {
     const line = k.split(':')[0]; if (line === 'JSQ_33_HOB') continue; // overnight pattern runs on the other ribbons
@@ -131,7 +135,7 @@ export function createScene(canvas, net, city) {
 
   /* camera: ground target, distance, yaw, pitch from straight down */
   const view = { x: 0, y: 0, dist: 5000, yaw: 0, pitch: .8 }, goal = { ...view };
-  let under = 0, underGoal = 0, W = 1, H = 1; const pal = PAL;
+  let under = 0, underGoal = 0, W = 1, H = 1, pal = PALS.light; const sky = new THREE.Color();
   const place = () => {
     const sp = Math.sin(view.pitch), cp = Math.cos(view.pitch);
     cam.position.set(view.x + Math.sin(view.yaw) * sp * view.dist, cp * view.dist, -view.y + Math.cos(view.yaw) * sp * view.dist);
@@ -139,12 +143,15 @@ export function createScene(canvas, net, city) {
     cam.lookAt(view.x, 0, -view.y); cam.near = view.dist * .04; cam.far = view.dist * 12 + 30000; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   };
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(UP, 0), nd = new THREE.Vector2();
-  for (const k in tint) tint[k].value.copy(C(PAL[k]));
-  U.uSky.value.copy(C(PAL.sky)); U.uDeep.value.copy(C(PAL.under)); gl.setClearColor(C(PAL.sky)); inkMat.color.copy(C(PAL.ink)); faceMat.color.copy(C('#ffffff')); stems.material.color.copy(C('#ffffff'));
+  faceMat.color.copy(C('#ffffff')); stems.material.color.copy(C('#ffffff'));
   let sharp = 2;
   const api = {
     lighter() { sharp = 1; api.resize(); },
     paths, view, goal, stops,
+    theme(name) {
+      pal = PALS[name]; for (const k in tint) tint[k].value.copy(C(pal[k]));
+      sky.copy(C(pal.sky)); U.uDeep.value.copy(C(pal.under)); inkMat.color.copy(C(pal.ink)); halo.material.color.copy(C(pal.ring)); glow.material.color.copy(C(pal.ring)); U.uLit.value = pal.lit; uGl.value = pal.glow;
+    },
     resize() { W = canvas.clientWidth; H = canvas.clientHeight; gl.setPixelRatio(Math.min(devicePixelRatio, sharp)); gl.setSize(W, H, false); cam.aspect = W / H; place(); },
     nudge: () => place(),
     pad(x, y) { cam.setViewOffset(W, H, -x, y, W, H); },
@@ -170,13 +177,13 @@ export function createScene(canvas, net, city) {
       const k = still ? 1 : 1 - Math.exp(-dt * 9);
       for (const f of ['x', 'y', 'yaw', 'pitch']) view[f] += (goal[f] - view[f]) * k; view.dist *= (goal.dist / view.dist) ** k;
       under += (underGoal - under) * (still ? 1 : 1 - Math.exp(-dt * 4)); if (Math.abs(under - underGoal) < .002) under = underGoal;
-      U.uUnder.value = under; U.uEx.value = under * EXAG; U.uW.value = Math.max(3.4, view.dist * .0036 * Math.min(1.5, Math.max(1, 900 / H)));
+      U.uUnder.value = under; U.uSky.value.copy(sky).lerp(U.uDeep.value, under * .8); gl.setClearColor(U.uSky.value); U.uEx.value = under * EXAG; U.uW.value = Math.max(3.4, view.dist * .0036 * Math.min(1.5, Math.max(1, 900 / H)));
       U.uFog.value.set(view.dist * 1.5 + 2500, view.dist * 4.5 + 8000); bm.depthWrite = under < .5; place();
       const w = U.uW.value;
       for (const c of codes) { const s = stops[c]; s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (c === focus ? 2.7 : 1.9)); }
       stems.scale.y = Math.max(1e-4, U.uEx.value); stems.visible = under > .02; you.scale.setScalar(w * 2);
       const far = view.dist > 3200, wide = Math.max(2.9, w * (far ? 1.75 : 1.4)), len = 15.5 * Math.min(2.4, Math.max(1, (wide / 2.9) ** .5)), tall = Math.min(wide * 1.1, 3.7 * (wide / 2.9) ** .75);
-      body.material.color.copy(C(far ? '#ffffff' : '#f3f6f6')); // seen from far off, trains are solid white around their line colour
+      body.material.color.copy(C(under > .5 ? '#ffffff' : far ? pal.train : pal.near)); // seen from far off, trains are one solid shade around their line colour
       let n = 0;
       for (const t of trains) {
         const L = LINES[t.line];
