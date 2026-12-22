@@ -42,17 +42,19 @@ The timetable in `data/` runs through late May 2027. To replace it with the curr
 
 ## Streaming
 
-**Start stream view** opens a full-screen view for going live. It follows one PATH train at a time, moves to another about every 45 seconds, and shows the whole map now and then.
+**Start stream view** opens a full-screen view for going live. It follows one train at a time, PATH or Metro-North, moves on about every 45 seconds, visits PATH stations, and shows the whole map now and then.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920.
-- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `G` guessing game, `O` Hudson's outfit, `Esc` exit
+- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `G` guessing game, `O` Hudson's outfit, `V` visit a station, `F` fun fact, `M` both railroads, PATH only or Metro-North only, `Esc` exit
 - **Guess the train:** about every five minutes, two trains race to their next stations. Viewers type A or B in the chat and Hudson calls the winner. Pathwaze doesn't read the chat.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line.
+- **Stations:** between trains, the stream visits a PATH station: first the street, then the platforms.
+- **Fun facts:** a new one every ten minutes, at 1:00, 1:10, 1:20 and so on. The normal page shows the same one.
 
 ## Hudson
 
-Hudson is a robot conductor who says what is happening, with captions: how many trains are running, what leaves next, the busiest line, new service alerts and a few facts about PATH.
+Hudson is a robot conductor who says what is happening, with captions: how many trains are running, what leaves next, the busiest line, new service alerts and fun facts. On Metro-North trains he also says where the train is going, whether it is late, and each next stop.
 He is there all the time in the stream view. On the normal page, **Ask Hudson** gives one round of news.
 His outfit follows the calendar, or pick one under **Ask Hudson**.
 His own lines are recordings of a computer-made voice. He also reads out service alerts, with their words in the caption. On the website, Cloudflare's speech model (Deepgram Aura) reads each alert once and `worker.js` keeps the recording for the day. A daily limit in `worker.js` stays inside Cloudflare's free allowance. When that isn't available, and in the apps, the device's own voice reads the alert.
@@ -77,6 +79,8 @@ The audio isn't played inside Pathwaze.
 ## Files
 
 - `js/scene.js` 3D map, `js/main.js` interface, `js/trains.js` trains and trip planner, `js/feed.js` live data and alerts
+- `js/stations.js` the 13 PATH stations in 3D, simplified models drawn from public descriptions. An address ending in `?station=WTC` opens one (codes: NWK, HAR, JSQ, GRV, EXP, NEW, HOB, WTC, CHR, 09S, 14S, 23S, 33S)
+- `js/facts.js` which fun fact is showing
 - `js/stream.js` stream view, `js/sound.js` train sounds and announcements
 - `js/bot.js` Hudson himself, `js/outfits.js` what he wears, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud

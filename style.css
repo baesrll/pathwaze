@@ -232,3 +232,11 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 @media(max-width:380px){#tools #under{padding:0 9px}}
 @media(max-width:350px){#tools #north{display:none}#brand{font-size:23px}#brand svg{height:26px}#clock span{display:none}#status{padding:0 11px;gap:7px}}
 @media(prefers-reduced-motion:reduce){.run i,.strip button{transition:none}#status::before{animation:none!important}}
+
+/* 3D stations and fun facts */
+.duo{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}.duo .act{flex:1 1 130px;margin:0;justify-content:center;white-space:nowrap}
+.fact p:not(.note){margin:.3em 0 0;font-size:17px;line-height:1.4}
+.air-station,.air-fact{padding:1em 1.2em 1.1em}.air-station>b,.air-fact>b{display:block;margin:.2em 0 .3em;font:700 2.7em/1.02 var(--head);text-wrap:balance}.air-fact>b{font-size:2em;line-height:1.1}
+.air-fact{background:#1c2748;color:#fff}.air-station .air-about{margin-top:.55em;line-height:1.35}
+.air-via{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 .8em;font-size:.95em;font-weight:600}.air-via span::first-letter{text-transform:uppercase}
+@media(max-width:500px),(max-height:500px){.air-keys button{padding:0 9px;font-size:13px}.air-keys button svg{display:none}}

@@ -7,6 +7,8 @@ import { createBot, FACE } from './bot.js';
 import { createHost } from './host.js';
 import { OUTFITS, today, newYork } from './outfits.js';
 import { createStream } from './stream.js';
+import { slot, factAt, textOf } from './facts.js';
+import { LINES as SAID } from './lines.js';
 import { poll, alerts, pollMetroNorth, metroNorthAlerts } from './feed.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -125,7 +127,9 @@ async function start() {
   const types = ride => `<section class="${ride ? '' : 'card '}types"><h2>PATH train types</h2><div class="kinds" role="group" aria-label="PATH train type">${TYPES.map(([k, n, y]) => `<button data-look="${k}" data-k="look${k}" aria-pressed="${look === k}"><span class="${k === 'MIX' ? 'four' : ''}">${(k === 'MIX' ? TYPES.slice(0, 4).map(x => x[0]) : [k]).map(x => `<img src="${face(x)}" alt="">`).join('')}</span><b>${n}</b><small>${y}</small></button>`).join('')}</div><p class="note">${TYPES.find(x => x[0] === look)[3]}${look === 'PA5' ? '' : ' Just for fun: the real trains today are all PA-5.'}</p>${ride ? '' : '<button class="act" data-ride data-k="ride">See one up close</button>'}</section>`;
   const LINK = location.protocol === 'https:' && !globalThis.Capacitor && self === globalThis.top ? location.origin + location.pathname + '?stream' : ''; // an address a streaming program can open
   const tell = () => `<section class="card tell"><h2>What’s happening</h2><button class="act" data-tell data-k="tell">${FACE}<span><b>${telling ? 'Hudson is talking' : 'Ask Hudson'}</b><small>${telling ? 'Tap to stop' : 'Hear about the trains right now, out loud'}</small></span></button><p class="note">Outfit</p><div class="wear" role="group" aria-label="Hudson’s outfit">${[['auto', 'By season'], ...OUTFITS].map(([k, n]) => `<button data-wear="${k}" data-k="w${k}" aria-pressed="${outfit === k}">${n}</button>`).join('')}</div></section>`;
-  const goLive = () => `<section class="card golive"><h2>Go live</h2><p class="note">A full-screen view made for streaming. It moves from train to train by itself and announces every stop.</p><button class="act red" data-live data-k="live">Start stream view</button>${LINK ? `<p class="note">Streaming from a computer? Add this address to OBS or TikTok LIVE Studio as a browser or link source:</p><p class="copy"><code>${esc(LINK)}</code><button data-copy data-k="copy">Copy</button></p>` : ''}</section>`;
+  const models = () => `<section class="card models"><h2>PATH stations in 3D</h2><p class="note">Pick one to fly around it.</p><div class="wear">${PATHS.map(k => `<button data-stop="${k}" data-k="d${k}">${ST[k].name}</button>`).join('')}</div></section>`;
+  const fact = t => `<section class="card fact"><h2>Fun fact</h2><p>${textOf(factAt(slot(t)))}</p><p class="note">A new one every 10 minutes.</p></section>`;
+  const goLive = () => `<section class="card golive"><h2>Go live</h2><p class="note">A full-screen view made for streaming. It moves between trains and stations by itself, and Hudson calls the stops.</p><button class="act red" data-live data-k="live">Start stream view</button>${LINK ? `<p class="note">Streaming from a computer? Add this address to OBS or TikTok LIVE Studio as a browser or link source:</p><p class="copy"><code>${esc(LINK)}</code><button data-copy data-k="copy">Copy</button></p>` : ''}</section>`;
   const headline = n => `<h2 id="count"><b>${n}</b> train${n === 1 ? '' : 's'} running now</h2>`;
   const tripForm = () => `<div class="trip"><label>From${pickList('from', from)}</label><label>To${pickList('to', to)}</label>
         <button id="swap" aria-label="Swap from and to"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V3M1 7l4-4 4 4M13 2v17M9 15l4 4 4-4"/></svg></button></div>`;
@@ -148,7 +152,7 @@ async function start() {
       }
       return (phone.matches ? headline(running.length) : '') + `<section class="card"><h2>Lines</h2>${tabs()}${sys === 'PATH' ? pathNow(running, t) : ''}` +
         (sys === 'MN' && !mn ? `<p class="note">${mnState === 'failed' ? 'The Metro-North map could not load. Reload the page to try again.' : 'Loading the Metro-North map…'}</p>` : of.filter(k => (LINES[k].sys || 'PATH') === sys && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('')) +
-        `</section>${sys === 'PATH' ? tell() + starting(t) + goLive() + types() : mn ? fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
+        `</section>${sys === 'PATH' ? tell() + starting(t) + models() + fact(t) + goLive() + types() : mn ? fact(t) + fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
     },
     alerts() {
       const all = every(), list = all.map(n => `<article><b>${n.sys}: ${esc(n.title || n.text)}</b>${n.title && n.text ? `<p>${esc(n.text)}</p>` : ''}${n.at ? `<small>${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>` : ''}</article>`).join('');
@@ -160,6 +164,7 @@ async function start() {
       const list = d => by[d].sort((a, b) => a[0].arr[a[1]] - b[0].arr[b[1]]).slice(0, 5).map(([tr, i], n) => trainRow(tr, i, t, !n)).join('') || '<p class="note">Nothing due in the next two hours.</p>';
       const S = ST[k], ends = S.sys ? (S.name === 'Grand Central' ? 'NJ' : !by.NJ.length && by.NY.length ? 'NY' : 0) : { NWK: 'NY', JSQ: 0, HOB: 0, WTC: 'NJ', '33S': 'NJ' }[k];
       return `<div class="bar">${back}<button class="link" data-from="${k}" data-k="dir">Trip from here</button></div><h2>${S.name}</h2>${S.sys ? `<p class="note">Metro-North, ${serves[k].map(l => LINES[l].name).join(', ')}</p>` : ''}` +
+        (!S.sys && scene.models.ready(k) ? `<div class="duo"><button class="act" data-circle="${k}" data-k="circle">Fly around it</button>${scene.models.open(k) ? '' : `<button class="act" data-dive data-k="dive">${scene.underground() ? 'Back to the street' : 'See the platforms'}</button>`}</div>` : '') +
         (ends === 'NJ' ? '' : `<h3>${side(S.sys, 'NY')}</h3>${list('NY')}`) + (ends === 'NY' ? '' : `<h3>${side(S.sys, 'NJ')}</h3>${list('NJ')}`);
     },
     line(t) {
@@ -196,7 +201,7 @@ async function start() {
         : 'The live PATH feed can’t be reached from this page, so trains follow PATH’s typical timetable. Expect real trains to differ by several minutes, and more during delays.'}</p>
         <h3>Metro-North</h3><p class="note">${mnLive() ? 'Trains are placed by their own GPS where they report it, and by the MTA’s live arrival times where they don’t.' : 'The MTA’s live feed can’t be reached right now, so trains follow the official timetable and won’t show delays.'} Buses are left out, and so are the Port Jervis and Pascack Valley lines, which NJ Transit runs. Car counts are approximate, from public rosters in December 2026, and include Connecticut’s cars.</p>
         <h3>Sound</h3><p class="note">Hudson and the station announcements are computer-made voices, and the train sounds are made on the page. None of it is a PATH recording.</p>
-        <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH, the MTA, the NYPD or Broadcastify. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
+        <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. The 3D stations are simplified models, not exact copies. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH, the MTA, the NYPD or Broadcastify. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
     },
   };
   // Change only what differs, so buttons keep their focus and stay put under a finger while the countdown runs.
@@ -230,7 +235,15 @@ async function start() {
     for (const b of $('menu').children) b.toggleAttribute('aria-current', b.dataset.go === name || (b.dataset.go === 'home' && name === 'line'));
   }
   function clearSearch() { $('q').value = ''; $('q').blur(); }
-  function toStation(k) { clearSearch(); go('station', { id: k }); fly(ST[k].x, ST[k].y, Math.min(goal.dist, 2600)); }
+  let around = null; // the camera swings gently around a station until someone moves the map
+  function toStation(k, still) {
+    clearSearch(); go('station', { id: k }); around = null; if (still || !circle(k)) fly(ST[k].x, ST[k].y, Math.min(goal.dist, 2600));
+  }
+  function circle(k) { // look at a station from up close: from the street, or down at the platforms
+    const narrow = map.clientWidth < map.clientHeight, q = scene.models.ready(k) && scene.models.look(k, narrow); if (!q) return false; const down = !!scene.underground() && !scene.models.open(k);
+    fly(...(down ? [ST[k].x, ST[k].y, narrow ? 215 : 165] : [q.x, q.y, q.dist])); pitch(down ? 1.02 : q.pitch); goal.yaw = view.yaw + Math.atan2(Math.sin(q.yaw - view.yaw), Math.cos(q.yaw - view.yaw)); around = { k, h: q.h, down, yaw: goal.yaw, t: performance.now() }; return true;
+  }
+  function dive(on) { scene.underground(on); night(); $('under').setAttribute('aria-pressed', on); if (around) circle(around.k); render(true); }
   function toTrain(id) {
     const [path, v] = id.split('@L'), tr = future.find(x => x.id === id) || (tracked?.id === id && tracked) || (v && future.find(x => x.path === path && Math.abs(x.v - v) < 240)); if (!tr) return; // PATH ids shift a little when predictions do
     clearSearch(); tracked = { ...tr, lost: false }; keep(); go('train'); goal.dist = Math.min(goal.dist, (tr.sys ? 165 : 130) * Math.min(2, Math.max(1, 1.2 * map.clientHeight / map.clientWidth)));
@@ -247,7 +260,7 @@ async function start() {
   const near = p => order.map(k => [Math.hypot(ST[k].x - p.x, ST[k].y - p.y), k]).sort((a, b) => a[0] - b[0])[0];
   function hint(t, ms) { const h = $('hint'); h.textContent = t; h.hidden = !t; clearTimeout(hint.t); if (ms) hint.t = setTimeout(() => (h.hidden = true), ms); }
   function here(p) {
-    const [d, k] = near(p); scene.you(p); toStation(k); fly((p.x + ST[k].x) / 2, (p.y + ST[k].y) / 2, Math.min(16000, Math.max(1800, d * 2.4)));
+    const [d, k] = near(p); scene.you(p); toStation(k, true); fly((p.x + ST[k].x) / 2, (p.y + ST[k].y) / 2, Math.min(16000, Math.max(1800, d * 2.4)));
     hint(d < 25000 ? `${ST[k].name} is ${(d / 1609).toFixed(1)} miles away in a straight line` : 'You’re a long way from any station here', 6000);
   }
   function locateMe() {
@@ -260,6 +273,7 @@ async function start() {
     if (d.go) { go(d.go); }
     else if (d.sys) { sys = d.sys; try { localStorage.setItem('pathwaze-railroad', sys); } catch {} render(true); frameUp(); }
     else if (d.look) wear(d.look);
+    else if (d.circle) circle(d.circle); else if ('dive' in d) dive(!scene.underground());
     else if ('live' in d) goStream(); else if ('tell' in d) askHudson(); else if (d.wear) { dress(d.wear); if (!telling) bot.show(), bot.say('look').then(() => telling || stream.on() || setTimeout(() => bot.busy() || telling || stream.on() || bot.hide(), 1500)); }
     else if ('copy' in d) navigator.clipboard.writeText(LINK).then(() => (b.textContent = 'Copied'), () => getSelection().selectAllChildren(b.previousSibling));
     else if ('ride' in d) { const t = now(), out = trains.filter(x => !x.sys && visible(x, t)), x = out.find(x => !locate(x, t).stopped) || out[0]; x ? toTrain(x.id) : hint('No PATH trains are running right now', 5000); }
@@ -308,10 +322,11 @@ async function start() {
     const k = wearing(), y = newYork(now() * 1000).y; bot.wear(k); if (y > year) party = 'season-newyear'; else if (k !== worn && outfit === 'auto') party ||= 'look'; worn = k; year = y;
     if (party && !stream.on()) party = null; if (party && stream.free() && !bot.busy() && !sound.talking()) { host.tell([[party]]); bot.cheer(); party = null; }
   }, 5000);
-  const riding = () => tracked && !tracked.sys && mode.name === 'train' && visible(tracked, now()) ? tracked : null;
+  const aboard = () => tracked && mode.name === 'train' && visible(tracked, now()) ? tracked : null, riding = () => { const r = aboard(); return r && !r.sys ? r : null; }; // riding: on PATH, where the station announcements are
+  const metroOut = () => { const t = now(); return trains.filter(x => x.sys && visible(x, t)); }, metroSoon = () => { const t = now(); return future.filter(x => x.sys && ST[seqs[x.path][0]].name === 'Grand Central' && !visible(x, t) && x.dep[0] - t > 45 && x.dep[0] - t < SOON).sort((a, b) => a.dep[0] - b.dep[0]); };
   const host = createHost({
     now, live: () => !!live.length, running: () => { const t = now(); return trains.filter(x => !x.sys && visible(x, t)); }, starting: () => { const t = now(); return waiting(t).filter(x => x.dep[0] - t <= SOON); },
-    metro: () => { const t = now(); return trains.filter(x => x.sys && visible(x, t)).length; }, alerts: () => notices, metroAlerts: () => mnNotices, seq: tr => seqs[tr.path], ride: riding, season, holiday: () => [1224, 1225, 101].includes(newYork(now() * 1000).md), talking: () => sound.talking(),
+    metro: metroOut, metroSoon, name: k => ST[k].name, metroLive: mnLive, only: () => stream.only(), alerts: () => notices, metroAlerts: () => mnNotices, seq: tr => seqs[tr.path], ride: aboard, season, holiday: () => [1224, 1225, 101].includes(newYork(now() * 1000).md), talking: () => sound.talking(),
     room() { const r = sound.on() && riding(); if (!r) return 99; const t = now(), l = locate(r, t), end = seqs[r.path].length - 1; return l.stopped ? (l.next === end ? 99 : r.dep[l.next] - 6 - t) : r.arr[l.next] - 14 - t; }, // seconds until the next announcement
   }, bot);
   async function askHudson() {
@@ -327,7 +342,9 @@ async function start() {
     face: FACE, busy: () => bot.busy(), botBox: () => bot.box(), esc, clock, now, sound, logo: $('brand').querySelector('svg').outerHTML, tracked: () => tracked, following: () => mode.name === 'train', live: () => !!live.length, layout: () => layout(),
     running: () => { const t = now(); return trains.filter(x => !x.sys && visible(x, t)); }, starting: () => { const t = now(); return waiting(t).filter(x => x.dep[0] - t <= SOON); },
     seq: tr => seqs[tr.path], name: k => ST[k].name, dest, style, follow: toTrain, settle: () => (snap = 3),
-    overview: view0,
+    overview: view0, metroMap() { view0(); Object.assign(goal, homes.MN); pitch(homes.MN.pitch); }, metroRunning: metroOut, metroReady: () => !!mn, timing: tr => timing(tr).replace(/^, /, ''),
+    visit: toStation, stations: () => PATHS.filter(scene.models.ready), sunk: k => !scene.models.open(k), under: () => !!scene.underground(), dive, about: k => SAID['at-' + k][0],
+    due: k => { const t = now(), l = []; for (const x of future) { const i = x.sys ? -1 : seqs[x.path].indexOf(k); if (i >= 0 && i < x.arr.length - 1 && (i ? x.arr[i] : x.dep[0]) > t) l.push([x, i ? x.arr[i] : x.dep[0]]); } return l.sort((a, b) => a[1] - b[1]).slice(0, 3); },
     swapTheme: () => $('theme').querySelector('[aria-pressed=false]').click(), nextLook: () => wear(TYPES[(TYPES.findIndex(x => x[0] === look) + 1) % TYPES.length][0]),
     left() { ears(); if (/[?&]stream/.test(location.search)) try { history.replaceState(null, '', location.pathname + location.hash); } catch {} go(tracked && !done(tracked) ? 'train' : 'home'); if (mode.name === 'home') frameUp(); },
   });
@@ -340,10 +357,10 @@ async function start() {
   $('in').onclick = () => zoom(.6); $('out').onclick = () => zoom(1.65);
   $('north').onclick = () => { view.yaw = Math.atan2(Math.sin(view.yaw), Math.cos(view.yaw)); goal.yaw = 0; };
   $('tilt').onclick = () => pitch(goal.pitch > .1 ? 0 : 1);
-  $('under').onclick = () => { const on = !scene.underground(); scene.underground(on); night(); $('under').setAttribute('aria-pressed', on); if (on && goal.pitch < 1.1) pitch(1.16); };
+  $('under').onclick = () => { const on = !scene.underground(); dive(on); if (!around && on && goal.pitch < 1.1) pitch(1.16); };
   let SX = 0, SY = 0; const XY = e => [e.clientX - SX, e.clientY - SY]; // window to map coordinates
   const map = $('map'), P = new Map(); let moved = 0, two = null, spin = false;
-  const unlock = () => { if (lock) { lock = false; render(); } };
+  const unlock = () => { around = null; if (lock) { lock = false; render(); } };
   const clampXY = () => { goal.x = Math.min(105000, Math.max(-13000, goal.x)); goal.y = Math.min(118000, Math.max(-9000, goal.y)); };
   const pan = (ax, ay, bx, by) => { const a = scene.pick(ax, ay), A = a && { ...a }, b = scene.pick(bx, by); if (!A || !b) return; const dx = A.x - b.x, dy = A.y - b.y; if (Math.hypot(dx, dy) > view.dist) return; goal.x = view.x += dx; goal.y = view.y += dy; clampXY(); scene.nudge(); };
   let pressed = null; // a label under the finger: opens on a tap, but never blocks a drag or pinch
@@ -352,7 +369,7 @@ async function start() {
   for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault()); // iOS page zoom
   map.addEventListener('pointermove', e => {
     const o = P.get(e.pointerId); if (!o) return; const n = XY(e); moved += Math.hypot(n[0] - o[0], n[1] - o[1]);
-    if (P.size === 1) { if (moved > 6) { if (spin) { goal.yaw -= (n[0] - o[0]) * .006; pitch(goal.pitch - (n[1] - o[1]) * .005); } else { unlock(); pan(...o, ...n); } P.set(e.pointerId, n); } return; }
+    if (P.size === 1) { if (moved > 6) { if (spin) { around = null; goal.yaw -= (n[0] - o[0]) * .006; pitch(goal.pitch - (n[1] - o[1]) * .005); } else { unlock(); pan(...o, ...n); } P.set(e.pointerId, n); } return; }
     P.set(e.pointerId, n); const [a, b] = [...P.values()], q = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), r: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
     if (two) {
       const tw = Math.atan2(Math.sin(q.r - two.r), Math.cos(q.r - two.r)), dz = Math.abs(Math.log(q.d / two.d)), dy = q.y - two.y;
@@ -419,7 +436,7 @@ async function start() {
     const live = new Set(shown.map(x => x.id)); for (const [id, el] of pills) if (!live.has(id)) { size.delete(el); el.remove(); pills.delete(id); }
     const mine = f && shown.find(x => x.id === f.id), placePill = x => {
       const q = scene.at(x.path, x.s), s = scene.project(q.x, q.h, q.z), el = pill(x.id), on = x === mine; if (!s.on || (!on && view.dist > 7000)) return hide(el);
-      const p = scene.paths[x.path], d = p.at[x.next] - x.s, name = ST[seqs[x.path][x.next]].name, t = (on ? 'Tracking: ' : '') + (d < 60 ? 'At ' + name : `${name}<small> · ${(d / 1609.34).toFixed(1)} mi</small>`);
+      const p = scene.paths[x.path], d = p.at[x.next] - x.s - (x.next === p.at.length - 1 ? Math.min(170, (x.len || 0) / 2) : 0), name = ST[seqs[x.path][x.next]].name, t = (on ? 'Tracking: ' : '') + (d < 60 ? 'At ' + name : `${name}<small> · ${(d / 1609.34).toFixed(1)} mi</small>`);
       if (el._t !== t) { el._t = t; el.innerHTML = t; el.style.setProperty('--c1', LINES[x.line].colors[0]); el.style.setProperty('--on', LINES[x.line].on || '#0a0d1f'); size.delete(el); } el.classList.toggle('on', on);
       const [w] = dim(el); put(el, on, [s.x - w / 2, s.y - 50], [s.x - w / 2, s.y + 20]);
     };
@@ -427,7 +444,8 @@ async function start() {
     const focus = mode.name === 'station' && mode.id, names = view.dist > 24000 ? wideRank : rank;
     const area = p => { const s = scene.project(p.x, 0, -p.y); s.on && view.dist > 1500 && (p.far ? view.dist > 60000 : view.dist < 40000) ? put(p.el, false, [s.x - dim(p.el)[0] / 2, s.y - 12]) : hide(p.el); };
     if (view.dist > 60000) for (const p of places) if (p.far) area(p);
-    for (const k of focus ? [focus, ...names.filter(x => x !== focus)] : names) { const s = scene.station(k); tags[k].classList.toggle('on', k === focus); const [w] = dim(tags[k]); s.on && s.x > -20 && s.x < W + 20 && s.y > -20 && s.y < H + 20 ? put(tags[k], k === focus, [s.x + 15, s.y - 16], [s.x - w / 2, s.y + 14], [s.x - w / 2, s.y - 46], [s.x - 15 - w, s.y - 16]) : hide(tags[k]); }
+    if (stream.on() && focus) { hide(tags[focus]); }
+    for (const k of stream.on() && focus ? names.filter(x => x !== focus) : focus ? [focus, ...names.filter(x => x !== focus)] : names) { const near = k === focus && around && !around.down, L = near && scene.models.look(k), s = near ? scene.project(L.x, L.h * 2.2 + 7, -L.y) : scene.station(k); tags[k].classList.toggle('on', k === focus); const [w] = dim(tags[k]); if (near) { s.x -= w / 2 + 15; s.y -= 26; } s.on && s.x > -20 && s.x < W + 20 && s.y > -20 && s.y < H + 20 ? put(tags[k], k === focus, [s.x + 15, s.y - 16], [s.x - w / 2, s.y + 14], [s.x - w / 2, s.y - 46], [s.x - 15 - w, s.y - 16]) : hide(tags[k]); }
     for (const x of shown) if (x !== mine) placePill(x);
     for (const p of places) if (!p.far || view.dist <= 60000) area(p);
   }
@@ -436,7 +454,7 @@ async function start() {
   function layout() {
     const o = map.getBoundingClientRect(); SX = o.left; SY = o.top; scene.resize(); const r = $('panel').getBoundingClientRect();
     solid = (stream.on() ? stream.boxes() : [r, $('tools')]).map(b => { b = b.getBoundingClientRect?.() || b; return [b.left - SX, b.top - SY, b.right - SX, b.bottom - SY]; });
-    stream.on() ? scene.pad(...(map.clientWidth > map.clientHeight ? (stream.wide() ? [map.clientWidth * .125, 0] : stream.hosted() ? [map.clientWidth * .035, map.clientHeight * .07] : [map.clientWidth * .1, 0]) : [stream.hosted() && !stream.wide() ? -map.clientWidth * .1 : 0, -map.clientHeight * .04])) : phone.matches ? scene.pad(0, Math.min(innerHeight * .46, r.height) / 2) : scene.pad(0, 0);
+    stream.on() ? scene.pad(...(stream.touring() ? map.clientWidth > map.clientHeight ? [map.clientWidth * .06, map.clientHeight * .03] : [-map.clientWidth * .13, -map.clientHeight * .17] : map.clientWidth > map.clientHeight ? (stream.wide() ? [map.clientWidth * .125, 0] : stream.hosted() ? [map.clientWidth * .035, map.clientHeight * .07] : [map.clientWidth * .1, 0]) : [stream.hosted() && !stream.wide() ? -map.clientWidth * .1 : 0, -map.clientHeight * .04])) : phone.matches ? scene.pad(0, Math.min(innerHeight * .46, r.height) / 2) : scene.pad(0, 0);
   }
   addEventListener('resize', layout); phone.addEventListener('change', () => render(true)); new ResizeObserver(layout).observe($('stage'));
   // #c=x,y,distance,turn,tilt remembers the camera in the address, as Subwaze does
@@ -460,7 +478,8 @@ async function start() {
     }
     for (const id of pos.keys()) if (!seen.has(id)) pos.delete(id);
     const f = follow && shown.find(x => x.id === follow), q = f && (f.s = scene.fold(f, long.get(f.id) || 125), scene.at(f.path, f.s));
-    goal.h = !q || view.dist > 700 ? 0 : lock ? q.h : goal.h; // down to the tunnel when following a train there
+    if (around && (mode.name !== 'station' || mode.id !== around.k || (Math.abs(goal.yaw - around.yaw) > .7))) around = null; if (around && !calm.matches) goal.yaw = around.yaw + .3 * Math.sin((ms - around.t) / 6500);
+    goal.h = around ? around.down ? scene.deep(around.k) + 3 : around.h : view.dist > 700 || !q && mode.name !== 'station' ? 0 : q && lock ? q.h : goal.h; // down to the tunnel when following a train there
     if (q && lock) { const c = view.dist < 700 ? scene.at(f.path, f.s + Math.max(0, (long.get(f.id) || 125) / 2 - (map.clientWidth < 500 ? 16 : 30))) : q; goal.x = c.x; goal.y = -c.z; }
     if (q && lock && stream.on() && Math.hypot(goal.x - view.x, goal.y - view.y) > 350) snap = 2; // its times changed, or another train was picked
     if (snap) { snap--; Object.assign(view, goal); }
@@ -488,6 +507,9 @@ async function start() {
     try { const s = JSON.parse(localStorage.getItem('pathwaze-trip')); if (ST[s[0]] && ST[s[1]]) [from, to] = s; } catch {}
     refresh(); resolve(); scene.highlight(mode.line); render(true); pullMN(); mnNotices = await metroNorthAlerts();
   }
+  // the 3D stations; an address ending in ?station=WTC opens that one
+  const asked = /[?&]station=(\w+)/.exec(location.search)?.[1].toUpperCase();
+  scene.models.build().then(() => { if (asked && scene.models.ready(asked) && !stream.on()) { toStation(asked); if (calm.matches) Object.assign(view, goal); } }).catch(console.error);
   region().catch(e => { console.error(e); mnState = 'failed'; render(true); });
   pullAlerts(); refresh(); resolve(); render(true); layout(); requestAnimationFrame(frame); pull();
   if (/[?&]stream/.test(location.search)) goStream({ full: false }); // opened as a streaming program's browser source
