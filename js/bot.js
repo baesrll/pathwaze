@@ -1,0 +1,79 @@
+// Hudson, the robot conductor: a small 3D character with a caption, who says what is happening on the map.
+import * as THREE from '../vendor/three.module.min.js';
+import { LINES } from './lines.js';
+
+const box = (w, h, d, r) => { // a box with rounded edges
+  const b = .06, s = new THREE.Shape(), x = w / 2 - b, y = h / 2 - b; r = Math.min(r, x, y);
+  s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
+  const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 5, curveSegments: 12 }); g.translate(0, 0, -d / 2 + b); return g;
+};
+
+function figure(canvas) {
+  const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, .1, 50); cam.position.set(0, .5, 9.6); cam.lookAt(0, .12, 0);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#56617a', 2.1)); const sun = new THREE.DirectionalLight('#fff4e0', 2.4); sun.position.set(-3, 5, 6); scene.add(sun); const rim = new THREE.DirectionalLight('#9cc4ff', 1.6); rim.position.set(5, 2, -3); scene.add(rim);
+  const M = (c, o) => new THREE.MeshStandardMaterial({ color: c, roughness: .45, metalness: .05, ...o }), steel = M('#c3c9d2', { roughness: .32, metalness: .25 }), blue = M('#1b57c4'), navy = M('#1c2748', { roughness: .7 }), dark = M('#0b0e16', { roughness: .25 }), gold = M('#ffb020', { roughness: .35 }), white = M('#f4f5f7'), glow = new THREE.MeshBasicMaterial({ color: '#ffe9ad' });
+  const put = (p, g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o; }, all = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(); scene.add(all); all.add(body, head);
+  // the coat, its buttons, the belt and the two wheels he rolls on
+  const coat = put(body, new THREE.SphereGeometry(1, 40, 28), navy, 0, -.98); coat.scale.set(.84, .82, .7); put(body, new THREE.TorusGeometry(.79, .055, 12, 48), steel, 0, -1.2).rotation.x = Math.PI / 2; body.children[1].scale.set(1, .84, 1);
+  for (const y of [-.72, -.96]) for (const x of [-.17, .17]) put(body, new THREE.SphereGeometry(.052, 16, 12), gold, x, y, .69 - Math.abs(y + .98) * .16);
+  for (const x of [-.36, .36]) { const w = put(body, new THREE.CylinderGeometry(.27, .27, .16, 36), dark, x, -1.72); w.rotation.z = Math.PI / 2; const h = put(body, new THREE.CylinderGeometry(.13, .13, .18, 24), steel, x, -1.72); h.rotation.z = Math.PI / 2; }
+  // a scarf in the colors of the lines
+  ['#d93a30', '#ff9900', '#65c100', '#4d92fb'].forEach((c, i) => { const t = put(body, new THREE.TorusGeometry(.5 + i * .022, .066, 12, 44), M(c, { roughness: .8 }), 0, -.24 - i * .068, 0); t.rotation.x = Math.PI / 2; });
+  ['#d93a30', '#ff9900', '#65c100', '#4d92fb'].forEach((c, i) => { const t = put(body, new THREE.BoxGeometry(.075, .5, .06), M(c, { roughness: .8 }), .3 + i * .078, -.62 - i * .02, .6 - i * .035); t.rotation.set(-.12, .2, .1); });
+  // the head is the front of a train: a blue face around a dark window, with a headlight on each side
+  put(head, box(1.86, 1.28, 1.2, .36), steel, 0, .62); put(head, box(1.74, 1.16, .24, .32), blue, 0, .62, .54); put(head, box(1.5, .86, .14, .26), dark, 0, .64, .64);
+  for (const x of [-1, 1]) { const c = put(head, new THREE.CylinderGeometry(.27, .27, .2, 36), blue, x * .98, .6); c.rotation.z = Math.PI / 2; const l = put(head, new THREE.CylinderGeometry(.17, .17, .24, 32), glow, x * 1, .6); l.rotation.z = Math.PI / 2; }
+  put(body, new THREE.CylinderGeometry(.24, .3, .3, 24), steel, 0, -.12);
+  // a conductor's cap
+  const cap = new THREE.Group(); cap.position.set(0, 1.27, -.02); cap.rotation.x = -.1; head.add(cap); put(cap, new THREE.CylinderGeometry(.72, .68, .26, 44), navy, 0, .1); put(cap, new THREE.CylinderGeometry(.86, .74, .22, 44), navy, 0, .33); put(cap, new THREE.SphereGeometry(.86, 44, 12, 0, 6.3, 0, 1.571), navy, 0, .44).scale.y = .12;
+  put(cap, new THREE.CylinderGeometry(.7, .7, .07, 44), gold, 0, .04); const peak = put(cap, new THREE.CylinderGeometry(.8, .84, .055, 40, 1, false, -1.25, 2.5), dark, 0, -.03, .3); peak.rotation.x = .24; put(cap, new THREE.SphereGeometry(.13, 28, 18), gold, 0, .29, .8).scale.z = .45;
+  // the face is drawn on the window
+  const fc = document.createElement('canvas'); fc.width = 300; fc.height = 172; const g = fc.getContext('2d'), tex = new THREE.CanvasTexture(fc); tex.colorSpace = THREE.SRGBColorSpace; put(head, new THREE.PlaneGeometry(1.4, .8), new THREE.MeshBasicMaterial({ map: tex, transparent: true }), 0, .64, .722);
+  const arm = x => { const a = new THREE.Group(); a.position.set(x * .74, -.62, .05); all.add(a); const s = put(a, new THREE.CapsuleGeometry(.125, .5, 8, 18), navy, 0, -.32); put(a, new THREE.CylinderGeometry(.145, .145, .07, 24), gold, 0, -.6); put(a, new THREE.SphereGeometry(.175, 24, 18), white, 0, -.76); s.castShadow = false; return a; }, L = arm(-1), R = arm(1);
+  let mouth = 0, open = 0, wave = 0, blink = 2, talk = 0;
+  function face(t, happy) {
+    g.clearRect(0, 0, 300, 172); g.fillStyle = '#7fd4ff'; const shut = blink < .13 ? .1 : 1, look = Math.sin(t * .7) * 5;
+    for (const x of [88, 212]) { if (happy) { g.lineWidth = 15; g.lineCap = 'round'; g.strokeStyle = '#7fd4ff'; g.beginPath(); g.arc(x, 74, 21, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); } else { const h = 60 * shut; g.beginPath(); g.roundRect(x - 19 + look, 58 - h / 2, 38, h, Math.min(15, h / 2)); g.fill(); } }
+    g.fillStyle = '#ffd98a'; for (let i = 0; i < 9; i++) { const h = 7 + mouth * 46 * (1 - Math.abs(i - 4) / 6.5) * (.62 + .38 * Math.sin(t * 21 + i * 1.9)); g.beginPath(); g.roundRect(150 - 58 + i * 13, 130 - h / 2, 8, h, 4); g.fill(); } tex.needsUpdate = true;
+  }
+  return {
+    size() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return; gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); },
+    greet() { wave = 2.4; },
+    draw(t, dt, speaking, level, still) {
+      mouth += ((speaking ? Math.min(1, level) : 0) - mouth) * Math.min(1, dt * 22); talk += ((speaking ? 1 : 0) - talk) * Math.min(1, dt * 5); wave = Math.max(0, wave - dt); blink -= dt; if (blink < 0) blink = 2 + Math.random() * 3.5;
+      const m = still ? 0 : 1, up = Math.min(1, wave * 2, (2.4 - wave) * 3 + .001) * (wave > 0 ? 1 : 0); open += (up - open) * Math.min(1, dt * 9);
+      all.position.y = Math.sin(t * 1.7) * .035 * m; all.rotation.y = -.3 + Math.sin(t * .55) * .07 * m; body.rotation.z = Math.sin(t * 1.1) * .018 * m;
+      head.rotation.set(Math.sin(t * 5.2) * .035 * talk * m, Math.sin(t * .8) * .1 * m, Math.sin(t * 1.3) * .035 * m + Math.sin(t * 3.1) * .03 * talk * m);
+      R.rotation.set(-.12, 0, .3 + open * 2.15 + Math.sin(t * 11) * .28 * open * m); L.rotation.set(-.15 - talk * (.95 + Math.sin(t * 3.4) * .22 * m), 0, -.32 - talk * .22); face(t, open > .5); gl.render(scene, cam);
+    },
+  };
+}
+
+// The line drawing of him used on buttons
+export const FACE = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 14l2-8q12-5 24 0l2 8z" fill="#1c2748"/><path d="M9 13h30v3H9z" fill="#ffb020"/><circle cx="24" cy="9" r="2.4" fill="#ffb020"/><rect x="2" y="23" width="6" height="11" rx="3" fill="#ffe9ad"/><rect x="40" y="23" width="6" height="11" rx="3" fill="#ffe9ad"/><rect x="5" y="15" width="38" height="28" rx="9" fill="#1b57c4"/><rect x="9" y="19" width="30" height="20" rx="6" fill="#0b0e16"/><rect x="15" y="22.500" width="5" height="8" rx="2.500" fill="#7fd4ff"/><rect x="28" y="22.500" width="5" height="8" rx="2.500" fill="#7fd4ff"/><path d="M18 34.500h12" stroke="#ffd98a" stroke-width="2.600" stroke-linecap="round"/></svg>';
+
+export function createBot({ sound, still, place }) {
+  const el = document.createElement('div'); el.id = 'bot'; el.hidden = true; el.innerHTML = '<p role="status"><span></span></p><canvas aria-label="Hudson, the robot conductor"></canvas>'; document.body.append(el);
+  const cap = el.querySelector('p'), words = el.querySelector('span'), canvas = el.querySelector('canvas'); let fig = null, last = 0, busy = false, from = 0, till = 0, turn = 0, w = 0;
+  function loop(ms) {
+    if (el.hidden) return; requestAnimationFrame(loop); if (ms - last < 30) return; const dt = Math.min(.1, (ms - last) / 1000), t = ms / 1000; last = ms;
+    if (canvas.clientWidth * 1e4 + canvas.clientHeight !== w) { w = canvas.clientWidth * 1e4 + canvas.clientHeight; fig.size(); }
+    const speaking = ms > from && ms < till, heard = sound.level(); fig.draw(t, dt, speaking, heard === null ? .45 + .4 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 3.1)) : heard, still());
+  }
+  const wait = s => new Promise(r => setTimeout(r, s * 1000));
+  const api = {
+    log: [], shown: () => !el.hidden, busy: () => busy, box: () => el,
+    show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { fig ||= figure(canvas); } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
+    hide() { api.quiet(); el.hidden = true; },
+    quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); sound.cutBot(); }, // stop in the middle of a line
+    // Say one line, then optionally show some text without reading it aloud. Resolves when it is over.
+    async say(key, note) {
+      const mine = ++turn, [text, secs] = LINES[key]; busy = true; const late = await sound.speak(key); if (mine !== turn) return; // how long until it is heard
+      if (late > .05) await wait(late); if (mine !== turn) return;
+      api.log = [...api.log, key].slice(-60); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); await wait(secs + (note ? .3 : .9)); if (mine !== turn) return;
+      if (note) { words.textContent = note; await wait(Math.min(11, Math.max(4.5, note.length / 14))); if (mine !== turn) return; }
+      busy = false; cap.classList.remove('on');
+    },
+  };
+  return api;
+}

@@ -9,12 +9,14 @@ const CLIPS = {nNWK: [0.25,1.372], aNWK: [1.872,1.024], nHAR: [3.146,1.47], aHAR
 
 export function createSound() {
   let ctx = null, out, talk, rumble, hum, tones = [], voice = null, loading = null, on = false, until = 0, playing = [];
+  let bot = null, ear = null, mine = []; const clips = new Map(); // Hudson's voice
   let ride = null; // the train being heard: { id, said, s, at, speed, next, stopped, rail }
 
   function build() {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // iPhone: play even with the ring switch off
     ctx = new (globalThis.AudioContext || globalThis.webkitAudioContext)(); const comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
     out = ctx.createGain(); out.connect(comp); talk = ctx.createGain(); talk.gain.value = 1.5; talk.connect(comp);
+    bot = ctx.createGain(); bot.gain.value = 1.5; bot.connect(comp); ear = ctx.createAnalyser(); ear.fftSize = 512; bot.connect(ear);
     const n = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = n.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { b = (b + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = b * 3.5; }
     for (let i = 0, f = 4000; i < f; i++) d[d.length - f + i] = d[d.length - f + i] * (1 - i / f) + d[i] * (i / f); // so the loop has no click
@@ -36,14 +38,25 @@ export function createSound() {
     }
     if (heard.length) api.log = [...api.log, ...heard].slice(-40);
   }
-  function hush() { for (const s of playing) try { s.stop(); } catch {} playing = []; until = 0; if (ctx) { out.gain.cancelScheduledValues(0); out.gain.value = 1; } }
+  function hush() { for (const s of playing) try { s.stop(); } catch {} playing = []; until = mine.length ? Math.max(...mine.map(s => s.till)) : 0; if (ctx) { out.gain.cancelScheduledValues(0); out.gain.value = 1; } }
 
   const api = {
+    host: false, // while Hudson is around, he is the one to say where a train is going
+    // Hudson's lines, one file each. Gives the seconds until it is heard, or 0 when the sound is off.
+    async speak(key) {
+      if (!on || !ctx || ctx.state !== 'running') return 0;
+      if (!clips.has(key)) { clips.set(key, fetch(`voice/${key}.mp3`, { signal: AbortSignal.timeout(4000) }).then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))); if (clips.size > 30) clips.delete(clips.keys().next().value); }
+      let b; const turn = mine.turn; try { b = await clips.get(key); } catch { clips.delete(key); return 0; } if (!on || mine.turn !== turn) return 0;
+      const s = ctx.createBufferSource(), t = Math.max(ctx.currentTime + .03, until); s.buffer = b; s.connect(bot); s.start(t); until = s.till = t + b.duration + .3; mine.push(s); s.onended = () => { const i = mine.indexOf(s); if (i >= 0) mine.splice(i, 1); };
+      out.gain.setTargetAtTime(.4, t, .08); out.gain.setTargetAtTime(1, until, .25); return t - ctx.currentTime;
+    },
+    cutBot() { mine.turn = (mine.turn || 0) + 1; if (!mine.length) return; for (const s of mine.splice(0)) try { s.stop(); } catch {} until = ctx.currentTime + .1; out.gain.cancelScheduledValues(0); out.gain.setTargetAtTime(1, ctx.currentTime, .2); },
+    level() { if (!on || !ctx || ctx.state !== 'running') return null; const d = new Uint8Array(512); ear.getByteTimeDomainData(d); let m = 0; for (const x of d) m = Math.max(m, Math.abs(x - 128)); return Math.min(1, m / 62); }, // how loud he is, for his mouth
     log: [], // what has been said lately, newest last
     on: () => on, waiting: () => on && ctx.state !== 'running', talking: () => !!ctx && ctx.currentTime < until,
     async set(want) {
       if (want === on) return; on = want; ride = null;
-      if (!on) { hush(); await ctx?.suspend(); return; }
+      if (!on) { api.cutBot(); hush(); await ctx?.suspend(); return; }
       if (!ctx) build(); load(); ctx.resume().catch(() => {});
     },
     wake() { if (on && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); },
@@ -67,7 +80,7 @@ export function createSound() {
       const once = (key, f) => { if (!ride.said.has(key)) { ride.said.add(key); f(); } };
       if (tr.sys || !voice || T < ride.hello || T < until) return;
       const at = seq[l.next], end = seq[last], via = tr.line === 'JSQ_33_HOB' ? 'v' + end : 'd' + end;
-      if (!ride.said.size) { once('hello', () => say(via)); if (l.stopped && l.next) once('a' + l.next, () => {}); return; }
+      if (!ride.said.size) { once('hello', () => api.host || say(via)); if (l.stopped && l.next) once('a' + l.next, () => {}); return; }
       if (l.stopped) {
         if (l.next === last) return once('end', () => { once('a' + last, () => say('a' + end)); say('last'); });
         once('open' + l.next, () => l.next && chime(true)); once('a' + l.next, () => say('a' + at));

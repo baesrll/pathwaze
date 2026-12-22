@@ -181,6 +181,17 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 .air-train{display:grid;grid-template-columns:1fr auto;column-gap:.8em;align-items:end}.air-to,.air-line{grid-column:1/-1}.air-stop b{font-size:3.1em}.air-time{font-size:2.5em;text-align:right;white-space:nowrap}
 .air-keys{left:12px;right:12px;max-width:none;justify-content:center}}
 
+/* Hudson, the robot conductor */
+#bot{--b:clamp(120px,20vh,190px);position:fixed;z-index:6;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:4px;pointer-events:none}
+#bot canvas{flex:none;width:var(--b);height:calc(var(--b)*1.24)}
+#bot p{margin:0 0 calc(var(--b)*.5);max-width:min(330px,calc(100vw - var(--b) - 28px));padding:.6em .9em;border-radius:14px;background:#0a0d1f;color:#fff;font-size:16px;font-weight:600;line-height:1.3;text-wrap:balance;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s}#bot p.on{opacity:1;transform:none}
+.stream #bot{--b:min(23vw,40vh);right:2vw;bottom:0;flex-direction:row}.stream #bot p{font-size:calc(1.15*min(1vw,1.9vh) + 6px);max-width:33vw;margin-bottom:max(3vh,12px)}
+.tell .act{display:flex;align-items:center;gap:12px;width:100%;height:auto;margin:10px 0 0;padding:10px 14px;border-radius:13px;background:var(--soft);color:var(--ink);text-align:left}.tell svg{flex:none;width:46px;height:46px}.tell b,.tell small{display:block}.tell small{font-size:14px;font-weight:500;color:var(--dim)}
+.air-keys svg[viewBox="0 0 48 48"]{width:22px;height:22px}
+@media(orientation:landscape){.hosted .air-keys{bottom:auto;top:calc(3*var(--u));max-width:54%}}
+@media(orientation:portrait){.stream #bot{--b:33vw;right:1vw;bottom:26vh}.stream #bot p{font-size:3.7vw;max-width:61vw;margin-bottom:2vw}}
+@media(prefers-reduced-motion:reduce){#bot p{transition:none}}
+
 @media(max-width:1100px){body{grid-template-columns:minmax(0,1fr) 370px}#theme span{display:none}#panel{padding-left:16px}#brand{margin-right:8px}}
 @media(max-width:860px){#tools #in,#tools #out{display:none}#menu{display:none}#brand{margin-right:auto}}
 @media(max-height:700px){#lead p{display:none}#count{margin:0;font-size:36px}}
