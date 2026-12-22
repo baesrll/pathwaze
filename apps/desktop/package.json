@@ -2,7 +2,7 @@
   "name": "pathwaze",
   "productName": "Pathwaze",
   "version": "1.0.0",
-  "description": "Every PATH, subway and Metro-North train on a live 3D map",
+  "description": "Every PATH and Metro-North train on a live 3D map",
   "author": "Pathwaze",
   "private": true,
   "type": "module",

@@ -43,24 +43,23 @@ Never put the `.p8` file or its contents in the repository itself.
 - **Name:** Pathwaze
 - **Subtitle:** Live 3D train map
 - **Category:** Navigation, then Travel
-- **Keywords:** `subway,transit,hoboken,newark,jersey city,grand central,commuter,arrivals,tracker,schedule,new york`
+- **Keywords:** `path train,transit,hoboken,newark,jersey city,grand central,commuter,arrivals,tracker,schedule,new york`
 - **Privacy policy:** your website's address followed by `/privacy.html`
 - **Support:** `https://github.com/baesrll/pathwaze/issues`
 - **App privacy:** Data Not Collected
 - **Description:**
 
-  > See New York City subway, PATH and Metro-North trains move along their real tracks on one 3D map.
+  > See PATH and Metro-North trains move along their real tracks on one 3D map.
   >
-  > Tap a train to follow it up close, with a countdown to its next stop. Tap a station to see what's coming each way. Plan a trip across all three railroads, read service alerts, and go underground to see the tunnels. Switch to Dark for the city at night.
+  > Tap a train to follow it up close, with a countdown to its next stop. Tap a station to see what's coming each way. Plan a trip across both railroads, read service alerts, and go underground to see the tunnels. Switch to Dark for the city at night.
   >
   > No account, ads or tracking.
   >
-  > PATH doesn't publish train positions, so its trains are placed from live arrival times. Subway trains are placed the same way, and many Metro-North trains by their own GPS. When live times can't be reached, trains follow the timetable and the app says so.
+  > PATH doesn't publish train positions, so its trains are placed from live arrival times. Many Metro-North trains are placed by their own GPS. When live times can't be reached, trains follow the timetable and the app says so.
   >
   > Pathwaze is unofficial. It isn't affiliated with or endorsed by the Port Authority, PATH, the MTA, the NYPD or Broadcastify.
 
 ### Before you submit
 
 - **The name.** "Waze" is a Google trademark for a navigation app, and "PATH" belongs to the Port Authority. Apple or an owner may object to "Pathwaze" in the Navigation category, so have a second name ready.
-- **Subway line symbols.** The MTA treats its round, colored line symbols as trademarks and licenses them. Ask the MTA before you publish an app that shows them, or replace them.
 - **Review.** Apple turns down apps that are only a website in a wrapper. This one carries its own map and reads the feeds itself, which helps, but approval isn't certain.

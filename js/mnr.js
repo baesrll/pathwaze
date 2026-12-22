@@ -4,12 +4,12 @@
 import { LINES, locate } from './trains.js';
 
 const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
-export const nyParts = t => Object.fromEntries(nyFmt.formatToParts(t * 1000).map(p => [p.type, +p.value]));
-export const ymd = d => d.toISOString().slice(0, 10).replaceAll('-', '');
+const ny = t => Object.fromEntries(nyFmt.formatToParts(t * 1000).map(p => [p.type, +p.value]));
+const ymd = d => d.toISOString().slice(0, 10).replaceAll('-', '');
 // Timetable times count from noon minus 12 hours, which keeps them right when the clocks change.
-export function dayStart(utcDay) {
+function dayStart(utcDay) {
   const noon = utcDay / 1000 + 43200; let t = noon;
-  for (let i = 0; i < 2; i++) { const p = nyParts(t); t += noon - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) / 1000; }
+  for (let i = 0; i < 2; i++) { const p = ny(t); t += noon - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) / 1000; }
   return t - 43200;
 }
 // Past these stations there is no third rail or overhead wire in use, so a locomotive pulls the train.
@@ -47,7 +47,7 @@ export function metroNorth(net, { days, runs, sets, trips }) {
     stations, keys, seqs, info, spots, byStop, shapes: net.shapes, draw: net.draw, last: dates.at(-1),
     // every train running, or due out, between t0 and t1
     between(t0, t1) {
-      const out = [], p = nyParts(t0);
+      const out = [], p = ny(t0);
       for (let u = Date.UTC(p.year, p.month - 1, p.day) - 864e5; u / 1000 < t1 + 864e2; u += 864e5) for (const tr of day(u)) if (tr.v < t1 && tr.sa.at(-1) + 5400 > t0) out.push(tr);
       return out;
     },
@@ -57,7 +57,7 @@ export function metroNorth(net, { days, runs, sets, trips }) {
 /* ---------- live feed (GTFS-realtime, a protocol buffer) ---------- */
 
 const text = new TextDecoder();
-export function* fields(b) { // -> [field number, value]: numbers for plain fields, bytes for nested ones
+function* fields(b) { // -> [field number, value]: numbers for plain fields, bytes for nested ones
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength); let i = 0;
   const varint = () => { let r = 0, m = 1, c; do { c = b[i++]; r += (c & 127) * m; m *= 128; } while (c > 127); return r; };
   while (i < b.length) {
@@ -66,8 +66,8 @@ export function* fields(b) { // -> [field number, value]: numbers for plain fiel
     else if (w === 2) { const len = varint(); yield [n, b.subarray(i, i + len)]; i += len; } else throw new Error('not a feed');
   }
 }
-export const one = (b, n) => { for (const [k, v] of fields(b)) if (k === n) return v; };
-export const str = (b, n) => { const v = b && one(b, n); return v ? text.decode(v) : ''; };
+const one = (b, n) => { for (const [k, v] of fields(b)) if (k === n) return v; };
+const str = (b, n) => { const v = b && one(b, n); return v ? text.decode(v) : ''; };
 
 // -> { at, trains: [{ no, trip, start, stops: { stopId: { arr, dep } }, lat, lon, seen, gone }] }
 export function parseLive(bytes) {
@@ -114,7 +114,7 @@ export function applyGps(tr, r, track, X, Y, now) {
   }
   const p = best[1]; if (p < 0 || p <= at[0] + 150 || p >= at[n - 1] - 150) return tr; // unknown, or still at either end
   let i = 0; while (i < n - 2 && at[i + 1] <= p) i++;
-  const f = (p - at[i]) / (at[i + 1] - at[i]), due = tr.dep[i] + (tr.arr[i + 1] - tr.dep[i]) * f; if (Math.abs(due - now) > 1200) return tr; // an old report
+  const f = (p - at[i]) / (at[i + 1] - at[i]), due = tr.dep[i] + (tr.arr[i + 1] - tr.dep[i]) * f; if (due - now > 600 || now - due > 1200) return tr; // a wrong position, or an old one: trains run late, but hardly ever early
   const l = locate(tr, now), stop = at[l.next]; if (l.stopped && Math.abs(stop - p) < 250) return tr; // standing in the station
   const arr = [...tr.arr], dep = [...tr.dep], left = at[i + 1] - p;
   arr[i + 1] = Math.max(arr[i + 1], now + 5 + left / 40); // no faster than 90 mph

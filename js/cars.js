@@ -16,7 +16,7 @@ export const carShapes = () => [
   hull([[-.5, 1, 1], [.30, 1, 1], [.40, .98, .93], [.475, .9, .62], [.5, .82, .5]]),
 ];
 
-// aLook: line colour, and the kind of car (0 PATH, 1 Metro-North electric, 2 Metro-North coach, 3 locomotive, 4 subway)
+// aLook: line colour, and the kind of car (0 PATH, 1 Metro-North electric, 2 Metro-North coach, 3 locomotive)
 // aPart: 1 for the front of the train, -1 for the back, 0 between; and the car's real length in metres
 export function carMaterial(C) {
   return new THREE.ShaderMaterial({
@@ -28,7 +28,7 @@ export function carMaterial(C) {
     fragmentShader: `uniform float uPlain,uNight; uniform vec3 uBody; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL;
       float box(vec2 p,vec2 c,vec2 h){ vec2 d=abs(p-c)-h, w=fwidth(p)+1e-4; return (1.-smoothstep(-w.x,w.x,d.x))*(1.-smoothstep(-w.y,w.y,d.y)); }
       void main(){
-        float y=vP.y, z=vP.z, x=vP.x; bool path=vK<.5, coach=vK>1.5&&vK<2.5, loco=vK>2.5&&vK<3.5, sub=vK>3.5;
+        float y=vP.y, z=vP.z, x=vP.x; bool path=vK<.5, coach=vK>1.5&&vK<2.5, loco=vK>2.5;
         vec3 steel=path?vec3(.82,.84,.87):vec3(.78,.80,.84), dark=vec3(.09,.10,.13), c=steel, lamp=vec3(0.);
         vec3 warm=vec3(1.,.86,.58), pane=mix(vec3(.13,.17,.23),warm,uNight*.92);
         if(abs(vN.z)>.72&&y>.145){                                   // sides
@@ -38,14 +38,13 @@ export function carMaterial(C) {
             float g=box(vec2(x,y),vec2(-.18,.62),vec2(.26,.10)); c=mix(c,c*.45,g*step(.5,fract(x*46.)));                       // air grilles
             c=mix(c,pane,box(vec2(x,y),vec2(.335,.66),vec2(.03,.07)));
           } else {
-            bool four=sub&&vL>17.; float n=path||(sub&&!four)?3.:2., spread=path||sub?.31:coach?.44:.26, dw=path?.047:sub?.040:.032, door=0.;
-            if(four) door=max(step(abs(abs(x)-.125),.035),step(abs(abs(x)-.375),.035)); // four doors a side on the longer cars
-            else for(float i=0.;i<3.;i++){ if(i<n) door=max(door,step(abs(x-(n>2.5?(i-1.)*spread:(i*2.-1.)*spread)),dw)); }
+            float n=path?3.:2., spread=path?.31:coach?.44:.26, dw=path?.047:.032, door=0.;
+            for(float i=0.;i<3.;i++){ if(i<n) door=max(door,step(abs(x-(n>2.5?(i-1.)*spread:(i*2.-1.)*spread)),dw)); }
             float cell=coach?vL*.52:path?vL*.62:vL*.5, u=abs(fract(x*cell)-.5), aa=fwidth(x*cell), lit=1.-smoothstep(.36-aa,.36+aa,u); lit=mix(lit,.72,smoothstep(.35,.9,aa));
             float band=smoothstep(.485,.495,y)*(1.-smoothstep(.735,.745,y));
-            vec3 wall=path?dark:sub?mix(steel*.8,dark,.35):mix(steel*.62,dark,.55); c=mix(c,wall,band*(1.-door)); c=mix(c,pane,smoothstep(.51,.52,y)*(1.-smoothstep(.71,.72,y))*lit*(1.-door)*step(abs(x),.475));
-            if(!sub) c=mix(c,vC,smoothstep(.355,.365,y)*(1.-smoothstep(.445,.455,y))); else c=mix(c,vC,smoothstep(.755,.765,y));                                                 // the line's stripe
-            if(door>.5){ c=mix(path?vec3(.70,.73,.78):steel*.9,vC,path?0.:.0); float dx=fract((x+.5)*vL*1.2); c=mix(c,pane,step(.48,y)*step(y,.72)*step(.14,dx)*step(dx,.86)); if(!sub) c=mix(c,vC,step(.36,y)*step(y,.45)*.85); }
+            vec3 wall=path?dark:mix(steel*.62,dark,.55); c=mix(c,wall,band*(1.-door)); c=mix(c,pane,smoothstep(.51,.52,y)*(1.-smoothstep(.71,.72,y))*lit*(1.-door)*step(abs(x),.475));
+            c=mix(c,vC,smoothstep(.355,.365,y)*(1.-smoothstep(.445,.455,y)));                                                 // the line's stripe
+            if(door>.5){ c=mix(path?vec3(.70,.73,.78):steel*.9,vC,path?0.:.0); float dx=fract((x+.5)*vL*1.2); c=mix(c,pane,step(.48,y)*step(y,.72)*step(.14,dx)*step(dx,.86)); c=mix(c,vC,step(.36,y)*step(y,.45)*.85); }
           }
           c=mix(c,dark,1.-smoothstep(.16,.19,y));
         } else if(y<=.16&&abs(vN.x)<.6){                              // wheels and underframe
@@ -55,11 +54,10 @@ export function carMaterial(C) {
           if(loco){ float fan=min(min(length(vec2((x+.32)*8.,z*1.4)),length(vec2((x+.12)*8.,z*1.4))),length(vec2((x-.08)*8.,z*1.4))); c=mix(vec3(.12,.13,.16),c,smoothstep(.34,.38,fan)); }
           else { float ac=box(vec2(abs(x),z),vec2(.25,0.),vec2(.085,.2)); c=mix(c,vec3(.36,.38,.43)*(.85+.3*step(.5,fract(x*70.))),ac); }
         } else if(vE!=0.&&(vN.x>.12||x>.44)){                         // cab end: windscreen, sign and lights
-          c=loco?mix(vec3(.80,.82,.85),vC,smoothstep(.40,.42,y)):path||sub?vec3(.12,.13,.16):mix(steel,vC,step(y,.44)*step(.34,y));
+          c=loco?mix(vec3(.80,.82,.85),vC,smoothstep(.40,.42,y)):path?vec3(.12,.13,.16):mix(steel,vC,step(y,.44)*step(.34,y));
           c=mix(c,vec3(.08,.10,.14),box(vec2(z,y),vec2(0.,loco?.68:.66),vec2(.40,loco?.10:.13))); c=mix(c,steel,box(vec2(z,y),vec2(0.,.57),vec2(.012,.22))*(loco?0.:.8));
           float l=min(length(vec2((abs(z)-.33)*1.,(y-.30)*1.15)),loco?length(vec2(z,(y-.52)*1.15)):9.); vec3 k=vE>0.?vec3(1.,.97,.84):vec3(1.,.16,.12); lamp=k*(1.-smoothstep(.055,.075,l)); lamp+=k*.35*uNight*(1.-smoothstep(.05,.26,l));
-          if(sub){ float b=length(vec2(z*1.05,(y-.40)*1.25)); c=mix(c,steel,1.-smoothstep(.170,.185,b)); c=mix(c,vC,1.-smoothstep(.140,.155,b)); if(vE>0.) lamp+=vC*.35*uNight*(1.-smoothstep(.14,.155,b)); } // the line's bullet
-          if(!loco) lamp+=vec3(1.,.78,.30)*box(vec2(z,y),vec2(0.,.835),vec2(.2,.022));
+          if(!loco) lamp+=vC*.0+vec3(1.,.78,.30)*box(vec2(z,y),vec2(0.,.835),vec2(.2,.022));
         } else if(abs(vN.x)>.7){ c=mix(steel*.6,dark,step(abs(z),.2)*step(.15,y)*step(y,.78)); }                             // between cars
         float sun=max(0.,dot(normalize(vW),normalize(vec3(-.5,1.,.6)))), shade=mix(.60+.48*sun,.50+.40*sun,uNight);
         bool glow=uNight>.02&&distance(c,pane)<.03; vec3 near=glow?mix(c*shade,c,uNight):c*shade; near=mix(near,vec3(1.),0.)+lamp;

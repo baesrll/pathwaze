@@ -3,7 +3,7 @@ import { app, BrowserWindow, Menu, net, protocol, session, shell } from 'electro
 import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
-import { FEEDS, gather } from './site/js/feeds.js';
+import { FEEDS } from './site/js/feeds.js';
 
 const SITE = join(import.meta.dirname, 'site'), HOME = 'pathwaze://app/index.html';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -13,9 +13,8 @@ async function answer(request) {
   const { pathname } = new URL(request.url);
   try {
     if (Object.hasOwn(FEEDS, pathname)) {
-      return new Response(await gather(FEEDS[pathname], async url => {
-        const r = await net.fetch(url, { signal: AbortSignal.timeout(9000), credentials: 'omit' }); if (!r.ok) throw new Error('feed answered ' + r.status); return r.arrayBuffer();
-      }));
+      const r = await net.fetch(FEEDS[pathname], { signal: AbortSignal.timeout(9000), credentials: 'omit' });
+      return r.ok ? new Response(await r.arrayBuffer()) : new Response('Feed unavailable', { status: 502 });
     }
     const file = normalize(join(SITE, decodeURIComponent(pathname === '/' ? '/index.html' : pathname)));
     if (!file.startsWith(SITE + sep)) return new Response('Not found', { status: 404 });
