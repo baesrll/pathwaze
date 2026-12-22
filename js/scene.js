@@ -194,7 +194,9 @@ export function createScene(canvas, net, city) {
     for (let s = 60; s < end - 60; s += 5) { const a = api.at(path, s - 45), b = api.at(path, s + 45); if (a.hx * b.hx + a.hy * b.hy < -.5) hits.push(s); }
     return turns[path] = hits.length ? (hits[0] + hits.at(-1)) / 2 : 0;
   }
+  let style = 'PA5'; const OLD = ['PA5', 'PA4', 'PA1', 'TUBES'], pathKind = id => { if (style !== 'MIX') return KINDS[style]; let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return KINDS[OLD[((h ^ h >>> 7) >>> 0) % 4]]; }; // in a mix, each train keeps its type
   const api = {
+    pathStyle(name) { style = name; },
     // At Hoboken a train pulls in, then backs out: keep all its cars on one side of the turn.
     fold(t, len) { const turn = t.line === 'JSQ_33_HOB' && reversal(t.path); return !turn ? t.s : t.s <= turn ? Math.min(t.s, turn - 22 - len / 2) : Math.max(t.s, turn + 22 + len / 2); },
     lighter() { sharp = 1; api.resize(); },
@@ -249,12 +251,12 @@ export function createScene(canvas, net, city) {
       for (const t of trains) {
         const L = LINES[t.line], mn = L.sys === 'MN', own = mn ? 25.9 : 15.5, base = mn ? 3.2 : 2.9, wide = Math.max(base, w * (1.5 + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
         const cars = view.dist > 9000 ? 3 : all, len = Math.max(all * own * (mn ? Math.min(grow, 1.5) : grow), wide * 2.6) / cars, tall = Math.min(wide * 1.15, (mn ? 4.2 : 3.7) * (wide / base) ** .8) * (1 - plain * .6), lift = t.id === t.follow ? 1.12 : 1, col = C(L.colors[0]); t.len = len * cars;
-        const red = !/HUD|HAR/.test(t.line), sign = mn ? 0 : Math.max(0, SIGNS.indexOf(net.paths[t.path].seq.at(-1))), turn = t.line === 'JSQ_33_HOB' && reversal(t.path), entering = turn && t.s <= turn; t.s = api.fold(t, t.len);
+        const pk5 = mn ? 0 : pathKind(t.id), red = !/HUD|HAR/.test(t.line), sign = mn ? 0 : Math.max(0, SIGNS.indexOf(net.paths[t.path].seq.at(-1))), turn = t.line === 'JSQ_33_HOB' && reversal(t.path), entering = turn && t.s <= turn; t.s = api.fold(t, t.len);
         const end = entering ? turn - 22 : paths[t.path].s.at(-1), start = turn && !entering ? turn + 22 : 0;
         for (let c = 0; c < cars; c++) {
           const s = t.s + (cars / 2 - c - .5) * len; if (s < 0 && c) break;
           const q = api.at(t.path, s), h = Math.max(20, len * .5), a = api.at(t.path, Math.min(end, s + h)), b = api.at(t.path, Math.max(start, s - h)), first = c === 0, last = c === cars - 1 || s - len < 0;
-          const loco = t.loco && (t.path.endsWith('NY') ? last : first), kind = !mn ? KINDS.PA5 : loco ? KINDS.LOCO : t.loco ? (red ? KINDS.COACH_CT : KINDS.COACH) : red ? KINDS.M8 : KINDS.M7A, f = fleet[kind === KINDS.M8 && c % 2 && !last ? 0 : SHAPES[kind][first || last ? 1 : 0]]; if (f.n >= MAX || np + 2 > MAX) break;
+          const loco = t.loco && (t.path.endsWith('NY') ? last : first), kind = !mn ? pk5 : loco ? KINDS.LOCO : t.loco ? (red ? KINDS.COACH_CT : KINDS.COACH) : red ? KINDS.M8 : KINDS.M7A, f = fleet[kind === KINDS.M8 && c % 2 && !last ? 0 : SHAPES[kind][first || last ? 1 : 0]]; if (f.n >= MAX || np + 2 > MAX) break;
           const flip = last && !first; // the cab at the back faces backwards
           E.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (flip ? Math.PI : 0), Math.atan(q.slope) * (flip ? -1 : 1), 'YXZ'); Q.setFromEuler(E);
           const two = L.colors[1] && c % 2 ? C(L.colors[1]) : col;
@@ -266,7 +268,7 @@ export function createScene(canvas, net, city) {
           }
         }
       }
-      for (const f of fleet) { f.m.count = f.n; f.m.instanceMatrix.needsUpdate = f.look.needsUpdate = f.part.needsUpdate = true; } pool.count = np; pool.instanceMatrix.needsUpdate = pk.needsUpdate = true;
+      for (const f of fleet) { f.m.count = f.n; f.m.visible = f.n > 0; if (f.n) for (const b of [f.m.instanceMatrix, f.look, f.part]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } pool.count = np; pool.instanceMatrix.needsUpdate = pk.needsUpdate = true;
       gl.clear(); gl.render(world, cam); gl.clearDepth(); gl.render(over, cam);
     },
   };

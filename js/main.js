@@ -1,4 +1,5 @@
 import { createScene, along } from './scene.js';
+import { KINDS, portrait } from './cars.js';
 import { LINES, WALKS, scheduled, reconstruct, locate, visible, options, TINTS } from './trains.js';
 import { metroNorth, mergeLive } from './mnr.js';
 import { poll, alerts, pollMetroNorth, metroNorthAlerts } from './feed.js';
@@ -112,6 +113,11 @@ async function start() {
     const all = waiting(t), soon = all.filter(x => x.dep[0] - t <= SOON), list = soon.length ? soon.slice(0, 5) : all.slice(0, 1), more = soon.length - list.length;
     return `<section class="card soon"><h2>Starting soon</h2><p class="note">${soon.length ? 'PATH trains about to leave their first station.' : list.length ? 'No PATH trains start in the next 15 minutes. This one is next.' : 'No PATH trains start in the next two hours.'}</p>${list.map(x => `<button class="row" data-train="${x.id}" data-k="w${x.id}" ${style(x.line)}><s></s><span><b>${ST[seqs[x.path][0]].name} to ${dest(x)}</b><small>Leaves ${clock(x.dep[0])}${timing(x)}</small></span><em>${mins(x.dep[0] - t)}</em></button>`).join('')}${more > 0 ? `<p class="note">And ${more} more in the next 15 minutes.</p>` : ''}</section>`;
   };
+  // the kinds of car PATH's trains can be drawn as
+  const TYPES = [['PA5', 'PA-5', 'Today', 'Steel with a blue front. Every PATH train running today is one of these.'], ['PA4', 'PA-4', '1986 to 2011', 'Stainless steel, with three doors on each side.'], ['PA1', 'PA-1 to PA-3', '1965 to 2011', 'Painted white, with two doors on each side.'], ['TUBES', 'Hudson Tubes', '1909 to 1967', 'The “black cars” from before PATH. They were really a very dark green.'], ['MIX', 'Mix', 'All four', 'A bit of everything, one type per train.']];
+  let look = 'PA5'; try { const k = localStorage.getItem('pathwaze-train'); if (TYPES.some(x => x[0] === k)) look = k; } catch {} scene.pathStyle(look);
+  const faces = {}, face = k => (faces[k] ||= portrait(KINDS[k]));
+  const types = ride => `<section class="${ride ? '' : 'card '}types"><h2>PATH train types</h2><div class="kinds" role="group" aria-label="PATH train type">${TYPES.map(([k, n, y]) => `<button data-look="${k}" data-k="look${k}" aria-pressed="${look === k}"><span class="${k === 'MIX' ? 'four' : ''}">${(k === 'MIX' ? TYPES.slice(0, 4).map(x => x[0]) : [k]).map(x => `<img src="${face(x)}" alt="">`).join('')}</span><b>${n}</b><small>${y}</small></button>`).join('')}</div><p class="note">${TYPES.find(x => x[0] === look)[3]}${look === 'PA5' ? '' : ' Just for fun: the real trains today are all PA-5.'}</p>${ride ? '' : '<button class="act" data-ride data-k="ride">See one up close</button>'}</section>`;
   const headline = n => `<h2 id="count"><b>${n}</b> train${n === 1 ? '' : 's'} running now</h2>`;
   const tripForm = () => `<div class="trip"><label>From${pickList('from', from)}</label><label>To${pickList('to', to)}</label>
         <button id="swap" aria-label="Swap from and to"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V3M1 7l4-4 4 4M13 2v17M9 15l4 4 4-4"/></svg></button></div>`;
@@ -134,7 +140,7 @@ async function start() {
       }
       return (phone.matches ? headline(running.length) : '') + `<section class="card"><h2>Lines</h2>${tabs()}${sys === 'PATH' ? pathNow(running, t) : ''}` +
         (sys === 'MN' && !mn ? `<p class="note">${mnState === 'failed' ? 'The Metro-North map could not load. Reload the page to try again.' : 'Loading the Metro-North map…'}</p>` : of.filter(k => (LINES[k].sys || 'PATH') === sys && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('')) +
-        `</section>${sys === 'PATH' ? starting(t) : mn ? fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
+        `</section>${sys === 'PATH' ? starting(t) + types() : mn ? fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
     },
     alerts() {
       const all = every(), list = all.map(n => `<article><b>${n.sys}: ${esc(n.title || n.text)}</b>${n.title && n.text ? `<p>${esc(n.text)}</p>` : ''}${n.at ? `<small>${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>` : ''}</article>`).join('');
@@ -165,7 +171,7 @@ async function start() {
         <div class="run"><i style="width:${((nx === last && l.stopped ? last : l.leg + l.f) / last * 100).toFixed(1)}%"></i></div></div>
         ${tr.lost ? '<p class="note">This train dropped out of the live feed. Times are from its last report.</p>' : ''}
         ${lock ? '' : '<button class="act" data-lock data-k="lock">Center on this train</button>'}
-        <ol class="stops" ${style(tr.line)}>${seq.map((k, i) => `<li class="${i < nx ? 'past' : i === nx ? 'next' : ''}"><button class="link" data-stop="${k}" data-k="s${k}">${ST[k].name}</button><span>${i > nx ? Math.max(1, Math.round((tr.arr[i] - t) / 60)) + ' min, ' : ''}${clock(tr.arr[i])}</span></li>`).join('')}</ol>`;
+        <ol class="stops" ${style(tr.line)}>${seq.map((k, i) => `<li class="${i < nx ? 'past' : i === nx ? 'next' : ''}"><button class="link" data-stop="${k}" data-k="s${k}">${ST[k].name}</button><span>${i > nx ? Math.max(1, Math.round((tr.arr[i] - t) / 60)) + ' min, ' : ''}${clock(tr.arr[i])}</span></li>`).join('')}</ol>${tr.sys ? '' : types(true)}`;
     },
     trip(t) {
       const opts = from === to ? [] : planned(t);
@@ -244,6 +250,8 @@ async function start() {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.go) { go(d.go); }
     else if (d.sys) { sys = d.sys; try { localStorage.setItem('pathwaze-railroad', sys); } catch {} render(true); frameUp(); }
+    else if (d.look) { look = d.look; scene.pathStyle(look); try { localStorage.setItem('pathwaze-train', look); } catch {} render(true); }
+    else if ('ride' in d) { const t = now(), out = trains.filter(x => !x.sys && visible(x, t)), x = out.find(x => !locate(x, t).stopped) || out[0]; x ? toTrain(x.id) : hint('No PATH trains are running right now', 5000); }
     else if ('scan' in d) open(SCANNER, '_blank', `popup,noopener,width=480,height=760,left=${Math.max(0, screenX + outerWidth - 500)},top=${Math.max(0, screenY + 60)}`);
     else if (d.train) toTrain(d.train); else if (d.stop) toStation(d.stop);
     else if (d.line) { clearSearch(); go('line', { line: d.line }); }
