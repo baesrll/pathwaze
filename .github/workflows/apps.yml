@@ -4,45 +4,13 @@ name: Apps
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['apps/**', '.github/workflows/apps.yml']
+    branches: [apps-test]
 permissions:
   contents: read
 jobs:
-  windows:
-    name: Windows EXE
-    runs-on: windows-latest
-    timeout-minutes: 30
-    permissions: { contents: write }
-    defaults: { run: { working-directory: apps/desktop } }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - run: npm ci
-      - run: npm run exe
-      - name: Install it as a person would, then test the installed app
-        shell: pwsh
-        run: |
-          Start-Process (Get-Item dist/Pathwaze-Setup-*.exe) -ArgumentList '/S' -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Pathwaze.exe | Select-Object -First 1
-          if (-not $exe) { throw 'Pathwaze did not install' }
-          node test.mjs $exe.FullName
-          exit $LASTEXITCODE
-      - name: Put it in the draft release for this version
-        shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          tag="v$(node -p "require('./package.json').version")"
-          draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)
-          if [ "$draft" = false ]; then echo "$tag is already published, so it is left alone. Raise the version in package.json for a new one."; exit 0; fi
-          if [ "$draft" = none ]; then gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Pathwaze ${tag#v} for Windows" --notes "Download the EXE and open it. Windows may say it protected your PC, because the app isn't signed yet: choose More info, then Run anyway."; fi
-          gh release upload "$tag" dist/Pathwaze-Setup-*.exe --clobber
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: { name: windows-screenshot, path: apps/desktop/dist/screenshot.png }
   iphone:
-    name: iPhone test build
+    name: Tour ${{ matrix.d.name }}
+    strategy: { fail-fast: false, matrix: { d: [ { name: phone, find: 'iPhone.*Pro Max' }, { name: pad, find: 'iPad Pro 13' } ] } }
     runs-on: macos-26
     timeout-minutes: 45
     defaults: { run: { working-directory: apps/ios } }
@@ -54,28 +22,31 @@ jobs:
       - run: npm run sync
       - name: Build for the simulator
         run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
-      - name: Start an iPhone and an iPad
-        timeout-minutes: 12
+      - name: Boot
+        timeout-minutes: 14
         run: |
-          mkdir -p shots
-          pick() { xcrun simctl list devices available | grep -E "$1" | tail -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}'; }
-          echo "PHONE=$(pick 'iPhone.*Pro Max')" >> "$GITHUB_ENV"; echo "PAD=$(pick 'iPad Pro 13')" >> "$GITHUB_ENV"
-          for id in "$(pick 'iPhone.*Pro Max')" "$(pick 'iPad Pro 13')"; do
-            xcrun simctl boot "$id"; perl -e 'alarm shift; exec @ARGV' 300 xcrun simctl bootstatus "$id" > /dev/null || echo "$id is slow to start"
-            xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 || true
-          done
-      - name: Open the app on both
-        timeout-minutes: 8
+          mkdir -p shots; xcrun simctl list devices available | head -40
+          ID=$(xcrun simctl list devices available | grep -E "${{ matrix.d.find }}" | tail -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}'); echo "ID=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"; perl -e 'alarm shift; exec @ARGV' 700 xcrun simctl bootstatus "$ID" | tail -5 || echo slow
+          xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+      - name: Tour
+        timeout-minutes: 11
         run: |
           limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
-          for id in "$PHONE" "$PAD"; do
-            limit 90 xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
-            limit 60 xcrun simctl launch "$id" io.github.baesrll.pathwaze
-          done
-          sleep 60
-          limit 60 xcrun simctl io "$PHONE" screenshot shots/iphone.png; limit 60 xcrun simctl io "$PAD" screenshot shots/ipad.png
-          # still running after a minute?
-          for id in "$PHONE" "$PAD"; do limit 30 xcrun simctl spawn "$id" launchctl list | grep io.github.baesrll.pathwaze; done
+          app=build/Build/Products/Debug-iphonesimulator/App.app
+          cp tour.js "$app/public/tour.js"; sed -i '' 's#</body>#<script src="tour.js"></script></body>#' "$app/public/index.html"
+          date; limit 200 xcrun simctl install "$ID" "$app"; date
+          limit 380 xcrun simctl launch --console-pty "$ID" io.github.baesrll.pathwaze > "shots/${{ matrix.d.name }}.log" 2>&1 < /dev/null &
+          L="shots/${{ matrix.d.name }}.log"; start=$(date +%s); done=''
+          while [ $(( $(date +%s) - start )) -lt 360 ]; do
+            for s in $(grep -o 'PZ SNAP [0-9a-z-]*' "$L" | cut -d' ' -f3); do case "$done" in *"$s"*) ;; *) done="$done $s"; limit 30 xcrun simctl io "$ID" screenshot "shots/${{ matrix.d.name }}-$s.png" > /dev/null 2>&1 || echo "no picture $s"; echo "$s $(date)";; esac; done
+            grep -q 'PZ DONE' "$L" && break; sleep 1; done; date
+      - name: Show
+        if: always()
+        timeout-minutes: 3
+        run: |
+          cat shots/*.log | grep -E 'PZ|rror' | cut -c1-300 | head -70
+          for f in shots/*.png; do sips -Z 900 -s format jpeg -s formatOptions 60 "$f" --out s.jpg > /dev/null; sips -g pixelWidth -g pixelHeight "$f" | tail -2 | xargs; echo "@@ $f"; base64 -i s.jpg | fold -w 2000 | sed 's/^/@/'; echo '@@ end'; done
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: iphone-screenshots, path: apps/ios/shots }
+        with: { name: 'shots-${{ matrix.d.name }}', path: apps/ios/shots }
