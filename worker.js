@@ -1,11 +1,7 @@
 // Cloudflare runs this for any address that isn't one of the site's files.
 // It relays PATH's and Metro-North's feeds, which browsers can't read directly.
-const FEEDS = {
-  '/api/ridepath': 'https://www.panynj.gov/bin/portauthority/ridepath.json',
-  '/api/alerts': 'https://www.panynj.gov/bin/portauthority/everbridge/incidents?status=All&department=Path',
-  '/api/mnr': 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/mnr%2Fgtfs-mnr', // GTFS-realtime, a protocol buffer
-  '/api/mnr-alerts': 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/camsys%2Fmnr-alerts.json',
-};
+import { FEEDS } from './js/feeds.js';
+
 export default {
   async fetch(request) {
     const { pathname } = new URL(request.url);

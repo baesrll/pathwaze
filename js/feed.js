@@ -1,8 +1,9 @@
 import { parseRidepath, parseRazza } from './trains.js';
 import { parseLive } from './mnr.js';
-// Tried in order; the first that answers is used until it fails. The relay (worker.js on
-// Cloudflare, server.mjs elsewhere) passes on the Port Authority's own feed.
-const RELAY = 'api/';
+import { FEEDS } from './feeds.js';
+const NATIVE = !!globalThis.Capacitor?.isNativePlatform?.(); // the iPhone app can read the feeds itself
+const feed = name => NATIVE ? FEEDS['/api/' + name] : 'api/' + name;
+// PATH sources are tried in order; the first that answers is used until it fails.
 const RAZZA = 'https://path.api.razza.dev/v1/stations/';
 const NAMES = { NWK: 'newark', HAR: 'harrison', JSQ: 'journal_square', GRV: 'grove_street', EXP: 'exchange_place', WTC: 'world_trade_center', NEW: 'newport', HOB: 'hoboken', CHR: 'christopher_street', '09S': 'ninth_street', '14S': 'fourteenth_street', '23S': 'twenty_third_street', '33S': 'thirty_third_street' };
 
@@ -12,7 +13,7 @@ async function getJSON(url) {
   return r.json();
 }
 const sources = [
-  async () => parseRidepath(await getJSON(RELAY + 'ridepath')),
+  async () => parseRidepath(await getJSON(feed('ridepath'))),
   async () => {
     const got = await Promise.allSettled(Object.entries(NAMES).map(async ([k, n]) => [k, await getJSON(RAZZA + n + '/realtime')]));
     const ok = got.filter(g => g.status === 'fulfilled').map(g => g.value);
@@ -36,7 +37,7 @@ export async function poll() {
 // PATH service alerts, newest first, or null when they can't be read.
 export async function alerts() {
   try {
-    const j = await getJSON(RELAY + 'alerts'); if (j.status !== 'Success' || !Array.isArray(j.data)) return null;
+    const j = await getJSON(feed('alerts')); if (j.status !== 'Success' || !Array.isArray(j.data)) return null;
     return j.data.map(d => {
       const m = d.incidentMessage || {}, v = Object.fromEntries((m.formVariableItems || []).map(x => [x.variableName, [].concat(x.val ?? []).join(', ')]));
       return { title: m.subject || '', text: m.preMessage || m.body || '', lines: v.Lines || v.Line || '', at: Date.parse(d.ModifiedDate || d.CreatedDate) || 0, closed: /closed/i.test(d.incidentStatus || d.status || '') };
@@ -48,14 +49,14 @@ export async function alerts() {
 
 export async function pollMetroNorth() {
   try {
-    const r = await fetch(RELAY + 'mnr', { signal: AbortSignal.timeout(12000), cache: 'no-store' }); if (!r.ok) return null;
+    const r = await fetch(feed('mnr'), { signal: AbortSignal.timeout(12000), cache: 'no-store' }); if (!r.ok) return null;
     const f = parseLive(new Uint8Array(await r.arrayBuffer())); return f.trains.length && Date.now() / 1000 - f.at < 600 ? f : null;
   } catch { return null; }
 }
 // Alerts in force now, newest first, or null when they can't be read.
 export async function metroNorthAlerts() {
   try {
-    const j = await getJSON(RELAY + 'mnr-alerts'), t = Date.now() / 1000, en = x => (x?.translation || []).find(y => y.language === 'en')?.text || x?.translation?.[0]?.text || '';
+    const j = await getJSON(feed('mnr-alerts')), t = Date.now() / 1000, en = x => (x?.translation || []).find(y => y.language === 'en')?.text || x?.translation?.[0]?.text || '';
     return (j.entity || []).filter(e => e.alert && (e.alert.active_period || []).some(p => (p.start || 0) <= t && (!p.end || p.end > t)))
       .map(e => ({ title: en(e.alert.header_text), text: en(e.alert.description_text), at: ((e.alert['transit_realtime.mercury_alert'] || {}).updated_at || e.alert.active_period[0].start || 0) * 1000 })).filter(a => a.title || a.text).sort((a, b) => b.at - a.at);
   } catch { return null; }

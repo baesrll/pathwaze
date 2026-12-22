@@ -1,0 +1,13 @@
+{
+  "name": "pathwaze-ios",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "sync": "node ../copy-site.mjs www && cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/cli": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
+  }
+}

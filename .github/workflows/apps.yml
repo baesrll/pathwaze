@@ -1,0 +1,65 @@
+# Builds the Windows EXE and test-builds the iPhone app, whenever the apps change or when started by hand.
+# The EXE is under "Artifacts" at the bottom of each run's page.
+name: Apps
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['apps/**', '.github/workflows/apps.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Windows EXE
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: apps/desktop } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run exe
+      - name: Install it as a person would, then test the installed app
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item dist/Pathwaze-Setup-*.exe) -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Pathwaze.exe | Select-Object -First 1
+          if (-not $exe) { throw 'Pathwaze did not install' }
+          node test.mjs $exe.FullName
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: Pathwaze for Windows, path: "apps/desktop/dist/Pathwaze-Setup-*.exe" }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows-screenshot, path: apps/desktop/dist/screenshot.png }
+  iphone:
+    name: iPhone test build
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults: { run: { working-directory: apps/ios } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run sync
+      - name: Build for the simulator
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Open it on an iPhone and an iPad
+        run: |
+          mkdir -p shots
+          for kind in 'iPhone.*Pro Max' 'iPad Pro 13'; do
+            line=$(xcrun simctl list devices available | grep -E "$kind" | tail -1); id=$(echo "$line" | grep -oE '[0-9A-F-]{36}'); echo "$line"
+            name=$(echo "$kind" | cut -c1-6); xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+            xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+            xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
+            xcrun simctl launch --terminate-running-process "$id" io.github.baesrll.pathwaze
+            sleep 60; xcrun simctl io "$id" screenshot "shots/$name.png"
+            xcrun simctl spawn "$id" log show --last 2m --style compact --predicate 'process == "App"' | grep -iE '\[error\]|\[log\]|⚡|JS Eval' | tail -40 || true
+            xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: iphone-screenshots, path: apps/ios/shots }

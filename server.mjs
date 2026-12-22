@@ -4,16 +4,11 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FEEDS } from './js/feeds.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url)), PORT = process.env.PORT || 8000;
-const FEEDS = {
-  '/api/ridepath': 'https://www.panynj.gov/bin/portauthority/ridepath.json',
-  '/api/alerts': 'https://www.panynj.gov/bin/portauthority/everbridge/incidents?status=All&department=Path',
-  '/api/mnr': 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/mnr%2Fgtfs-mnr', // GTFS-realtime, a protocol buffer
-  '/api/mnr-alerts': 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/camsys%2Fmnr-alerts.json',
-};
-const PUBLIC = /^\/(index\.html|style\.css|manifest\.json|icon\.png|logo\.svg|(js|data|vendor)\/[\w.-]+)$/;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const PUBLIC = /^\/(index\.html|privacy\.html|style\.css|manifest\.json|icon\.png|logo\.svg|(js|data|vendor)\/[\w.-]+)$/;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const cache = {};
 
 // One upstream request at most every 10 seconds, however many people are watching.

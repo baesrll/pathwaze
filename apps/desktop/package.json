@@ -1,0 +1,42 @@
+{
+  "name": "pathwaze",
+  "productName": "Pathwaze",
+  "version": "1.0.0",
+  "description": "Every PATH and Metro-North train on a live 3D map",
+  "author": "Pathwaze",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "site": "node ../copy-site.mjs site",
+    "start": "npm run site && electron .",
+    "exe": "npm run site && electron-builder --win --x64 --publish never",
+    "test": "node test.mjs"
+  },
+  "build": {
+    "appId": "io.github.baesrll.pathwaze",
+    "files": [
+      "main.js",
+      "site/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Pathwaze-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

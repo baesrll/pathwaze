@@ -169,7 +169,7 @@ async function start() {
         ? 'Arrival times come from the Port Authority. PATH does not publish train positions, so each train is placed between stations from its next arrival time. Distances on the map are along the track.'
         : 'The live PATH feed can’t be reached from this page, so trains follow PATH’s typical timetable. Expect real trains to differ by several minutes, and more during delays.'}</p>
         <h3>Metro-North</h3><p class="note">${mnLive() ? 'Trains are placed by their own GPS where they report it, and by the MTA’s live arrival times where they don’t.' : 'The MTA’s live feed can’t be reached right now, so trains follow the official timetable and won’t show delays.'} Buses are left out, and so are the Port Jervis and Pascack Valley lines, which NJ Transit runs.</p>
-        <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH or the MTA. Map data © OpenStreetMap contributors, Overture Maps Foundation.</p>`;
+        <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH or the MTA. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
     },
   };
   // Change only what differs, so buttons keep their focus and stay put under a finger while the countdown runs.
@@ -246,6 +246,7 @@ async function start() {
   const ROOT = document.documentElement, night = () => $('stage').classList.toggle('night', ROOT.dataset.theme === 'dark' || !!scene.underground());
   function theme(name) {
     ROOT.dataset.theme = name; scene.theme(name); night(); document.querySelector('meta[name=theme-color]').content = name === 'dark' ? '#0c0e14' : '#f4f3ef';
+    globalThis.Capacitor?.nativePromise?.('SystemBars', 'setStyle', { style: name === 'dark' ? 'DARK' : 'LIGHT' })?.catch(() => {}); // the iPhone's clock and battery
     for (const b of $('theme').children) b.setAttribute('aria-pressed', b.dataset.theme === name);
   }
   $('theme').onclick = e => { const n = e.target.closest('button')?.dataset.theme; if (n) { theme(n); try { localStorage.setItem('pathwaze-theme', n); } catch {} } };

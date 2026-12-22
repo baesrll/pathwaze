@@ -8,3 +8,5 @@ README.md
 server.mjs
 worker.js
 wrangler.jsonc
+apps
+.github
