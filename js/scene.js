@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { LINES, locate } from './trains.js';
+import { LINES, TINTS, locate } from './trains.js';
 import { carShapes, carMaterial, glowMaterial, KINDS, SHAPES, SIGNS } from './cars.js';
 
 const PALS = {
@@ -156,7 +156,7 @@ export function createScene(canvas, net, city) {
   const stemPos = [], codes = Object.keys(net.stations);
   for (const k of codes) {
     const s = net.stations[k], g = new THREE.Group();
-    const a = new THREE.Mesh(disc, inkMat), b = new THREE.Mesh(disc, faceMat); b.scale.setScalar(.66); a.renderOrder = 4; b.renderOrder = 5; g.add(a, b); over.add(g);
+    const a = new THREE.Mesh(disc, inkMat), b = new THREE.Mesh(disc, TINTS[k] ? new THREE.MeshBasicMaterial({ color: C(TINTS[k]), depthTest: false, transparent: true }) : faceMat); b.scale.setScalar(.66); a.renderOrder = 4; b.renderOrder = 5; g.add(a, b); over.add(g);
     stops[k] = { g, x: s.x, z: -s.y, d: s.z }; stemPos.push(s.x, 0, -s.y, s.x, s.z, -s.y);
   }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(stemPos, 3));

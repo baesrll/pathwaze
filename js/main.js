@@ -1,5 +1,5 @@
 import { createScene, along } from './scene.js';
-import { LINES, WALKS, scheduled, reconstruct, locate, visible, options } from './trains.js';
+import { LINES, WALKS, scheduled, reconstruct, locate, visible, options, TINTS } from './trains.js';
 import { metroNorth, mergeLive } from './mnr.js';
 import { poll, alerts, pollMetroNorth, metroNorthAlerts } from './feed.js';
 
@@ -84,7 +84,7 @@ async function start() {
   const lineRow = (k, run) => { const n = run.filter(x => x.line === k).length; return `<div class="line${n ? '' : ' idle'}" data-hl="${k}" ${style(k)}><button data-line="${k}" data-k="l${k}"><b>${LINES[k].name}</b><span>${n ? `${n} train${n === 1 ? '' : 's'}` : LINES[k].sys && !mn.spots[k] ? 'Buses for now' : 'None now'}</span></button>${LINES[k].sys && !mn.spots[k] ? '' : strip(k)}</div>`; };
   // each line drawn as a strip, stations at their true spacing, with its trains moving along it
   const span = path => { const a = scene.paths[path].at; return [a[0], a.at(-1) - a[0]]; };
-  const strip = k => { if (LINES[k].sys) return `<div class="strip" data-strip="${k}">${Object.values(mn.spots[k]).map(f => `<i style="left:${(f * 100).toFixed(2)}%"></i>`).join('')}</div>`; const at = scene.paths[k + ':NY'].at, [a, L] = span(k + ':NY'); return `<div class="strip" data-strip="${k}">${at.map(s => `<i style="left:${((s - a) / L * 100).toFixed(2)}%"></i>`).join('')}</div>`; };
+  const strip = k => { if (LINES[k].sys) return `<div class="strip" data-strip="${k}">${Object.values(mn.spots[k]).map(f => `<i style="left:${(f * 100).toFixed(2)}%"></i>`).join('')}</div>`; const at = scene.paths[k + ':NY'].at, [a, L] = span(k + ':NY'); return `<div class="strip" data-strip="${k}">${at.map((s, i) => { const c = TINTS[seqs[k + ':NY'][i]]; return `<i${c ? ' class="own"' : ''} style="left:${((s - a) / L * 100).toFixed(2)}%${c ? ';--own:' + c : ''}"></i>`; }).join('')}</div>`; };
   function moveStrips() {
     for (const el of box.querySelectorAll('[data-strip]')) {
       const m = el._m ||= new Map(), here = new Set();
@@ -105,6 +105,13 @@ async function start() {
   // Metro-North's cars by type, Connecticut's included. Public rosters, December 2026: they shift a little as cars come and go.
   const FLEET = [['M8', 471, 'New Haven Line', '#c8102e'], ['M7A', 334, 'Hudson and Harlem Lines', '#0b4aa8'], ['Coaches', 184, 'Pulled by locomotives past the electric track', '#8d9299'], ['M3A', 140, 'Hudson and Harlem Lines, from the 1980s', '#0b4aa8']];
   const fleet = t => `<section class="card fleet"><h2>How many trains</h2><p class="note">Metro-North has <b>${mn.daily(t).toLocaleString('en-US')} trains</b> on today’s timetable. It runs them with about <b>${(Math.round(FLEET.reduce((a, f) => a + f[1], 0) / 10) * 10).toLocaleString('en-US')} passenger cars</b>:</p>${FLEET.map(([n, c, w, k]) => `<div class="row"><s style="--c1:${k}"></s><span><b>${n}</b><small>${w}</small></span><em>${c}</em></div>`).join('')}</section>`;
+  // PATH trains out now, and those leaving their first station in the next quarter of an hour
+  const SOON = 900, waiting = t => future.filter(x => !x.sys && !visible(x, t) && x.dep[0] > t).sort((a, b) => a.dep[0] - b.dep[0]);
+  const pathNow = (run, t) => `<div class="tally"><p><b>${run.filter(x => !x.sys).length}</b>running now</p><p><b>${waiting(t).filter(x => x.dep[0] - t <= SOON).length}</b>starting in the next 15&nbsp;min</p></div>`;
+  const starting = t => {
+    const all = waiting(t), soon = all.filter(x => x.dep[0] - t <= SOON), list = soon.length ? soon.slice(0, 5) : all.slice(0, 1), more = soon.length - list.length;
+    return `<section class="card soon"><h2>Starting soon</h2><p class="note">${soon.length ? 'PATH trains about to leave their first station.' : list.length ? 'No PATH trains start in the next 15 minutes. This one is next.' : 'No PATH trains start in the next two hours.'}</p>${list.map(x => `<button class="row" data-train="${x.id}" data-k="w${x.id}" ${style(x.line)}><s></s><span><b>${ST[seqs[x.path][0]].name} to ${dest(x)}</b><small>Leaves ${clock(x.dep[0])}${timing(x)}</small></span><em>${mins(x.dep[0] - t)}</em></button>`).join('')}${more > 0 ? `<p class="note">And ${more} more in the next 15 minutes.</p>` : ''}</section>`;
+  };
   const headline = n => `<h2 id="count"><b>${n}</b> train${n === 1 ? '' : 's'} running now</h2>`;
   const tripForm = () => `<div class="trip"><label>From${pickList('from', from)}</label><label>To${pickList('to', to)}</label>
         <button id="swap" aria-label="Swap from and to"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V3M1 7l4-4 4 4M13 2v17M9 15l4 4 4-4"/></svg></button></div>`;
@@ -125,9 +132,9 @@ async function start() {
         const st = order.filter(k => hit(ST[k].name + ' ' + (ALIAS[k] || ''))), ln = of.filter(k => hit(LINES[k].name + ' ' + LINES[k].short + (LINES[k].sys ? ' metro-north mnr' : ' path')));
         return st.map(k => `<button class="row find" data-stop="${k}" data-k="f${k}">${dots(k)}<span><b>${ST[k].name}</b><small>${ST[k].sys ? 'Metro-North' : 'PATH'}</small></span></button>`).join('') + ln.map(k => lineRow(k, running)).join('') || '<p class="note">No station or line matches that.</p>';
       }
-      return (phone.matches ? headline(running.length) : '') + `<section class="card"><h2>Lines</h2>${tabs()}` +
+      return (phone.matches ? headline(running.length) : '') + `<section class="card"><h2>Lines</h2>${tabs()}${sys === 'PATH' ? pathNow(running, t) : ''}` +
         (sys === 'MN' && !mn ? `<p class="note">${mnState === 'failed' ? 'The Metro-North map could not load. Reload the page to try again.' : 'Loading the Metro-North map…'}</p>` : of.filter(k => (LINES[k].sys || 'PATH') === sys && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('')) +
-        `</section>${sys === 'MN' && mn ? fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
+        `</section>${sys === 'PATH' ? starting(t) : mn ? fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${scanner()}`;
     },
     alerts() {
       const all = every(), list = all.map(n => `<article><b>${n.sys}: ${esc(n.title || n.text)}</b>${n.title && n.text ? `<p>${esc(n.text)}</p>` : ''}${n.at ? `<small>${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>` : ''}</article>`).join('');
@@ -330,7 +337,7 @@ async function start() {
   /* ---------- labels ---------- */
   const labels = $('labels'), tags = {};
   const places = [['Newark', -9300, 1500], ['Kearny', -6200, 2700], ['Jersey City', 300, -1900], ['Hoboken', 2350, 1500], ['Lower Manhattan', 5300, -1500], ['Greenwich Village', 5900, 100], ['Chelsea', 4700, 2100], ['Hudson River', 3450, -350, 'river'], ['Hackensack River', -2700, 600, 'river'], ['Harlem', 9300, 9600], ['The Bronx', 15500, 13500], ['New Jersey', -7000, 24000, 'far'], ['Connecticut', 66000, 84000, 'far'], ['Long Island', 62000, 14000, 'far'], ['Long Island Sound', 76000, 38000, 'river far'], ['Hudson Valley', -4000, 82000, 'far']].map(([t, x, y, c]) => { const el = document.createElement('i'); el.textContent = t; if (c) el.className = c; labels.append(el); return { el, x, y, far: /far/.test(c) }; });
-  const tag = k => { const b = document.createElement('button'); b.innerHTML = `${ST[k].name}${dots(k)}`; b.act = () => toStation(k); b.onclick = e => e.detail || b.act(); labels.append(b); tags[k] = b; };
+  const tag = k => { const b = document.createElement('button'); b.innerHTML = `${ST[k].name}${dots(k)}`; if (TINTS[k]) { b.className = 'own'; b.style.setProperty('--own', TINTS[k]); } b.act = () => toStation(k); b.onclick = e => e.detail || b.act(); labels.append(b); tags[k] = b; };
   for (const k of order) tag(k);
   const pills = new Map(); // one floating pill per train: where it is, or how far to its next stop
   function pill(id) { let el = pills.get(id); if (!el) { el = document.createElement('button'); el.className = 'pill'; el.act = () => toTrain(id); el.onclick = e => e.detail || el.act(); labels.append(el); pills.set(id, el); } return el; }

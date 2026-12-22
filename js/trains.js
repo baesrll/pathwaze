@@ -94,6 +94,8 @@ export function locate(tr, t) {
   }
   return { leg: n - 2, f: 1, next: n - 1, stopped: true };
 }
+// Stations with a color of their own on the map and the line strips.
+export const TINTS = { GRV: '#8a3ffc' };
 export const visible = (tr, t) => t > tr.dep[0] - 90 && t < tr.arr.at(-1) + 40;
 
 /* ---------- live feed ---------- */

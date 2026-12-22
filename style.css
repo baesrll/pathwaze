@@ -48,6 +48,7 @@ h1,h2{font-family:var(--head);font-weight:700;letter-spacing:-.01em}
 .pill small{font-size:13px;font-weight:500}#labels .pill.on{background:var(--mi);color:var(--mh)}
 #labels i{font:600 19px/1.2 var(--head);color:#5a5a52;text-shadow:0 0 4px var(--mh)}#labels i.river{color:#28597a}#labels i.far{font-size:23px}
 .night #labels i{color:#c3c9ea}.night #labels i.river{color:#8fa6ee}
+#labels .own:not(.on){color:color-mix(in srgb,var(--own) 82%,#000)}.night #labels .own:not(.on){color:color-mix(in srgb,var(--own) 45%,#fff)}
 .dots{display:flex;gap:3px;margin-top:3px}.dots u{width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 1.5px var(--mh,#0000)}
 #tools{position:absolute;right:12px;bottom:12px;display:flex;gap:2px;padding:4px;border-radius:14px;background:var(--card);box-shadow:0 2px 10px #0a0d1f33}
 #tools button{min-width:44px;height:44px;padding:0 13px;border-radius:10px;font-weight:600;font-size:15px;display:grid;place-items:center}
@@ -89,12 +90,14 @@ h3{margin:18px 0 8px;font-size:15px;font-weight:600;color:var(--dim)}
 .strip button::before{content:"";position:absolute;left:5px;width:20px;height:9px;border-radius:5px;background:var(--ink)}
 .strip .ny::before{bottom:3px;border-bottom-right-radius:1px}.strip .nj::before{top:3px;border-top-left-radius:1px}
 .strip .on::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 35%,transparent)}
+.strip i.own{top:12px;width:12px;height:12px;margin-left:-6px;background:var(--own);box-shadow:0 0 0 2px var(--card)}
 .idle .strip{opacity:.35}
 @media(hover:hover){.line>button:hover b,button.row:hover b,#news button:hover span,#menu button:hover{text-decoration:underline;text-underline-offset:3px}.strip button:hover::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 35%,transparent)}}
 
 .tabs{display:flex;gap:3px;margin:12px 0 6px;padding:3px;border-radius:12px;background:var(--soft)}
 .tabs button{flex:1;padding:0 6px;white-space:nowrap;min-height:44px;border-radius:9px;font-weight:600;font-size:15px;color:var(--dim)}
 .tabs [aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0003}.tabs+.line{border:0}
+.tally{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 6px}.tally p{margin:0;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:14px;line-height:1.3;color:var(--dim)}.tally b{display:block;font:700 32px/1 var(--head);color:var(--ink);font-variant-numeric:tabular-nums}.tally+.line{border:0}
 .scan .act{display:flex;align-items:center;justify-content:center;gap:9px}
 
 /* rows */
