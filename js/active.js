@@ -7,14 +7,14 @@ import { OVER } from './radio.js';
 import { LINES } from './trains.js';
 
 export const ACTIVE = { police: 'Police active', fire: 'Fire active' };
-const OLD = 6 * 36e5, TROUBLE = /delay|suspend|hold|held|bypass|skip|rerout|detour|no (train )?service|not stopping|slow|activity|investigat|respon[ds]/i, LATER = /planned|no scheduled|station notice|boarding/i, SEEN = { police: 'police', smoke: 'fire' };
+const OLD = 6 * 36e5, TROUBLE = /delay|suspend|hold|held|bypass|skip|rerout|detour|no (train )?service|not stopping|slow|activity|investigat|respon[ds]/i, BEFORE = /\bearlier\b/i, LATER = /planned|no scheduled|station notice|boarding/i, SEEN = { police: 'police', smoke: 'fire' };
 
 // serves(stop, line): whether that line stops there. alerts: { PATH: [...], ... }, stops: the places of a railroad as details() wants them, riders: reports more than one person has made
 export function incidents({ alerts, stops, serves = () => false, riders = [], t }) {
   const out = [];
   for (const sys in alerts) for (const a of alerts[sys] || []) {
     const s = `${a.title} ${a.text}`; if (OVER.test(sys === 'SUB' ? a.title || '' : s) || LATER.test(a.kind || '') || !TROUBLE.test(s) || a.at && t * 1000 - a.at > OLD) continue;
-    const list = stops(sys), d = details(a, list); if (!ACTIVE[d.why] || d.done) continue;
+    const list = stops(sys), d = details(a, list); if (!ACTIVE[d.why] || d.done || BEFORE.test(s.slice(0, 260))) continue; // an earlier one is over, only the delays aren't
     let stop = d.at[0] || null; const twins = stop ? list.filter(o => o[1] === d.places[0]) : [];
     if (twins.length > 1) { const n = twins.map(o => (a.lines || []).filter(l => serves(o[0], l)).length), most = Math.max(...n); stop = most && n.filter(x => x === most).length === 1 ? twins[n.indexOf(most)][0] : null; } // two stations with the same name: the one more of the alert's trains stop at, or neither
     const line = sys === 'SUB' ? (a.lines?.length === 1 ? a.lines[0] : null) : sys === 'NJT' ? (l => (l.length === 1 ? l[0] : null))(Object.keys(LINES).filter(x => LINES[x].sys === 'NJT' && `${a.lines || ''} ${s}`.toLowerCase().includes(LINES[x].name.toLowerCase().replace(/ (line|branch)$/, '')))) : about(a, sys === 'MN');
