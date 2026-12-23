@@ -6,6 +6,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BINARY, FEEDS, gather } from './js/feeds.js';
 import { NjtRelay, ASK } from './relay.js';
+import { gatherWaits } from './js/waits.js';
 import { find, meant, head } from './js/pages.js';
 import { Board, device, network, scramble } from './js/reports.js';
 
@@ -21,6 +22,12 @@ function relay(path) {
   const body = gather(FEEDS[path], async url => { const r = await fetch(url, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('feed answered ' + r.status); return r.arrayBuffer(); }).then(Buffer.from);
   cache[path] = { at: Date.now(), body }; body.catch(() => delete cache[path]);
   return body;
+}
+// Ride wait times at Walt Disney World, asked for every four minutes at most
+let waited = null;
+function waits() {
+  if (!waited || Date.now() - waited.at > 240000) { const list = gatherWaits(async u => { const r = await fetch(u, { headers: { accept: 'application/json', 'user-agent': 'wait-times-relay/1.0' }, signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('answered ' + r.status); return r.json(); }); waited = { at: Date.now(), list }; list.catch(() => { if (waited?.list === list) waited.at -= 200000; }); }
+  return waited.list;
 }
 // Riders' reports, kept in memory until the server stops
 const board = new Board(), salt = crypto.randomUUID();
@@ -38,6 +45,7 @@ http.createServer(async (req, res) => {
   const send = (code, type, body) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache' }); res.end(body); };
   try {
     const path = new URL(req.url, 'http://x').pathname;
+    if (path === '/api/waits') return send(200, 'application/json', JSON.stringify(await waits()));
     if (path === '/api/reports') { const a = await reports(req); return send(a.status, 'application/json', JSON.stringify(a)); }
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(path)?.[1]; if (nj && Object.hasOwn(ASK, nj)) { const { status, body } = await njt.get(nj), raw = body instanceof Uint8Array; return send(status, raw ? 'application/x-protobuf' : 'application/json', raw ? body : JSON.stringify(body)); }
     if (FEEDS[path]) return send(200, BINARY.has(path) ? 'application/x-protobuf' : 'application/json', await relay(path));

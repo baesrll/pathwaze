@@ -128,6 +128,7 @@ export function createScene(canvas, net, city) {
     WDW: { gap: 0, side: .5, fill: .5, casing: .72, order: 0, unit: .1, snug: 3.4, big: () => true, dots: [1.9, 1.9] }, // the lagoon's two beams, one either side of the middle
     NJT: { gap: 1.25, side: .45, fill: .7, casing: 1, order: -2.9, round: true, own: true, big: s => s.n > 130, dots: [1.8, 1] }, // over the subway, under PATH
     BUS: { gap: 0, side: .4, fill: .42, casing: .62, order: -6, own: true, big: s => /Terminal|Penn Station/.test(s.name), dots: [1.5, .7] }, // streets, under every railroad
+    DIB: { gap: 0, side: .4, fill: .34, casing: .52, order: -6, own: true, unit: .1, big: s => s.park, dots: [2.3, 1.35] }, // Disney's buses
     SUB: { gap: 1.05, side: .2, fill: .46, casing: .62, order: -3, big: s => s.n > 1100, dots: [1.5, .8] }, // painted under the other two
   };
   const lane = (n, gap, side = 0) => (n * gap + side) / 1.1 - .56; // to the units ribbonMat uses
@@ -156,8 +157,8 @@ export function createScene(canvas, net, city) {
   }
   const rest = () => new Promise(f => setTimeout(f, 0)); // keep the map moving while this loads
   async function addTown(buildings, k) { for (const b of buildings) { addBuildings(b, k); if (town.children.length % 12 === 0) await rest(); } }
-  let roads = null, picked = null, one = 'ALL'; // the buses, once loaded, and the railroad to draw
-  const drawn = sys => (one === 'ALL' ? sys !== 'BUS' : sys === one); // all of them, without the buses, or only one
+  const roads = {}; let picked = null, one = 'ALL'; // the buses, once loaded, a route someone picked, and the railroad to draw
+  const FLORIDA = new Set(['WDW', 'DIB']), drawn = sys => (one === 'ALL' ? sys !== 'BUS' : one === 'FLA' ? FLORIDA.has(sys) : sys === one); // all of them, without the buses, both of Disney's, or only one
   const systems = []; // their stations: { keys, ink, face, K }
   function ribbon(group, K, more) { // one mesh for these pieces of track, with its edge and glow
     const v = [], r = [], ix = [], color = { value: C(LINES[group[0].l].colors[0]) };
@@ -188,18 +189,28 @@ export function createScene(canvas, net, city) {
     };
     const sets = {}; for (const d of R.draw) (sets[d.l + (d.r || '')] ||= []).push(d); // one set of meshes for track used by the same lines
     for (const group of Object.values(sets)) {
-      ribbon(group, K, { away: sys === 'WDW', sys });
+      ribbon(group, K, { away: FLORIDA.has(sys), sys });
+    }
+    if (sys === 'DIB') { // the roads they use, at their real width: what a bus drives on close up
+      const v = [], ix = []; for (const d of R.draw) { const p = unpack(d, K); for (let i = 0; i < p.x.length; i++) { const a = v.length / 3; for (const e of [-6, 6]) v.push(p.x[i] + p.hy[i] * e, 0, -p.y[i] + p.hx[i] * e); if (i) ix.push(a - 2, a - 1, a, a - 1, a + 1, a); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); const m = flat('major', g, 4); m.visible = florida.visible; resort?.own.push(m);
     }
     const ink = new THREE.InstancedMesh(disc, inkMat, R.keys.length), face = new THREE.InstancedMesh(disc, faceMat, R.keys.length); ink.renderOrder = K.order < 0 ? 2.4 : 4; face.renderOrder = ink.renderOrder + (K.order < 0 ? .1 : 1);
     for (const m of [ink, face]) { m.frustumCulled = false; over.add(m); }
     for (const k of R.keys) { const s = R.stations[k]; stops[k] = { x: s.x, z: -s.y, d: s.z, big: K.big(s), on: sys === 'BUS' && s.lines }; }
-    if (sys === 'BUS') roads = R; systems.push({ sys, keys: R.keys, ink, face, K }); if (K.own) nj ||= createFleet({ over, C, at: api.at, fold: (t, len) => api.fold(t, len), end: p => paths[p].s.at(-1), shadow });
+    if (sys === 'BUS') roads.B_ = R; if (sys === 'DIB') roads.DB = R; systems.push({ sys, keys: R.keys, ink, face, K }); if (K.own) nj ||= createFleet({ over, C, at: api.at, fold: (t, len) => api.fold(t, len), end: p => paths[p].s.at(-1), shadow });
   }
   let resort = null; const florida = new THREE.Group(); over.add(florida); florida.visible = false; // the monorail's own corner of the map, drawn only while the camera is there
   async function addResort(R, { ground, streets }, buildings) {
     const own = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.street), 3, true), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; await rest();
     for (const b of buildings) addBuildings(b, 1, [], florida); await rest();
     const made = createResort(R, { fog: FOG, uniforms: U, C, undelta }); florida.add(made.mesh); resort = { ...made, x: R.stations.w3.x, y: R.stations.w3.y - 1500, own };
+  }
+
+  // the rest of the resort, once its buses are wanted
+  async function addBusLand({ ground, streets }, buildings) {
+    const more = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; for (const m of more) m.visible = florida.visible; resort.own.push(...more); await rest();
+    for (const b of buildings) addBuildings(b, 1, [], florida); resort.wide = true;
   }
 
   /* stations */
@@ -285,7 +296,7 @@ export function createScene(canvas, net, city) {
     // At Hoboken a train pulls in, then backs out: keep all its cars on one side of the turn.
     fold(t, len) { const turn = t.line === 'JSQ_33_HOB' && reversal(t.path); const S = !turn ? t.s : t.s <= turn ? Math.min(t.s, turn - 22 - len / 2) : Math.max(t.s, turn + 22 + len / 2), e = paths[t.path].s.at(-1); return len < e / 2 ? Math.max(len / 2, Math.min(e - len / 2, S)) : S; }, // the whole train stays on the track at either end
     lighter() { sharp = 1; api.resize(); },
-    paths, view, goal, stops, addLand, addTown, addRailroad, addResort, models, away: () => florida.visible,
+    paths, view, goal, stops, addLand, addTown, addRailroad, addResort, addBusLand, models, away: () => florida.visible,
     theme(name) {
       pal = PALS[name]; for (const k in tint) tint[k].value.copy(C(pal[k]));
       sky.copy(C(pal.sky)); U.uDeep.value.copy(C(pal.under)); inkMat.color.copy(C(pal.ink)); halo.material.color.copy(C(pal.ring)); glow.material.color.copy(C(pal.ring)); U.uLit.value = pal.lit; uGl.value = pal.glow;
@@ -295,7 +306,7 @@ export function createScene(canvas, net, city) {
     pad(x, y) { cam.setViewOffset(W, H, -x, y, W, H); },
     underground(on) { if (on !== undefined) underGoal = on ? 1 : 0; return underGoal; },
     highlight(line) { picked = line?.startsWith('B_') ? line : null;
-      if (roads && line?.startsWith('B_') && !ribbons.some(r => r.lines.includes(line))) ribbon(roads.solo(line), { ...STYLES.BUS, side: 0, fill: 1, casing: 1.4, order: -5.5 }, { sys: 'BUS', solo: true }); // a bus route is drawn once someone picks it
+      const R = roads[line?.slice(0, 2)], sys = LINES[line]?.sys; if (R && !ribbons.some(r => r.lines.includes(line))) ribbon(R.solo(line), { ...STYLES[sys], side: 0, fill: 1, casing: 1.4, order: -5.5 }, { sys, solo: true, away: FLORIDA.has(sys) }); // a bus route is drawn once someone picks it
       for (const r of ribbons) { r.off = r.solo && !r.lines.includes(line); for (const m of r.ms) m.material.uniforms.uA.value = !line || r.lines.includes(line) ? 1 : .12; }
     },
     only(sys) { one = sys; }, // draw one railroad's tracks and stations, or ALL
@@ -317,7 +328,7 @@ export function createScene(canvas, net, city) {
     },
     frame(dt, trains, focus, still) {
       if (Math.hypot(goal.x - view.x, goal.y - view.y) > 150000) Object.assign(view, goal); // off to Florida or back: a cut, not a flight
-      if (florida.visible && Math.hypot(goal.x - resort.x, goal.y - resort.y) < 40000) { goal.dist = Math.min(goal.dist, 17000); goal.x = Math.min(resort.x + 7000, Math.max(resort.x - 4000, goal.x)); goal.y = Math.min(resort.y + 3500, Math.max(resort.y - 6000, goal.y)); }
+      if (florida.visible && Math.hypot(goal.x - resort.x, goal.y - resort.y) < 40000) { const W = resort.wide; goal.dist = Math.min(goal.dist, W ? 32000 : 17000); goal.x = Math.min(resort.x + 7000, Math.max(resort.x - (W ? 5000 : 4000), goal.x)); goal.y = Math.min(resort.y + 3500, Math.max(resort.y - (W ? 8500 : 6000), goal.y)); }
       const k = still ? 1 : 1 - Math.exp(-dt * 9), there = !!resort && Math.hypot(view.x - resort.x, view.y - resort.y) < 40000; if (there !== florida.visible) { florida.visible = there; for (const m of resort.own) m.visible = there; }
       for (const f of ['x', 'y', 'h', 'yaw', 'pitch']) view[f] += (goal[f] - view[f]) * k; view.dist *= (goal.dist / view.dist) ** k;
       under += (underGoal - under) * (still ? 1 : 1 - Math.exp(-dt * 4)); if (Math.abs(under - underGoal) < .002) under = underGoal;
@@ -332,7 +343,7 @@ export function createScene(canvas, net, city) {
       for (const c of codes) { const s = stops[c]; s.g.visible = !eye && drawn('PATH'); s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (view.dist < 700 ? .9 : c === focus ? 2.7 : z > .3 ? 1.25 : 1.9)); }
       stems.scale.y = Math.max(1e-4, U.uEx.value); stems.visible = under > .02 && !eye && drawn('PATH'); you.scale.setScalar(w * 2);
       for (const { sys, keys, ink, face, K } of systems) {
-        ink.visible = face.visible = K === STYLES.WDW ? there && view.dist > 900 : !there && drawn(sys) && (sys !== 'BUS' || view.dist < 9000); if (!ink.visible) continue;
+        ink.visible = face.visible = FLORIDA.has(sys) ? there && drawn(sys) && view.dist > (sys === 'DIB' ? 320 : 900) : !there && drawn(sys) && (sys !== 'BUS' || view.dist < 9000); if (!ink.visible) continue;
         for (let i = 0; i < keys.length; i++) {
           const k = keys[i], q = stops[k], e = q.on && !q.big && k !== focus && (picked ? !q.on.includes(picked) : view.dist > 2600) ? 1e-6 : w * (k === focus ? 2.9 : z > .15 ? K.dots[q.big ? 0 : 1] : K === STYLES.SUB ? 1.25 : 1.9); V.set(q.x, q.d * U.uEx.value, q.z); Q.identity();
           ink.setMatrixAt(i, M.compose(V, Q, S.setScalar(e))); face.setMatrixAt(i, M.compose(V, Q, S.setScalar(e * .66)));
@@ -345,11 +356,11 @@ export function createScene(canvas, net, city) {
       const spotk = focus && models.ready(focus) && view.dist < 1100 && (models.open(focus) || U.uEx.value > .15) ? focus : null, yard = spotk ? docks(trains, spotk, dt, still, !!eye) : null; if (!spotk && ajar.size) { ajar.clear(); slid.clear(); }
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = { w, z, plain, dist: view.dist, view, cam };
-      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && (r.away ? there && view.dist > 900 : !there && drawn(r.sys)); if (resort) resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id) }); poolMat.depthTest = !!eye;
+      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > 900 : !there); if (resort) resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id) }); poolMat.depthTest = !!eye;
       for (const t of trains) {
         if (eye && !t.shift) continue; // standing on a platform: only the trains of this station
-        if (t.car) { if (!there) nj?.draw(t, look); continue; }
-        const L = LINES[t.line], mn = L.sys === 'MN', sub = L.sys === 'SUB', mono = L.sys === 'WDW'; if (mono !== there) continue; const own = mono ? 10.3 : mn ? 25.9 : sub ? L.car : 15.5, base = mono ? 2.7 : mn ? 3.2 : sub && L.car < 16 ? 2.7 : sub ? 3.05 : 2.9, wide = Math.max(base, w * (mono ? 1 + plain * .5 + z : sub ? 1 - plain * .22 + z * .3 : 1.5 + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
+        const L = LINES[t.line]; if (FLORIDA.has(L.sys) !== there) continue; if (t.car) { nj?.draw(t, look); continue; }
+        const  mn = L.sys === 'MN', sub = L.sys === 'SUB', mono = L.sys === 'WDW', own = mono ? 10.3 : mn ? 25.9 : sub ? L.car : 15.5, base = mono ? 2.7 : mn ? 3.2 : sub && L.car < 16 ? 2.7 : sub ? 3.05 : 2.9, wide = Math.max(base, w * (mono ? 1 + plain * .5 + z : sub ? 1 - plain * .22 + z * .3 : 1.5 + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
         const cars = view.dist > 9000 ? (sub && view.dist > 24000 ? 1 : 3) : all, len = Math.max(all * own * (mn ? Math.min(grow, 1.5) : grow), wide * 2.6) / cars, tall = Math.min(wide * 1.15, (mn ? 4.2 : 3.7) * (wide / base) ** .8) * (1 - plain * .6), lift = t.id === t.follow ? 1.12 : 1, col = C(t.tint || L.colors[0]); t.len = len * cars;
         { // out of sight: skip the detail
           const q = api.at(t.path, t.s), d = Math.hypot(q.x - view.x, -q.z - view.y); if (d > view.dist * 1.2 + 400) { V.set(q.x, q.h, q.z).project(cam); if (Math.abs(V.x) > 1.3 || Math.abs(V.y) > 1.3 || V.z > 1) continue; }

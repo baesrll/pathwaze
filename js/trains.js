@@ -31,6 +31,13 @@ export const LINES = {
   WDW_R: { name: 'Resort Line', short: 'hotels loop monorail', colors: ['#0c9488'], cars: 6, sys: 'WDW', on: '#fff' },
   WDW_X: { name: 'Express Line', short: 'Magic Kingdom monorail', colors: ['#e2543d'], cars: 6, sys: 'WDW', on: '#fff' },
   WDW_E: { name: 'EPCOT Line', short: 'monorail', colors: ['#7a55d6'], cars: 6, sys: 'WDW', on: '#fff' },
+  DB_M: { name: 'Magic Kingdom buses', short: 'disney bus', badge: 'MK', colors: ['#3557c4'], cars: 1, sys: 'DIB', on: '#fff' },
+  DB_E: { name: 'EPCOT buses', short: 'disney bus', badge: 'EP', colors: ['#6b49c9'], cars: 1, sys: 'DIB', on: '#fff' },
+  DB_H: { name: 'Hollywood Studios buses', short: 'disney bus', badge: 'HS', colors: ['#b8392f'], cars: 1, sys: 'DIB', on: '#fff' },
+  DB_A: { name: 'Animal Kingdom buses', short: 'disney bus', badge: 'AK', colors: ['#2f7d3b'], cars: 1, sys: 'DIB', on: '#fff' },
+  DB_S: { name: 'Disney Springs buses', short: 'disney bus', badge: 'DS', colors: ['#a8590c'], cars: 1, sys: 'DIB', on: '#fff' },
+  DB_P: { name: 'Park to park buses', short: 'disney bus', badge: 'P2P', colors: ['#0d7a82'], cars: 1, sys: 'DIB', on: '#fff' },
+  DB_ALL: { name: 'Disney buses', short: '', colors: ['#b98a3e'], cars: 1, sys: 'ROADS' }, // the roads they use
 };
 // The subway: letter, color, cars, and the length of a car in metres
 for (const [ids, color, cars, car, on] of [

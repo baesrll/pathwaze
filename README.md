@@ -26,7 +26,7 @@ If nothing answers, it shows "Estimated" and follows a typical timetable. Subway
 
 ## Pages
 
-`/` shows every train. Each railroad has a page of its own, with only its trains on the map: `/path`, `/subway`, `/nj-transit`, `/buses`, `/metro-north` and `/monorail`.
+`/` shows every train. Each railroad has a page of its own, with only its trains on the map: `/path`, `/subway`, `/nj-transit`, `/buses`, `/metro-north`, `/monorail` and `/disney-buses`.
 Alerts, rider reports, the trip planner and the about page work the same way: `/alerts` for everything, `/subway-alerts` for one railroad. Stations and lines can be
 linked to as well, such as `/nj-transit?station=secaucus-junction` or `/subway?line=a`. The list is in `js/pages.js`, which the servers use too. The apps have the same pages without addresses.
 
@@ -77,14 +77,15 @@ Nobody checks the reports, and they don't reach the railroads or the police.
 
 ## Streaming
 
-**Start stream view** opens a full-screen view for going live. Hudson tours every railroad: PATH, the subway, NJ Transit, Metro-North and the Disney Monorail, then round again. Each stop is one train, for about 45 seconds, and always on the line that has waited longest for a visit. PATH stations and the whole map come in between.
-A strip on the card shows where the tour is. The monorail is left out at night, when it doesn't run. To stay with one railroad, press `M`.
+**Start stream view** opens a full-screen view for going live. Hudson tours every railroad: PATH, the subway, NJ Transit, Metro-North, then Disney's monorails, buses and sights, and round again. Each stop is one train, for about 45 seconds, and always on the line that has waited longest for a visit. PATH stations and the whole map come in between.
+A strip on the card shows where the tour is. Disney is left out at night, when it doesn't run. To stay with one railroad, press `M`.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920.
 - **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
 - **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
+- **Disney only:** Hudson rides the monorails and the buses, stops at sights such as the castle and Spaceship Earth, and reads out the longest and shortest ride waits. Add `?stream=disney` to the address to start there.
 - **Stations:** between trains, the stream visits a PATH station: first the street, then the platforms.
 - **Fun facts:** a new one every ten minutes, at 1:00, 1:10, 1:20 and so on. The normal page shows the same one.
 
@@ -99,7 +100,18 @@ The Monorail tab shows Walt Disney World's monorail in Florida: the Resort, Expr
 - The resort sits at its own spot on the map plane, far from New York (`PLACE` in `js/monorail.js`), not where Florida really is.
 - `js/resort.js` draws the beams, stations and simplified landmarks. No Disney logos, characters or artwork are used, and Pathwaze is not affiliated with Disney.
 - `tools/wdw.py` builds `data/wdw.json` and `data/wdw-buildings.json` from Overture Maps extracts (release 2026-12-16.0, which includes OpenStreetMap data, ODbL).
-- Add `?stream=monorail` to the address to open the stream view there.
+
+## Disney Buses
+
+`/disney-buses` shows the free buses between the hotels, the four parks and Disney Springs.
+
+- **Every bus is an estimate.** Disney publishes no positions and no timetable. `js/disbus.js` sends one about every 20 minutes during park hours, on the quickest roads. Which hotels share a bus, and which use the Skyliner, boats or a walk instead, follows public descriptions and can change.
+- The stops and roads are real. `tools/wdw_buses.py` builds `data/wdb*.json` from Overture Maps extracts.
+
+## Ride wait times
+
+Both Disney pages show how long the lines are. The waits are [powered by Queue-Times.com](https://queue-times.com), and that credit has to stay next to them.
+The relay asks for all four parks at most once every four minutes and shares the answer with everyone (`/api/waits`, `js/waits.js`). Waits older than 45 minutes are marked as old, and the stream leaves them out.
 
 ## Hudson
 
@@ -150,6 +162,7 @@ The audio isn't played inside Pathwaze.
 - `js/reports.js` what riders can report and the rules for keeping it, `js/riders.js` sending and showing reports
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
 - `js/pages.js` the pages and their addresses
+- `js/monorail.js` and `js/disbus.js` Disney's monorails and buses, `js/waits.js` the ride waits
 - `js/njt.js` NJ Transit's trains and light rail, `js/bus.js` its buses, `js/njcars.js` what they look like, `relay.js` the login for its live feeds
 - `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay and the reports, on Cloudflare and on Node

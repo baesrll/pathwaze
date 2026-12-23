@@ -301,12 +301,12 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 a.row{color:inherit;text-decoration:none}.railroads .row em{font-size:26px;color:var(--dim)}@media(hover:hover){a.row:hover b{text-decoration:underline;text-underline-offset:3px}}
 .card>h2+:is(.tally,.routes,.line,.tabs){margin-top:12px}
 /* laptops: Alerts, Reports and About move down into the blue strip */
-@media(min-width:1181px) and (max-width:1579px){#theme span,#date{display:none}#rails{margin-right:auto}#rails a{padding:0 11px}#menu{position:absolute;right:8px;top:calc(100% + 1px);height:46px;margin:0;align-items:center;z-index:2}#menu button{color:#c9d3ea}#menu [aria-current]{color:#fff}#ticker{padding-right:280px}}
+@media(min-width:1350px) and (max-width:1709px){#theme span,#date{display:none}#rails{margin-right:auto}#rails a{padding:0 9px}#menu{position:absolute;right:8px;top:calc(100% + 1px);height:46px;margin:0;align-items:center;z-index:2}#menu button{color:#c9d3ea}#menu [aria-current]{color:#fff}#ticker{padding-right:280px}}
 /* small windows: the railroads take a line of their own */
-@media(min-width:721px) and (max-width:1180px){body{grid-template-rows:112px 46px minmax(0,1fr) auto}#top{flex-wrap:wrap;row-gap:0;align-content:stretch}#rails{order:9;flex-basis:100%;height:46px;margin:0 -10px}#rails a{padding:0 10px}}
+@media(min-width:721px) and (max-width:1349px){body{grid-template-rows:112px 46px minmax(0,1fr) auto}#top{flex-wrap:wrap;row-gap:0;align-content:stretch}#rails{order:9;flex-basis:100%;height:46px;margin:0 -10px}#rails a{padding:0 10px}}
 @media(min-width:721px) and (max-width:940px){#menu{display:none}#brand{margin-right:auto}}
-@media(min-width:721px) and (max-width:1180px) and (max-height:480px){body{grid-template-rows:90px 34px minmax(0,1fr) auto}#rails{height:38px}}
-@media(min-width:1181px) and (max-width:1579px) and (max-height:480px){#menu{height:34px}#menu button{height:34px}}
+@media(min-width:721px) and (max-width:1349px) and (max-height:480px){body{grid-template-rows:90px 34px minmax(0,1fr) auto}#rails{height:38px}}
+@media(min-width:1350px) and (max-width:1709px) and (max-height:480px){#menu{height:34px}#menu button{height:34px}}
 @media(max-width:720px){#rails{display:none}}
 /* the monorails: yesterday's, and the week ahead */
 .stripes{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0 0;font-weight:600}.stripes span{display:inline-flex;align-items:center;gap:7px}.stripes i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 30%,transparent)}.stripes small{color:var(--dim)}.ran h3{margin:14px 0 0}
@@ -315,3 +315,10 @@ a.row{color:inherit;text-decoration:none}.railroads .row em{font-size:26px;color
 .week i{display:inline-block;vertical-align:middle;width:18px;height:18px;border-radius:50%;background:var(--c1,var(--dim));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 30%,transparent)}.week .off{width:8px;height:8px;background:none;box-shadow:inset 0 0 0 1.5px var(--dim);opacity:.45}.week .seen{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
 .week .key{display:flex;flex-wrap:wrap;gap:6px 18px}.week .key span{display:inline-flex;align-items:center;gap:9px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Disney: how long the lines for the rides are */
+.rides{list-style:none;margin:10px 0 0;padding:0}.rides li{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 0;border-top:1px solid var(--line)}.rides li:first-child{border-top:0}.rides span{flex:1;min-width:0;font-weight:600;line-height:1.25}.rides b{flex:none;min-width:84px;padding:5px 10px;border-radius:9px;text-align:center;font:700 22px/1.1 var(--head)}.rides b small{font-size:.75em;font-weight:600}
+.rides .short{background:var(--good);color:var(--goodtext)}.rides .mid{background:var(--est);color:var(--esttext)}.rides .long{background:#c4201a;color:#fff}.waits .link{margin-top:4px}
+.credit{display:inline-flex;align-items:center;min-height:36px;font-weight:600;color:var(--ink)}.air-waits .credit{min-height:0;pointer-events:auto}.air-waits .air-row{gap:1em}.air-waits .air-row span{line-height:1.15}
+.rt.two{padding:0 5px;border-radius:7px!important;letter-spacing:-.02em}.row.sub>.rt.two{min-width:32px;font-size:13px;padding:0 3px}.row.sub:has(>.rt.two){grid-template-columns:32px minmax(0,1fr) auto}
+@media(max-width:720px){.tabs:has(>:nth-child(8)){display:grid;grid-template-columns:auto auto auto auto}.tabs:has(>:nth-child(8)) a{padding:0 4px;font-size:14px;letter-spacing:-.01em}}
+@media(min-width:721px) and (max-width:780px){#rails a{padding:0 6px}}

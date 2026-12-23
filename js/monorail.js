@@ -4,10 +4,11 @@ import { dayStart, nyParts, ymd } from './mnr.js';
 
 // The twelve trains, each named after its stripe. Which nine are out, and where, is a guess for each day that leans on the trains people have spotted.
 export const TRAINS = [['Red', '#d8252c'], ['Coral', '#f0736a'], ['Orange', '#f47b20'], ['Gold', '#c9992e'], ['Yellow', '#f7d117'], ['Peach', '#ffb38a'], ['Lime', '#9acd32'], ['Green', '#1f9d4d'], ['Teal', '#12a5a0'], ['Blue', '#1f5fd1'], ['Silver', '#aeb6c0'], ['Black', '#2a2d33']];
-// Park hours: Magic Kingdom's opening and closing, then EPCOT's, in hours after midnight. The usual ones, and those reported for the 2026 holidays.
-const USUAL = [9, 22, 9, 21], PARKS = { 1223: [8, 23], 1224: [8, 23], 1225: [8, 23], 1226: [8, 23], 1227: [8, 23], 1228: [8, 23], 1229: [8, 23], 1230: [8, 24], 1231: [8, 25, 9, 25], 101: [9, 23], 102: [9, 23] }, HOLIDAYS = [20261223, 20270102];
+// Park hours: the Magic Kingdom's opening and closing, then EPCOT's, Hollywood Studios' and Animal Kingdom's, in hours after midnight. The usual ones, and those reported for the 2026 holidays.
+const USUAL = [9, 22, 9, 21, 9, 21, 8, 18], PARKS = { 1223: [8, 23], 1224: [8, 23], 1225: [8, 23], 1226: [8, 23], 1227: [8, 23, , , 8.5], 1228: [8, 23, , , 8.5], 1229: [8, 23, , , 8.5], 1230: [8, 24, , , 8.5], 1231: [8, 25, 9, 25], 101: [9, 23], 102: [9, 23] }, HOLIDAYS = [20261223, 20270102];
+export const parkHours = date => { const on = +date >= HOLIDAYS[0] && +date <= HOLIDAYS[1], h = USUAL.map((h, i) => on && (PARKS[+date % 1e4]?.[i] ?? (i === 7 ? 20 : 0)) || h); return { M: h.slice(0, 2), E: h.slice(2, 4), H: h.slice(4, 6), A: h.slice(6) }; };
 // Disney's rule: from half an hour before the parks open to an hour after the Magic Kingdom shuts, or two after EPCOT
-export const hours = date => { const [a, b, c, d] = USUAL.map((h, i) => (+date >= HOLIDAYS[0] && +date <= HOLIDAYS[1] && PARKS[+date % 1e4]?.[i]) || h); return { WDW_R: [a - .5, b + 1], WDW_X: [a - .5, b + 1], WDW_E: [c - .5, d + 2] }; };
+export const hours = date => { const { M: [a, b], E: [c, d] } = parkHours(date); return { WDW_R: [a - .5, b + 1], WDW_X: [a - .5, b + 1], WDW_E: [c - .5, d + 2] }; };
 // The day a train belongs to: those running after midnight are still part of the evening before
 const FLORIDA = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
 export const serviceDay = t => FLORIDA.format((t - 4 * 3600) * 1000).replaceAll('-', '');
@@ -17,7 +18,7 @@ const LINE = ['WDW_R', 'WDW_X', 'WDW_E'], OUT = { WDW_R: 3, WDW_X: 3, WDW_E: 3 }
 // the resort's place on the map. It is drawn well away from New York, not where Florida really is
 export const PLACE = { x: -420000, y: -380000, lat: 28.4055, lon: -81.5813 };
 export const inResort = p => Math.hypot(p.x - PLACE.x, p.y - PLACE.y) < 40000;
-export const fromGPS = c => Math.abs(c.latitude - 28.395) < .06 && Math.abs(c.longitude + 81.57) < .06 ? { x: PLACE.x + (c.longitude - PLACE.lon) * 97928, y: PLACE.y + (c.latitude - PLACE.lat) * 110850 } : null; // for someone who is there
+export const fromGPS = c => Math.abs(c.latitude - 28.38) < .07 && Math.abs(c.longitude + 81.56) < .07 ? { x: PLACE.x + (c.longitude - PLACE.lon) * 97928, y: PLACE.y + (c.latitude - PLACE.lat) * 110850 } : null; // for someone who is there
 
 export function monorail(net) {
   const stations = {}, keys = net.stations.map((s, i) => { stations['w' + i] = { ...s, sys: 'WDW', z: 0 }; return 'w' + i; });
@@ -49,7 +50,7 @@ export function monorail(net) {
   }
   return {
     know(l) { if (JSON.stringify(l) === JSON.stringify(log)) return false; log = l; cache.clear(); return true; }, // what people have spotted: { date: { color: how many } }
-    picks, line: u => LINE[Math.floor(u / 3)],
+    picks, parks: parkHours, line: u => LINE[Math.floor(u / 3)],
     stations, keys, seqs, info, spots, shapes: net.shapes, draw: net.draw, spurs: net.spurs, laps,
     between(t0, t1) { const out = [], p = nyParts(t0); for (let u = Date.UTC(p.year, p.month - 1, p.day) - 864e5; u / 1000 < t1 + 864e2; u += 864e5) for (const tr of day(u)) if (tr.v < t1 && tr.end > t0) out.push(tr); return out; },
     // the same trains for the trip planner, with the Resort Line's laps joined in pairs

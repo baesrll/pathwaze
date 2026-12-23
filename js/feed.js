@@ -56,6 +56,8 @@ const jersey = name => (NATIVE ? SITE + '/' : '') + 'api/njt-' + name;
 // -> { rows, at }, or null when there is nothing live to show
 export async function pollNJT() { try { const j = await getJSON(jersey('trains')); return Array.isArray(j.rows) ? j : null; } catch { return null; } }
 export async function njtAlerts() { try { const j = await getJSON(jersey('alerts')); return Array.isArray(j.rows) ? jerseyAlerts(j.rows) : null; } catch { return null; } }
+// Ride wait times at Walt Disney World -> { M: { at, rides }, ... }, or null when they can't be read
+export async function pollWaits() { try { const j = await getJSON((NATIVE ? SITE + '/' : '') + 'api/waits'); return j.parks && typeof j.parks === 'object' ? j.parks : null; } catch { return null; } }
 export async function pollBuses() { // -> parseLive()'s list of vehicles, or null
   try { const r = await fetch(jersey('buses'), { cache: 'no-store', signal: AbortSignal.timeout(20000) }); if (!r.ok || /json/.test(r.headers.get('content-type'))) return null; return parseLive(new Uint8Array(await r.arrayBuffer())); } catch { return null; }
 }

@@ -3,6 +3,7 @@
 import { BINARY, FEEDS, gather } from './js/feeds.js';
 import { Board, device, network, scramble } from './js/reports.js';
 import { NjtRelay, ASK as NJT } from './relay.js';
+import { gatherWaits } from './js/waits.js';
 import { find, meant, head } from './js/pages.js';
 import { pathAlerts, metroAlerts, subwayAlerts, reading, spoken, nameOf } from './js/alerts.js';
 
@@ -37,6 +38,16 @@ async function njt(kind, env) {
   njtKept[kind] = { at: Date.now(), answer }; answer.catch(() => delete njtKept[kind]); return (await answer).clone();
 }
 
+// Ride wait times at Walt Disney World. The source changes every five minutes, so one answer is shared for that long.
+let waited = null;
+async function waits() {
+  if (!waited || Date.now() - waited.at > 240000) {
+    const list = gatherWaits(async u => { const r = await fetch(u, { headers: { accept: 'application/json', 'user-agent': 'wait-times-relay/1.0' }, cf: { cacheTtl: 240, cacheEverything: true } }); if (!r.ok) throw new Error('answered ' + r.status); return r.json(); });
+    waited = { at: Date.now(), list }; list.catch(() => { if (waited?.list === list) waited.at -= 200000; }); // after a failure, ask again in 40 seconds
+  }
+  return new Response(JSON.stringify(await waited.list), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' } });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
@@ -45,6 +56,7 @@ export default {
       try { const a = await current(name); if (!a) return new Response('No such alert', { status: 404 }); return await env.VOICE.get(env.VOICE.idFromName('hudson')).fetch('https://voice/', { method: 'POST', body: JSON.stringify(a) }); }
       catch (e) { console.warn(e.message); return new Response('Voice unavailable', { status: 502 }); }
     }
+    if (pathname === '/api/waits') try { return await waits(); } catch (e) { console.warn(e.message); return new Response('Wait times unavailable', { status: 502 }); }
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(pathname)?.[1];
     if (nj) { if (!env.NJT || !Object.hasOwn(NJT, nj)) return new Response('Not found', { status: 404 }); try { return await njt(nj, env); } catch (e) { console.warn(e.message); return new Response('Feed unavailable', { status: 502 }); } }
