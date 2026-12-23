@@ -11,7 +11,7 @@ import { find, meant, head } from './js/pages.js';
 import { Board, device, network, scramble } from './js/reports.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url)), PORT = process.env.PORT || 8000;
-const PUBLIC = /^\/(index\.html|privacy\.html|style\.css|manifest\.json|icon\.png|logo\.svg|(js|data|vendor|voice)\/[\w.-]+)$/;
+const PUBLIC = /^\/(index\.html|privacy\.html|live\.html|live\.jpg|style\.css|manifest\.json|icon\.png|logo\.svg|(js|data|vendor|voice)\/[\w.-]+)$/;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const cache = {};
 
@@ -50,7 +50,7 @@ http.createServer(async (req, res) => {
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(path)?.[1]; if (nj && Object.hasOwn(ASK, nj)) { const { status, body } = await njt.get(nj), raw = body instanceof Uint8Array; return send(status, raw ? 'application/x-protobuf' : 'application/json', raw ? body : JSON.stringify(body)); }
     if (FEEDS[path]) return send(200, BINARY.has(path) ? 'application/x-protobuf' : 'application/json', await relay(path));
     const p = find(path), to = !p && meant(path); if (p) return send(200, TYPES['.html'], head(await readFile(join(ROOT, 'index.html'), 'utf8'), p)); if (to) { res.writeHead(302, { location: to + new URL(req.url, 'http://x').search }); return res.end(); }
-    const file = path;
+    const file = path === '/live' ? '/live.html' : path;
     if (!PUBLIC.test(file)) return send(404, 'text/plain', 'Not found');
     send(200, TYPES[extname(file)] || 'application/octet-stream', await readFile(join(ROOT, normalize(file))));
   } catch (e) { send(req.url.startsWith('/api/') ? 502 : 404, 'text/plain', req.url.startsWith('/api/') ? 'Feed unavailable' : 'Not found'); }

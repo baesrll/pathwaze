@@ -82,6 +82,7 @@ A strip on the card shows where the tour is. Disney is left out at night, when i
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **YouTube, by itself:** the Windows app can send the stream straight to a YouTube channel and connect again when it drops. See [apps/README.md](apps/README.md#live-on-youtube).
+- **The Live page:** `/live` on the website plays the YouTube stream. Put the channel's ID (it starts with `UC`; find it in YouTube under Settings, Advanced settings) in `YOUTUBE` in `js/feeds.js`. Until then the page plays the same show straight from the map. Nothing is asked of YouTube before a visitor presses play. The ID is public; the stream key is not and never belongs here.
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920. `?stream=path`, `subway`, `njt`, `buses`, `metronorth`, `disney` or `all` picks what to show, and `&radio=on` turns the AI radio on.
 - **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
 - **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
@@ -162,6 +163,7 @@ The audio isn't played inside Pathwaze.
 - `js/stations.js` the 13 PATH stations in 3D, simplified models drawn from public descriptions. An address ending in `?station=WTC` opens one (codes: NWK, HAR, JSQ, GRV, EXP, NEW, HOB, WTC, CHR, 09S, 14S, 23S, 33S)
 - `js/people.js` the people on the platforms and Live view's crowds. They are drawn: how many there are is a guess from the hour, the time to the next train and riders' crowding reports. The trains they board follow the live times. An address ending in `?platform=GRV` opens Live view there (same codes)
 - `js/facts.js` which fun fact is showing
+- `live.html`, `js/live.js`, `js/tube.js` the Live page
 - `js/stream.js` stream view, `js/sound.js` train sounds and announcements
 - `js/bot.js` Hudson himself, `js/outfits.js` what he wears, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say. `tools/packs.py` puts clips that go together into one file
 - `js/reports.js` what riders can report and the rules for keeping it, `js/riders.js` sending and showing reports

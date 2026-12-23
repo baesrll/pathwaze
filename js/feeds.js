@@ -2,6 +2,8 @@
 // a relay (worker.js on Cloudflare, server.mjs elsewhere). The desktop and iPhone apps read them directly.
 // The website's address, where riders' reports are kept. The apps show and send reports there; leave it empty to switch that off.
 export const SITE = 'https://pathwaze.mkhakanson.workers.dev';
+// The YouTube channel on the Live page: its channel ID, which starts with UC. Empty: the page plays the stream straight from the map.
+export const YOUTUBE = '';
 export const FEEDS = {
   '/api/ridepath': 'https://www.panynj.gov/bin/portauthority/ridepath.json',
   '/api/alerts': 'https://www.panynj.gov/bin/portauthority/everbridge/incidents?status=All&department=Path',

@@ -23,4 +23,4 @@ export const head = (html, { sys, name }) => html.replace(/<title>[^<]*<\/title>
 const all = new Map(RAIL.flatMap(p => Object.keys(PARTS).filter(n => has(p.sys, n)).map(n => [address(p.sys, n), { sys: p.sys, name: n }])));
 export const find = path => all.get(path.replace(/^\//, '')); // { sys, name }, or nothing
 // the right address for one typed a little differently: a capital letter, a slash at the end, another name for it
-export const meant = path => { const t = path.replace(/^\/+|\/+$/g, '').toLowerCase(), s = Object.hasOwn(OTHER, t) ? OTHER[t] : t; return all.has(s) ? '/' + s : null; };
+export const meant = path => { const t = path.replace(/^\/+|\/+$/g, '').toLowerCase(); if (['live', 'youtube', 'watch', 'stream', 'tv'].includes(t) && path !== '/live') return '/live'; /* live.html, a page of its own */ const s = Object.hasOwn(OTHER, t) ? OTHER[t] : t; return all.has(s) ? '/' + s : null; };

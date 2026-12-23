@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pathwaze Live: Hudson’s train tour</title>
+<meta name="description" content="Watch the Pathwaze stream: Hudson rides PATH, the subway, NJ Transit, Metro-North and Disney's monorails and buses on a live 3D map.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta property="og:title" content="Pathwaze Live">
+<meta property="og:image" content="https://pathwaze.mkhakanson.workers.dev/live.jpg">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("pathwaze-theme") === "dark" ? "dark" : "light"; } catch { document.documentElement.dataset.theme = "light"; }</script>
+</head>
+<body class="livepage">
+<header id="top">
+  <div id="brand"><a href="./" data-sys="ALL" aria-label="Pathwaze, all trains"><svg viewBox="12 1.5 45 61.5" aria-hidden="true"><g fill="none" stroke-width="7.4" stroke-linecap="round"><path d="M16 59V24a18.4 18.4 0 1 1 18.4 18.4" stroke="#ff9900"/><path d="M24.6 59V24a9.8 9.8 0 1 1 9.8 9.8" stroke="#4d92fb"/></g><circle cx="34.4" cy="24" r="4.4" fill="currentColor"/></svg>pathwaze</a></div>
+  <nav id="rails" aria-label="Railroads">
+    <a href="./" data-sys="ALL">All trains</a>
+    <a href="path" data-sys="PATH">PATH</a>
+    <a href="subway" data-sys="SUB">Subway</a>
+    <a href="nj-transit" data-sys="NJT">NJ Transit</a>
+    <a href="buses" data-sys="BUS">Buses</a>
+    <a href="metro-north" data-sys="MN">Metro-North</a>
+    <a href="monorail" data-sys="WDW">Monorail</a>
+    <a href="disney-buses" data-sys="DIB">Disney Buses</a>
+  </nav>
+  <div id="theme" role="group" aria-label="Map and page colors">
+    <button data-theme="light" aria-label="Light"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="3.4"/><path d="M10 1.8v1.8M10 16.4v1.8M1.8 10h1.8M16.4 10h1.8M4.2 4.2l1.3 1.3M14.5 14.5l1.3 1.3M4.2 15.8l1.3-1.3M14.5 5.5l1.3-1.3"/></svg><span>Light</span></button>
+    <button data-theme="dark" aria-label="Dark"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M16.8 12A7.2 7.2 0 0 1 8 3.2a7.2 7.2 0 1 0 8.8 8.8z"/></svg><span>Dark</span></button>
+  </div>
+</header>
+<main>
+  <h1>Pathwaze Live</h1>
+  <p class="lede">Hudson rides PATH, the subway, NJ Transit, Metro-North and Disney’s monorails and buses, and tells you what’s going on.</p>
+  <div id="player">
+    <button id="cover"><img src="live.jpg" alt="" width="1600" height="900"><span><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M7 4.500v15l13-7.500z"/></svg><b id="play">Watch now</b></span></button>
+  </div>
+  <div class="under">
+    <div class="wear" id="source" role="group" aria-label="Where to watch from" hidden><button data-from="youtube">YouTube</button><button data-from="map">Straight from the map</button></div>
+    <button class="act" id="full" hidden>Full screen</button>
+    <a class="act red" id="tube" target="_blank" rel="noopener" hidden>Open on YouTube</a>
+  </div>
+  <p class="note" id="word" role="status"></p>
+  <section id="picks">
+    <h2>Pick what to watch</h2>
+    <div class="wear" id="shows" role="group" aria-label="What to watch"><button data-show="all">Everything</button><button data-show="path">PATH</button><button data-show="subway">Subway</button><button data-show="njt">NJ Transit trains</button><button data-show="buses">NJ Transit buses</button><button data-show="metronorth">Metro-North</button><button data-show="disney">Disney</button></div>
+  </section>
+  <p class="note foot">Train times are live where the railroads share them, and timetable or estimated times otherwise. Hudson and the radio voices are made by a computer. Pathwaze isn’t affiliated with any railroad, Disney or YouTube. <a href="./">Open the map</a> · <a href="privacy.html">Privacy</a></p>
+</main>
+<script type="module" src="js/live.js"></script>
+</body>
+</html>
