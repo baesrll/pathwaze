@@ -2,7 +2,8 @@
 // token, and shares each answer with everyone watching. The login never leaves the server. Used by worker.js and server.mjs.
 const RAIL = 'https://raildata.njtransit.com/api/', BUS = 'https://pcsdata.njtransit.com/api/';
 // Each account door has its own token. mints: sign-ins a day, kept under NJ Transit's limits
-const DOORS = { rail: { sign: RAIL + 'TrainData/getToken', mints: 8 }, bus: { sign: BUS + 'GTFS/authenticateUser', mints: 4 } };
+// trial: NJ Transit's test server, asked once after a refusal, because new accounts are often opened there first
+const DOORS = { rail: { sign: RAIL + 'TrainData/getToken', mints: 8, trial: 'https://testraildata.njtransit.com/api/TrainData/getToken' }, bus: { sign: BUS + 'GTFS/authenticateUser', mints: 4 } };
 export const ASK = {
   trains: { door: 'rail', url: RAIL + 'TrainData/getVehicleData', every: 12e3 },
   alerts: { door: 'rail', url: RAIL + 'TrainData/getStationMSG', every: 60e3, form: { station: '', line: '' } },
@@ -40,7 +41,7 @@ export class NjtRelay {
   }
   token(door, stale) { return this.minting[door] ||= this.mint(door, stale).finally(() => (this.minting[door] = null)); }
   async mint(door, stale) {
-    const { NJT_USERNAME: username, NJT_PASSWORD: password } = this.env, key = 'login:' + door, s = (await this.store.get(key)) || {}, t = this.now();
+    const [username, password] = [this.env.NJT_USERNAME, this.env.NJT_PASSWORD].map(v => v.trim()), key = 'sign:' + door, s = (await this.store.get(key)) || {}, t = this.now();
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(username + '\n' + password)), who = [...new Uint8Array(hash)].slice(0, 6).join('.');
     const same = s.who === who, p = nyParts(t), day = `${p.year}-${p.month}-${p.day}`;
     if (same && s.token && s.token !== stale) return s.token;
@@ -48,7 +49,12 @@ export class NjtRelay {
     const used = same && s.day === day ? s.used : 0; if (used >= DOORS[door].mints) throw new Fault('limit', 'sign-in limit reached for today');
     const next = { who, day, used: used + 1, wait: t + 10 * 60e3 }; await this.store.put(key, next); // counted before asking, so a crash can't overspend
     const j = await this.post(DOORS[door].sign, { username, password });
-    if (!j?.UserToken || !/true/i.test(j.Authenticated)) { await this.store.put(key, { ...next, wait: t + 60 * 60e3, why: 'refused' }); throw new Fault('refused', 'the login was not accepted'); }
+    const yes = j => !!j?.UserToken && /true/i.test(j.Authenticated);
+    if (!yes(j)) {
+      let why = /missing user/i.test(j?.errorMessage) ? 'no-account' : /password/i.test(j?.errorMessage) ? 'password' : 'refused';
+      if (DOORS[door].trial) try { if (yes(await this.post(DOORS[door].trial, { username, password }))) why = 'test-only'; } catch {}
+      await this.store.put(key, { ...next, wait: t + 60 * 60e3, why }); throw new Fault(why, 'the login was not accepted: ' + why);
+    }
     await this.store.put(key, { ...next, token: j.UserToken }); return j.UserToken;
   }
   async ask(kind) {
