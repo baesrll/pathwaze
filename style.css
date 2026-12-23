@@ -6,7 +6,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;display:grid;grid-template:"top top" 64px "rails rails" 48px "ticker ticker" 46px "stage panel" minmax(0,1fr) "lead panel" auto / minmax(0,1fr) 440px}
+body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;display:grid;grid-template:"top top" 64px "ticker ticker" 46px "stage panel" minmax(0,1fr) "lead panel" auto / minmax(0,1fr) 440px}
 button,select,input{font:inherit;color:inherit;border:0;background:none}
 button{cursor:pointer}a{color:var(--redtext);font-weight:600;text-underline-offset:3px}
 :focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
@@ -187,7 +187,7 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 
 /* the stream view */
 .copy{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:4px 4px 4px 12px;border-radius:11px;background:var(--soft);font-size:14px}.copy code{flex:1;overflow-wrap:anywhere}.copy button{min-height:44px;padding:0 15px;border-radius:9px;background:var(--card);font-weight:600}
-.stream>:is(#top,#rails,#ticker,#lead,#panel){display:none}.stream #tools,.stream #labels .pill{display:none}
+.stream>:is(#top,#ticker,#lead,#panel){display:none}.stream #tools,.stream #labels .pill{display:none}
 .stream #stage{position:fixed;inset:0;margin:0;border-radius:0}
 #air{--u:min(1vw,1.9vh);position:fixed;inset:0;z-index:5;pointer-events:none;color:var(--ink);font-size:calc(1.05*var(--u) + 5px)}
 #air small{font-family:Inter,sans-serif;font-weight:600}
@@ -248,10 +248,10 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 @media(min-width:721px) and (max-width:820px){#tools #say{position:absolute;right:0;bottom:calc(100% + 8px);box-shadow:0 2px 10px #0a0d1f55}}
 @media(max-width:860px){#tools #in,#tools #out{display:none}#menu{display:none}#brand{margin-right:auto}}
 @media(max-height:700px){#lead p{display:none}#count{margin:0;font-size:36px}}
-@media(max-height:480px) and (min-width:721px){body{grid-template-rows:50px 38px 32px minmax(0,1fr) auto}#lead{display:none}#ticker{font-size:14px}#news button{height:34px}#stage{margin:10px 0 10px 10px}#panel{padding:10px}}
+@media(max-height:480px) and (min-width:721px){body{grid-template-rows:52px 34px minmax(0,1fr) auto}#lead{display:none}#ticker{font-size:14px}#news button{height:34px}#stage{margin:10px 0 10px 10px}#panel{padding:10px}}
 @media(max-width:720px){
   body{grid-template:"top" 58px "ticker" 40px "stage" minmax(0,1fr) / minmax(0,1fr)}
-  #lead,#plan,#date,#rails{display:none}
+  #lead,#plan,#date{display:none}
   #top{padding:0 12px;gap:8px}#brand{font-size:28px;gap:6px}#brand svg{height:30px}
   #status{padding:0 14px}#theme{padding:0;background:none}#theme button{width:44px;height:44px;padding:0;justify-content:center;background:var(--card);border:1px solid var(--line);box-shadow:none;color:var(--ink)}#theme [aria-pressed=true]{display:none}
   #ticker{padding:0 14px}#news button{height:40px}
@@ -292,11 +292,18 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 .routes.buses{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px}.routes.buses button{flex-direction:column;justify-content:center;gap:3px;padding:6px 2px;border-radius:14px}.routes.buses b{height:26px;min-width:44px;padding:0 6px;font-size:15px}.dots small{font-size:12px;color:var(--dim)}
 .routes.buses+.row,.routes.buses+.note{margin-top:14px}
 
-/* the pages: a bar of railroads on wide screens, and the start page's list */
-#rails{grid-area:rails;display:flex;align-items:stretch;gap:4px;padding:0 10px;border-bottom:1px solid var(--line);overflow:hidden}
-#rails a{display:flex;align-items:center;padding:0 12px;font-size:16px;font-weight:600;color:var(--dim);text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent;border-top:3px solid transparent}
+/* the pages: railroads in the top bar on wide screens, and the start page's list */
+#brand a{display:flex;align-items:center;gap:inherit;color:inherit;font:inherit;text-decoration:none}
+#top{position:relative}#rails{display:flex;align-self:stretch;gap:2px}#menu{padding-left:8px}
+#rails a{display:flex;align-items:center;padding:0 12px;font-size:16px;font-weight:600;color:var(--dim);text-decoration:none;white-space:nowrap;border:solid transparent;border-width:3px 0}
 #rails a:hover{color:var(--ink)}#rails [aria-current]{color:var(--ink);border-bottom-color:#e5372e}
 a.row{color:inherit;text-decoration:none}.railroads .row em{font-size:26px;color:var(--dim)}@media(hover:hover){a.row:hover b{text-decoration:underline;text-underline-offset:3px}}
-@media(max-width:820px){#rails a{padding:0 9px;font-size:15px}}
-@media(max-width:720px){#rails{display:none}}
 .card>h2+:is(.tally,.routes,.line,.tabs){margin-top:12px}
+/* laptops: Alerts, Reports and About move down into the blue strip */
+@media(min-width:1181px) and (max-width:1579px){#theme span,#date{display:none}#rails{margin-right:auto}#rails a{padding:0 11px}#menu{position:absolute;right:8px;top:calc(100% + 1px);height:46px;margin:0;align-items:center;z-index:2}#menu button{color:#c9d3ea}#menu [aria-current]{color:#fff}#ticker{padding-right:280px}}
+/* small windows: the railroads take a line of their own */
+@media(min-width:721px) and (max-width:1180px){body{grid-template-rows:112px 46px minmax(0,1fr) auto}#top{flex-wrap:wrap;row-gap:0;align-content:stretch}#rails{order:9;flex-basis:100%;height:46px;margin:0 -10px}#rails a{padding:0 10px}}
+@media(min-width:721px) and (max-width:940px){#menu{display:none}#brand{margin-right:auto}}
+@media(min-width:721px) and (max-width:1180px) and (max-height:480px){body{grid-template-rows:90px 34px minmax(0,1fr) auto}#rails{height:38px}}
+@media(min-width:1181px) and (max-width:1579px) and (max-height:480px){#menu{height:34px}#menu button{height:34px}}
+@media(max-width:720px){#rails{display:none}}

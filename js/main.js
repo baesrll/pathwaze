@@ -51,7 +51,8 @@ async function start() {
   const busLive = () => !!busFeed && now() - busFeedAt < 150, onBus = () => !!buses && !stream.on() && (sys === 'BUS' || tracked?.sys === 'BUS'); // worked out only while someone is looking at them
   const njLive = () => !!njFeed && now() - njFeedAt < 150;
   const APP = !!globalThis.Capacitor, WEB = /^https?:$/.test(location.protocol) && !APP && (() => { try { return self === self.top; } catch { return false; } })(); // WEB: the address bar is ours. Apps and previews have the same pages without addresses
-  const query = new URLSearchParams(location.search), asked0 = query.get('station') || query.get('platform'), first = WEB && find(location.pathname) || { sys: 'ALL', name: 'home' };
+  const query = new URLSearchParams(location.search), asked0 = query.get('station') || query.get('platform'), leftAt = (() => { try { return !WEB && RAIL.find(p => p.sys === localStorage.getItem('pathwaze-page'))?.sys; } catch {} })(), // with no address to go by, an app opens where it was left
+    first = WEB && find(location.pathname) || { sys: leftAt || 'ALL', name: 'home' };
   let sys = asked0 && first.sys === 'ALL' ? 'PATH' : first.sys; const far = () => sys === 'WDW'; // the page: a railroad, or ALL. And whether that is the one in Florida
   const shows = s => { s ||= 'PATH'; return far() ? s === 'WDW' : sys === 'ALL' || stream.on() ? s !== 'WDW' && s !== 'BUS' : s === sys; }; // does this page show that railroad?
   let wanted = asked0 ? { station: asked0, platform: query.has('platform') } : query.has('line') ? { line: query.get('line') } : null; // what the address asks for, until its railroad has loaded
@@ -179,7 +180,7 @@ async function start() {
   const lineSlug = l => slug(LINES[l].sys === 'SUB' || LINES[l].sys === 'BUS' ? LINES[l].badge : LINES[l].name), firstKey = (m, v) => [...m].find(x => x[1] === v)?.[0];
   let noted = '', stay = false, streaming = query.has('stream'); // the page in the address, whether to rewrite it instead of adding one, and an address that opens the stream
   function note() { // the address, title and Back button follow what is open
-    if (stream.on() || streaming || wanted) return; const { name } = mode, sub = name === 'report' ? 'reports' : name, st = { sys, name, id: mode.id, line: mode.line, train: name === 'train' ? tracked?.id : undefined }, key = JSON.stringify(st);
+    if (stream.on() || streaming || wanted) return; if (!WEB) try { localStorage.setItem('pathwaze-page', sys); } catch {} const { name } = mode, sub = name === 'report' ? 'reports' : name, st = { sys, name, id: mode.id, line: mode.line, train: name === 'train' ? tracked?.id : undefined }, key = JSON.stringify(st);
     document.title = name === 'station' ? `${ST[mode.id].name}, ${NAME[ST[mode.id].sys || 'PATH']} · Pathwaze` : name === 'line' ? `${LINES[mode.line].name}, ${NAME[sysOf(mode.line)]} · Pathwaze` : heading(sys, sub); if (key === noted) return;
     const more = name === 'station' ? `?station=${slugsOf(sys).get(mode.id)}` : name === 'line' ? `?line=${lineSlug(mode.line)}` : '';
     try { history[stay || !noted ? 'replaceState' : 'pushState'](st, '', WEB ? `/${address(sys, sub)}${more}` : undefined); } catch {} noted = key; hash = '';
@@ -242,7 +243,7 @@ async function start() {
   const follow2 = e => { // a link to one of our pages opens in place, unless a new tab was asked for
     const a = e.target.closest('a[data-sys]'); if (!a || WEB && (e.ctrlKey || e.metaKey || e.shiftKey || e.button)) return false; e.preventDefault(); visit(a.dataset.sys, a.dataset.part || 'home'); return true;
   };
-  $('rails').addEventListener('click', follow2);
+  $('top').addEventListener('click', follow2);
   const railroads = running => { // the start page's list
     const n = {}; for (const x of running) n[x.sys || 'PATH'] = (n[x.sys || 'PATH'] || 0) + 1; const L = { PATH: !!live.length, SUB: subLive(), NJT: njLive(), MN: mnLive() }, bell = {}; for (const a of every()) bell[a.of] = (bell[a.of] || 0) + 1;
     const say = { BUS: 'Hudson County, Newark and Manhattan', WDW: `${mono ? `${n.WDW || 'None'} running` : 'Walt Disney World'}, estimated` }, C1 = { PATH: '#4d92fb', SUB: '#ee352e', NJT: '#f7941d', BUS: '#7b4fc9', MN: '#0b4aa8', WDW: '#1f9d8f' };

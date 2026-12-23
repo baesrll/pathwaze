@@ -17,9 +17,17 @@
 </head>
 <body>
 <header id="top">
-  <h1 id="brand"><svg viewBox="12 1.5 45 61.5" aria-hidden="true"><g fill="none" stroke-width="7.4" stroke-linecap="round"><path d="M16 59V24a18.4 18.4 0 1 1 18.4 18.4" stroke="#ff9900"/><path d="M24.6 59V24a9.8 9.8 0 1 1 9.8 9.8" stroke="#4d92fb"/></g><circle cx="34.4" cy="24" r="4.4" fill="currentColor"/></svg>pathwaze</h1>
+  <h1 id="brand"><a href="./" data-sys="ALL" aria-label="Pathwaze, all trains"><svg viewBox="12 1.5 45 61.5" aria-hidden="true"><g fill="none" stroke-width="7.4" stroke-linecap="round"><path d="M16 59V24a18.4 18.4 0 1 1 18.4 18.4" stroke="#ff9900"/><path d="M24.6 59V24a9.8 9.8 0 1 1 9.8 9.8" stroke="#4d92fb"/></g><circle cx="34.4" cy="24" r="4.4" fill="currentColor"/></svg>pathwaze</a></h1>
+  <nav id="rails" aria-label="Railroads">
+    <a href="./" data-sys="ALL">All trains</a>
+    <a href="path" data-sys="PATH">PATH</a>
+    <a href="subway" data-sys="SUB">Subway</a>
+    <a href="nj-transit" data-sys="NJT">NJ Transit</a>
+    <a href="buses" data-sys="BUS">Buses</a>
+    <a href="metro-north" data-sys="MN">Metro-North</a>
+    <a href="monorail" data-sys="WDW">Monorail</a>
+  </nav>
   <nav id="menu" aria-label="Pages">
-    <button data-go="home" aria-current>Lines</button>
     <button data-go="alerts">Alerts</button>
     <button data-go="reports">Reports</button>
     <button data-go="about">About</button>
@@ -31,15 +39,6 @@
   </div>
   <button id="plan" data-go="trip">Plan a trip</button>
 </header>
-<nav id="rails" aria-label="Railroads">
-  <a href="./" data-sys="ALL">All trains</a>
-  <a href="path" data-sys="PATH">PATH</a>
-  <a href="subway" data-sys="SUB">Subway</a>
-  <a href="nj-transit" data-sys="NJT">NJ Transit</a>
-  <a href="buses" data-sys="BUS">Buses</a>
-  <a href="metro-north" data-sys="MN">Metro-North</a>
-  <a href="monorail" data-sys="WDW">Monorail</a>
-</nav>
 <div id="ticker"><span id="news"></span><span id="date"></span></div>
 <main id="stage">
   <canvas id="map" tabindex="0" aria-label="3D map of the trains. Drag to move, scroll to zoom, arrow keys also work."></canvas>
