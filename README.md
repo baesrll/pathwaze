@@ -164,12 +164,12 @@ The audio isn't played inside Pathwaze.
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
 - `js/pages.js` the pages and their addresses
 - `js/monorail.js` and `js/disbus.js` Disney's monorails and buses, `js/waits.js` the ride waits
-- `js/njt.js` NJ Transit's trains and light rail, `js/bus.js` its buses, `js/njcars.js` what they look like, `relay.js` the login for its live feeds
+- `js/njt.js` NJ Transit's trains and light rail, `js/bus.js` its buses, `js/njcars.js` what the trains and buses look like, `js/lightrail.js` the light rail cars, `relay.js` the login for its live feeds
 - `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay and the reports, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps
 - `js/cars.js` draws PATH's trains after its PA-5 cars, or the retired PA-4, PA-1 to PA-3 and Hudson Tubes cars if you pick them, with each train's destination on the sign, and Metro-North's M7A, M8 and coaches
-- `js/models.js` draws Metro-North's blue locomotive and the Disney monorail. Every Metro-North train gets a locomotive in front unless **Real mix** is picked
+- `js/models.js` draws Metro-North's blue locomotive and `js/monotrain.js` the Disney monorail. Every Metro-North train gets a locomotive in front unless **Real mix** is picked
 - `logo.svg`, `icon.png` logo and home screen icon
 - `js/feeds.js` the live feeds' addresses, shared by the relay and the apps
 - `vendor/` three.js 0.185 (MIT), Inter and Barlow Condensed fonts (OFL)

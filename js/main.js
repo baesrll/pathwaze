@@ -699,7 +699,7 @@ async function start() {
   $('air-go').onclick = () => goStream();
 
   /* ---------- map controls ---------- */
-  const zoom = f => { goal.dist = Math.min(420000, Math.max(130, goal.dist * f)); };
+  const zoom = f => { goal.dist = Math.min(420000, Math.max(55, goal.dist * f)); };
   const pitch = p => { goal.pitch = Math.min(1.38, Math.max(0, p)); $('tilt').setAttribute('aria-pressed', goal.pitch > .1); };
   $('in').onclick = () => zoom(.6); $('out').onclick = () => zoom(1.65);
   $('north').onclick = () => { view.yaw = Math.atan2(Math.sin(view.yaw), Math.cos(view.yaw)); goal.yaw = 0; };
@@ -728,11 +728,12 @@ async function start() {
   });
   const lift = e => { if (!P.delete(e.pointerId)) return; two = null; if (!P.size) map.classList.remove('drag'); if (e.type === 'pointerup' && moved < 7 && !P.size) tap(...XY(e)); };
   map.addEventListener('pointerup', lift); map.addEventListener('pointercancel', lift); map.addEventListener('contextmenu', e => e.preventDefault());
-  map.addEventListener('wheel', e => {
+  const wheel = e => {
     e.preventDefault(); if (plat) return scene.stroll(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 16 : e.deltaY)) * .06);
     const f = Math.exp(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 16 : e.deltaY)) * (e.ctrlKey ? .01 : .0035)), p = scene.pick(...XY(e)), d = goal.dist; zoom(f);
     if (p && !lock) { const k = 1 - goal.dist / d; goal.x += (p.x - goal.x) * k; goal.y += (p.y - goal.y) * k; clampXY(); }
-  }, { passive: false });
+  };
+  for (const el of [map, $('labels')]) el.addEventListener('wheel', wheel, { passive: false }); // over a label too
   map.addEventListener('keydown', e => {
     if (plat) { const f = { ArrowLeft: () => scene.look(-.12, 0), ArrowRight: () => scene.look(.12, 0), ArrowUp: () => scene.stroll(-4), ArrowDown: () => scene.stroll(4) }[e.key]; if (f) { e.preventDefault(); f(); } return; }
     const s = goal.dist * .08, c = Math.cos(goal.yaw), n = Math.sin(goal.yaw), mv = (x, y) => { unlock(); goal.x += (x * c - y * n) * s; goal.y += (x * n + y * c) * s; clampXY(); };

@@ -1,9 +1,10 @@
 import { LINES } from './trains.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { locomotive, monorailCar, drawings as models, face } from './models.js';
+import { locomotive, drawings as models, face } from './models.js';
+import { monorailCar, monorailArt } from './monotrain.js';
 // What the trains look like: car shapes one unit long, wide and tall, wearing drawings of the real thing. PATH runs PA-5
 // cars, and can be shown as the retired types it ran before. Metro-North runs M7A cars on the Hudson and Harlem Lines, M8 cars on the New Haven Line, and coaches with a
-// locomotive past the end of the electric track. The locomotive and the monorail are in models.js.
+// locomotive past the end of the electric track. The locomotive is in models.js and the monorail in monotrain.js.
 
 // Cross-section from the bottom right round to the bottom left, as [across, up].
 const BOXY = [[.40, 0], [.40, .13], [.5, .15], [.5, .79], [.455, .90], [.33, .965], [0, 1], [-.33, .965], [-.455, .90], [-.5, .79], [-.5, .15], [-.40, .13], [-.40, 0]];
@@ -161,15 +162,22 @@ function drawings() {
 
 // aLook: line colour, and the kind of car, from KINDS. The subway's badge number goes where PATH's destination does
 // aPart: 1 for the front of the train, -1 for the back, 0 between; the car's real length in metres; and PATH's destination, from SIGNS
+// A wet shine: sky and ground mirrored in the paint, more in glass and at a glancing angle, and a glint of the sun
+export const GLOSS = `vec3 gloss(vec3 lit,vec3 paint,vec3 n,vec3 v,float night,float self){
+        n=normalize(n); v=normalize(v); if(dot(n,v)<0.) n=-n; vec3 r=reflect(-v,n), sun=normalize(vec3(-.5,1.,.6)); float edge=pow(1.-max(0.,dot(n,v)),4.), glass=1.-smoothstep(.10,.34,max(paint.r,max(paint.g,paint.b)));
+        vec3 day=mix(mix(vec3(.40,.39,.36),vec3(.93,.95,.97),smoothstep(-.10,.04,r.y)),vec3(.42,.63,.90),smoothstep(.04,.75,r.y)), dark=mix(vec3(.10,.10,.13),mix(vec3(.30,.27,.30),vec3(.06,.08,.16),smoothstep(.0,.5,r.y)),smoothstep(-.10,.04,r.y));
+        float much=mix(mix(.05,.42,edge),mix(.13,.75,edge),glass)*(1.-self); return mix(lit,mix(day,dark,night),much)+vec3(1.,.97,.9)*pow(max(0.,dot(r,sun)),90.)*mix(.55,.12,night)*(1.-self); }`;
 export function carMaterial(C) {
   const { fronts, sides, signs, badges, art, lights } = drawings();
+  const [mono, monoLit] = monorailArt();
   return new THREE.ShaderMaterial({
-    uniforms: { uPlain: { value: 0 }, uNight: { value: 0 }, uBody: { value: C('#ffffff') }, uFronts: { value: fronts }, uSides: { value: sides }, uSigns: { value: signs }, uBadges: { value: badges }, uArt: { value: art }, uLights: { value: lights } }, transparent: true, side: THREE.DoubleSide, // transparent only so it is painted after the lines
-    vertexShader: `attribute vec4 aLook; attribute vec3 aPart; attribute float aOpen; attribute vec3 aArt; varying vec3 vP,vN,vW,vC,vA; varying float vK,vE,vL,vT,vO;
-      void main(){ vP=position; vN=normal; vC=aLook.rgb; vK=aLook.a; vE=aPart.x; vL=aPart.y; vT=aPart.z; vO=aOpen; vA=aArt;
+    uniforms: { uMono: { value: mono }, uMonoLit: { value: monoLit }, uPlain: { value: 0 }, uNight: { value: 0 }, uBody: { value: C('#ffffff') }, uFronts: { value: fronts }, uSides: { value: sides }, uSigns: { value: signs }, uBadges: { value: badges }, uArt: { value: art }, uLights: { value: lights } }, transparent: true, side: THREE.DoubleSide, // transparent only so it is painted after the lines
+    vertexShader: `attribute vec4 aLook; attribute vec3 aPart; attribute float aOpen; attribute vec3 aArt; varying vec3 vP,vN,vW,vC,vA,vV; varying float vK,vE,vL,vT,vO;
+      void main(){ vP=position; vV=cameraPosition-(instanceMatrix*vec4(position,1.)).xyz; vN=normal; vC=aLook.rgb; vK=aLook.a; vE=aPart.x; vL=aPart.y; vT=aPart.z; vO=aOpen; vA=aArt;
         mat3 m=mat3(instanceMatrix); vec3 s=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])); vW=normalize(m*(normal/s));
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float uPlain,uNight; uniform vec3 uBody; uniform sampler2D uFronts,uSides,uSigns,uBadges,uArt,uLights; varying vec3 vP,vN,vW,vC,vA; varying float vK,vE,vL,vT,vO;
+    fragmentShader: `uniform float uPlain,uNight; uniform vec3 uBody; uniform sampler2D uFronts,uSides,uSigns,uBadges,uArt,uLights,uMono,uMonoLit; varying vec3 vP,vN,vW,vC,vA,vV; varying float vK,vE,vL,vT,vO;
+      ${GLOSS}
       float box(vec2 p,vec2 c,vec2 h){ vec2 d=abs(p-c)-h, w=fwidth(p)+1e-4; return (1.-smoothstep(-w.x,w.x,d.x))*(1.-smoothstep(-w.y,w.y,d.y)); }
       void main(){
         float y=vP.y, z=vP.z, x=vP.x, k=floor(vK+.5); bool path=k<.5, old=k>5.5, blunt=path||old, tubes=k==8., sub=k>8.5, coach=k==2.||k==5., wired=k==4.; float self=0., front=0., ink=1.;
@@ -178,7 +186,10 @@ export function carMaterial(C) {
         vec3 tf=texture2D(uFronts,vec2((mod(k,3.)+fc.x)/3.,(3.-floor(k/3.)+fc.y)/4.)).rgb, ts=texture2D(uSides,vec2(sc.x,(10.-k+sc.y)/11.)).rgb; float tg=texture2D(uSigns,vec2(su.x,(4.-min(4.,floor(vT+.5))+clamp(su.y,.03,.97))/5.)).r;
         vec3 steel=vec3(.78,.80,.84), dark=vec3(.09,.10,.13), warm=vec3(1.,.86,.58), c=steel, lamp=vec3(0.);
         bool wrap=path&&vE!=0.&&x>.482&&y>.46;                                                                                  // PATH's blue runs a little way round the corner
-        if(vA.z>.5){                                                                                                            // the locomotive and the monorail: straight from their own drawing
+        if(k==11.){                                                                                                            // the monorail
+          vec3 what=texture2D(uMonoLit,vA.xy).rgb; c=texture2D(uMono,vA.xy).rgb; c=mix(c,c*vC,what.b); self=what.r*uNight*.9; c=mix(c,mix(c,warm,.80),self); front=.8;
+          if(vE!=0.) lamp+=(vE>0.?vec3(1.,.93,.74):vec3(.95,.07,.05))*what.g*mix(.75,1.15,uNight);
+        } else if(vA.z>.5){                                                                                                            // the locomotive: straight from its own drawing
           vec3 what=texture2D(uLights,vA.xy).rgb; if(vA.z>1.5){ ink=what.r; if(ink<.03) discard; what=vec3(0.); } c=texture2D(uArt,vA.xy).rgb; c=mix(c,c*vC,what.b); float win=what.r; self=win*uNight*.9; c=mix(c,mix(c,warm,.80),self); front=k==3.&&x>.4?.8:.62;
           if(vE!=0.) lamp+=(vE>0.?vec3(1.,.93,.74):vec3(.95,.07,.05))*what.g*mix(.75,1.15,uNight);
         } else if(wired&&y>1.001) c=vec3(.20,.22,.26);                                                                                // pantograph
@@ -201,7 +212,7 @@ export function carMaterial(C) {
           if(!wrap&&!tubes) c=mix(c,vec3(.55,.57,.61)*(.88+.18*step(.5,fract(x*70.))),box(vec2(abs(x),z),vec2(.27,0.),vec2(.085,.2)));
         } else c=mix(steel*.6,dark,step(abs(z),.2)*step(.15,y)*step(y,.78));                                                   // between cars
         float sun=max(0.,dot(normalize(vW),normalize(vec3(-.5,1.,.6)))), shade=mix(.60+.48*sun,.50+.40*sun,uNight); shade=mix(shade,max(shade,mix(1.02,.80,uNight)),front);
-        vec3 near=mix(c*shade,c,self)+lamp, far=(vN.y>.35&&abs(z)<.31)?vC:uBody;                                                // from a distance: a plain bar in the line's colour
+        vec3 near=mix(c*shade,c,self)+lamp; if(k==11.) near=gloss(near,c,vW,vV,uNight,self); vec3 far=(vN.y>.35&&abs(z)<.31)?vC:uBody;                                                // from a distance: a plain bar in the line's colour
         gl_FragColor=vec4(mix(near,far,uPlain),(y>1.001?1.-uPlain:1.)*ink);
       }`,
   });

@@ -6,7 +6,7 @@ const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0))
 // What each train is drawn as: its engine, its coaches and how many vehicles. NJ Transit doesn't say which train gets which, so this is a guess from what usually runs where.
 function stock(line, no, cars) {
   const h = hash(no || line) % 10, arrow = { eng: null, car: 'ARROW' };
-  if (/HBLR|NLR|RVLN/.test(line)) return { eng: null, car: 'TRAM', cars }; if (line === 'NJ_PRIN') return { ...arrow, cars };
+  if (/HBLR|NLR|RVLN/.test(line)) return { eng: null, car: line === 'NJ_RVLN' ? 'RIVER' : 'TRAM', cars }; if (line === 'NJ_PRIN') return { ...arrow, cars };
   if (line === 'NJ_NEC') return h < 2 ? { ...arrow, cars } : { eng: 'ALP', car: 'MULTI', cars: cars + (h > 6 ? 2 : 0) };
   if (line === 'NJ_GLAD') return h < 6 ? { ...arrow, cars } : { eng: 'ALP', car: 'COMET', cars };
   if (line === 'NJ_MNE') return { eng: 'ALP', car: h < 6 ? 'MULTI' : 'COMET', cars }; if (line === 'NJ_NJCL') return { eng: h < 8 ? 'ALP' : 'GP', car: 'MULTI', cars };
