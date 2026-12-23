@@ -153,6 +153,7 @@ The audio isn't played inside Pathwaze.
 - Tunnel depths are approximate, and drawn seven times deeper than life.
 - Metro-North buses are left out, so the Waterbury Branch is empty while buses replace its trains. The Port Jervis and Pascack Valley lines are under NJ Transit, which runs them.
 - NJ Transit's bus tab has 94 of its 263 routes: Hudson County, Newark, and the buses between Hudson County and Manhattan. Trip plans use trains only.
+- NJ Transit's trains carry their numbers from its timetable: on the map, in lists, in the stream, and in the search box (`3874`). Its light rail has no numbers.
 - Which engine and coaches an NJ Transit train has is a guess: NJ Transit doesn't publish it. Its light rail and buses are drawn as one kind each.
 - Subway tunnels are all drawn at the same depth. Where they run comes from OpenStreetMap.
 - Service alerts need the relay. Without it, the panel links to PATH's alerts page.

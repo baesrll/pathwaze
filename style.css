@@ -45,7 +45,7 @@ h1,h2{font-family:var(--head);font-weight:700;letter-spacing:-.01em}
 #labels button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;pointer-events:auto;text-align:left;padding:3px 5px;border-radius:7px;font-weight:600;font-size:14px;line-height:1.2;color:var(--mi);text-shadow:0 0 2px var(--mh),0 0 3px var(--mh),0 0 6px var(--mh)}
 #labels button.on{background:var(--mi);color:var(--mh);text-shadow:none}
 #labels .pill{padding:6px 11px;border-radius:8px;background:var(--c1);color:var(--on);text-shadow:none;font-size:13px}
-.pill small{font-size:13px;font-weight:500}#labels .pill.on{background:var(--mi);color:var(--mh)}
+.pill small{font-size:13px;font-weight:500}#labels .pill.mini{padding:2px 6px;border-radius:6px;font-size:12px;font-variant-numeric:tabular-nums}#labels .pill.on{background:var(--mi);color:var(--mh)}
 #labels i{font:600 19px/1.2 var(--head);color:#5a5a52;text-shadow:0 0 4px var(--mh)}#labels i.river{color:#28597a}#labels i.far{font-size:23px}
 .night #labels i{color:#c3c9ea}.night #labels i.river{color:#8fa6ee}
 #labels .own:not(.on){color:color-mix(in srgb,var(--own) 82%,#000)}.night #labels .own:not(.on){color:color-mix(in srgb,var(--own) 45%,#fff)}
