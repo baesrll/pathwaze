@@ -1,8 +1,9 @@
 import { LINES } from './trains.js';
 import * as THREE from '../vendor/three.module.min.js';
+import { locomotive, monorailCar, drawings as models, face } from './models.js';
 // What the trains look like: car shapes one unit long, wide and tall, wearing drawings of the real thing. PATH runs PA-5
 // cars, and can be shown as the retired types it ran before. Metro-North runs M7A cars on the Hudson and Harlem Lines, M8 cars on the New Haven Line, and coaches with a
-// locomotive past the end of the electric track.
+// locomotive past the end of the electric track. The locomotive and the monorail are in models.js.
 
 // Cross-section from the bottom right round to the bottom left, as [across, up].
 const BOXY = [[.40, 0], [.40, .13], [.5, .15], [.5, .79], [.455, .90], [.33, .965], [0, 1], [-.33, .965], [-.455, .90], [-.5, .79], [-.5, .15], [-.40, .13], [-.40, 0]];
@@ -15,7 +16,7 @@ function hull(rings, HULL = BOXY, boxes = []) { // rings: [x, width, height abov
     quad([x1, y0, w], [x1, y0, -w], [x1, y1, -w], [x1, y1, w]); quad([x0, y1, w], [x1, y1, w], [x1, y1, -w], [x0, y1, -w]);
     quad([x0, y0, w], [x1, y0, w], [x1, y1, w], [x0, y1, w]); quad([x1, y0, -w], [x0, y0, -w], [x0, y1, -w], [x1, y1, -w]);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aArt', new THREE.Float32BufferAttribute(new Float32Array(v.length), 3)); g.computeVertexNormals(); return g;
 }
 // Boxes for a raised pantograph: the arm that takes power from the overhead wire
 const PANTO = [[-.075, .075, 1, 1.015, .20], [-.05, -.042, 1.015, 1.16, .02], [.042, .05, 1.015, 1.16, .02], [-.05, .05, 1.15, 1.165, .02], [-.008, .008, 1.165, 1.19, .30]];
@@ -25,14 +26,11 @@ export const KINDS = { PA5: 0, M7A: 1, COACH: 2, LOCO: 3, M8: 4, COACH_CT: 5, PA
 // PA-1 to PA-3: the sides lean out to a waistline, then in again
 const HEX = [[.40, 0], [.40, .13], [.465, .15], [.5, .44], [.425, .86], [.30, .955], [0, 1], [-.30, .955], [-.425, .86], [-.5, .44], [-.465, .15], [-.40, .13], [-.40, 0]];
 const BLUNT = [[-.5, 1, 1], [.491, 1, 1], [.5, .97, .985]], BUMPER = [[.49, .507, .10, .165, .47], [.49, .52, .045, .095, .075]];
-// The monorail: a smooth tube that hangs over the sides of its beam, with a long sloping nose
-const TUBE = [[.40, 0], [.47, .05], [.5, .16], [.5, .60], [.475, .78], [.40, .91], [.26, .98], [0, 1], [-.26, .98], [-.40, .91], [-.475, .78], [-.5, .60], [-.5, .16], [-.47, .05], [-.40, 0]];
-const NOSE = [[-.5, 1, 1], [-.02, 1, 1], [.12, .99, .97], [.24, .96, .88], [.34, .90, .75], [.42, .81, .59], [.47, .70, .45], [.5, .56, .33]];
 export const carShapes = () => [
-  hull(FLAT), hull(M7), hull([[-.5, 1, 1], [.30, 1, 1], [.40, .98, .93], [.475, .9, .62], [.5, .82, .5]]),
+  hull(FLAT), hull(M7), locomotive(),
   hull(FLAT, PA5), hull(BLUNT, PA5, BUMPER), // with its bumper and coupler
   hull(FLAT, BOXY, PANTO), hull(BLUNT, BOXY, BUMPER), hull(FLAT, HEX), hull(BLUNT, HEX, BUMPER),
-  hull(FLAT, TUBE), hull(NOSE, TUBE),
+  monorailCar(false), monorailCar(true),
 ];
 
 /* The fronts and sides, drawn once: fronts are 640 x 585, sides 1550 x 259 from the shoulder down, whatever the car's real length */
@@ -41,7 +39,7 @@ function picture(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
-const PATH_BLUE = '#1556d6', BLUE = '#0b4aa8', RED = '#c8102e', STEEL = '#c3c7cc', RIM = '#8d9299', GLASS = '#1a1f27', SHINE = '#2b333f';
+const PATH_BLUE = '#1556d6', ROYAL = '#2339d6', BLUE = '#0b4aa8', RED = '#c8102e', STEEL = '#c3c7cc', RIM = '#8d9299', GLASS = '#1a1f27', SHINE = '#2b333f';
 const block = (g, x, y, w, h, r, fill, line, lw = 4) => { g.beginPath(); g.roundRect(x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } };
 const poly = (g, pts, fill, line, lw = 4) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.lineJoin = 'round'; g.stroke(); } };
 const ring = (g, x, y, r, fill, line, lw = 4) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } };
@@ -73,18 +71,12 @@ const FRONTS = [
   })),
 ];
 const coachFront = c => g => { // the end coach, which has a cab for when the locomotive pushes
-  g.fillStyle = '#c4c8cc'; g.fillRect(0, 0, 640, 585); g.fillStyle = '#b4b9be'; for (let y = 350; y < 540; y += 14) g.fillRect(0, y, 640, 3); g.fillStyle = c; g.fillRect(0, 108, 640, 178);
+  g.fillStyle = '#e6e7e5'; g.fillRect(0, 0, 640, 585); g.fillStyle = '#cfd1d0'; for (let y = 350; y < 540; y += 14) g.fillRect(0, y, 640, 3); g.fillStyle = c; g.fillRect(0, 108, 640, 178);
   both(g, 640, () => { block(g, 44, 128, 148, 138, 16, GLASS, '#e3e5e8', 7); poly(g, [[62, 254], [108, 138], [140, 138], [94, 254]], SHINE); ring(g, 74, 62, 17, '#8a1f1f', '#8d9299', 5); ring(g, 102, 482, 30, '#8d939b', '#5f656d', 5); });
   block(g, 206, 40, 228, 545, 30, '#4b5159'); steelDoor(g, 232, 70, 176, 515); block(g, 268, 112, 104, 150, 14, GLASS, '#8d9299', 6); poly(g, [[282, 250], [312, 124], [332, 124], [302, 250]], SHINE); // the gangway frame round the door
   block(g, 262, 10, 116, 52, 22, '#2a2f37', '#8d9299', 4); g.fillStyle = '#30353d'; g.fillRect(0, 548, 206, 37); g.fillRect(434, 548, 206, 37);
 };
-FRONTS[2] = coachFront(BLUE); FRONTS[5] = coachFront(RED);
-FRONTS[3] = g => { // locomotive
-  g.fillStyle = '#ccd0d5'; g.fillRect(0, 0, 640, 585); g.fillStyle = BLUE; g.fillRect(0, 284, 640, 301); g.fillStyle = RED; g.fillRect(0, 272, 640, 14);
-  poly(g, [[40, 126], [600, 126], [622, 262], [18, 262]], '#0e1116'); both(g, 640, () => { poly(g, [[60, 142], [308, 142], [308, 246], [40, 246]], GLASS, '#343b46', 4); poly(g, [[110, 240], [168, 148], [206, 148], [150, 240]], SHINE); block(g, 60, 440, 108, 76, 18, '#12151a', '#d5d8dc', 5); });
-  block(g, 256, 42, 128, 54, 24, '#2a2f37', '#8d9299', 4); g.fillStyle = '#2b3038'; g.fillRect(0, 540, 640, 45);
-};
-
+FRONTS[2] = coachFront(ROYAL); FRONTS[5] = coachFront(RED);
 // PATH's retired cars. Their colours, materials and doors are on record; the smaller details are a best guess.
 const oldFront = (body, trim, glass, o) => g => {
   g.fillStyle = body; g.fillRect(0, 0, 640, 585); const shine = o.lit ? '#a3b1ba' : SHINE;
@@ -122,18 +114,18 @@ const electric = stripe => g => { // two wide doors a side, a long row of window
   base(g, 190); if (stripe) { g.fillStyle = stripe; g.fillRect(0, 146, 1550, 26); g.fillStyle = '#eef0f2'; g.fillRect(0, 175, 1550, 5); }
   for (let i = 0; i < 7; i++) pane(g, 436 + i * 97.5, 56, 86, 76); both(g, 1550, () => { pane(g, 60, 56, 76, 76); pane(g, 150, 56, 76, 76); pane(g, 240, 56, 62, 76); }); for (const x of [372, 1178]) doors(g, x, 52);
 };
-const coach = band => g => { base(g, 160); g.fillStyle = band; g.fillRect(0, 44, 1550, 100); for (let i = 0; i < 15; i++) pane(g, 172 + i * 81, 58, 70, 70, '#cfd3d8', 9); for (const x of [92, 1458]) doors(g, x, 34); };
+const coach = band => g => { // white, with the windows in a band of colour
+  const f = g.createLinearGradient(0, 0, 0, 259); f.addColorStop(0, '#f3f3f1'); f.addColorStop(.6, '#e6e7e5'); f.addColorStop(1, '#cfd1d0'); g.fillStyle = f; g.fillRect(0, 0, 1550, 259); g.fillStyle = '#c3c6c7'; for (let y = 176; y < 246; y += 14) g.fillRect(0, y, 1550, 2); g.fillRect(0, 26, 1550, 2.5);
+  g.fillStyle = band; g.fillRect(0, 62, 1550, 92); for (let i = 0; i < 14; i++) pane(g, 172 + i * 78, 72, 70, 58, '#0d1230', 7); ring(g, 1290, 100, 17, '#fff'); g.fillStyle = band; g.font = 'italic 900 15px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('MTA', 1290, 101); g.fillStyle = '#fff'; g.font = '700 19px Arial, Helvetica, sans-serif'; g.textAlign = 'left'; g.fillText('Metro-North', 1313, 93, 96); g.fillText('Railroad', 1313, 113, 96);
+  for (const x of [92, 1458]) { block(g, x - 36, 34, 72, 226, 4, '#dfe0de', '#8a8f96', 4); block(g, x - 20, 62, 40, 74, 8, GLASS, '#8a8f96', 4); g.fillStyle = '#8a8f96'; g.fillRect(x - 1, 140, 2, 118); }
+};
 const SIDES = [
   g => {
     base(g, 150); for (const x of [294, 775, 1256]) doors(g, x, 74);
     for (const x of [534, 1016]) { pane(g, x - 138, 58, 104, 78); pane(g, x + 34, 58, 104, 78); block(g, x - 26, 60, 52, 58, 4, PATH_BLUE); mark(g, x - 19, 68, .26); } pane(g, 66, 58, 110, 78); pane(g, 1374, 58, 110, 78);
   },
-  electric(), coach(BLUE),
-  g => { // locomotive, its nose on the right: silver above, blue below, a red line between them
-    g.fillStyle = '#ccd0d5'; g.fillRect(0, 0, 1550, 259); poly(g, [[0, 150], [1010, 150], [1190, 96], [1550, 96], [1550, 259], [0, 259]], BLUE); g.strokeStyle = RED; g.lineWidth = 11; g.lineJoin = 'round'; g.beginPath(); g.moveTo(0, 146); g.lineTo(1008, 146); g.lineTo(1188, 92); g.lineTo(1550, 92); g.stroke();
-    for (const [x, w] of [[70, 250], [360, 330], [730, 210]]) { block(g, x, 30, w, 92, 6, '#8d939b', '#747a83', 4); g.fillStyle = '#565c65'; for (let y = 40; y < 116; y += 11) g.fillRect(x + 10, y, w - 20, 5); }
-    block(g, 1130, 34, 74, 226, 6, null, '#5f656d', 4); pane(g, 1228, 30, 86, 56, '#d5d8dc');
-  },
+  electric(), coach(ROYAL),
+  () => {}, // the locomotive has its own drawing
   electric(RED), coach(RED),
   g => { // PA-4: stainless steel, three doors a side
     base(g, 150); for (const x of [270, 775, 1280]) doors(g, x, 74); for (const x of [522, 1028]) for (const o of [-152, 8]) pane(g, x + o, 54, 144, 84); pane(g, 50, 54, 126, 84); pane(g, 1374, 54, 126, 84);
@@ -154,70 +146,63 @@ const SIDES = [
 ];
 // The front of a PATH train as a small picture, for the train picker
 export function portrait(kind, w = 128) {
-  const c = document.createElement('canvas'), h = Math.round(w * .92), g = c.getContext('2d'), hull = SHAPES[kind][1] === 4 ? PA5 : kind === KINDS.PA1 ? HEX : BOXY; c.width = w; c.height = h;
+  const c = document.createElement('canvas'), h = Math.round(w * .92), g = c.getContext('2d'); if (kind === KINDS.LOCO) { c.width = w; c.height = h; const W = h * .74; g.translate((w - W) / 2, 0); face(g, W, h * 1.17); return c.toDataURL(); } const hull = SHAPES[kind][1] === 4 ? PA5 : kind === KINDS.PA1 ? HEX : BOXY; c.width = w; c.height = h;
   g.beginPath(); for (const [z, y] of hull) if (y >= .15) g.lineTo((.5 - z) * w, (1 - (y - .15) / .85) * h); g.closePath(); g.clip(); g.scale(w / 640, h / 585); FRONTS[kind](g);
-  if (kind !== KINDS.TUBES) { g.fillStyle = kind ? '#ffe9b0' : '#ff3a24'; g.font = '700 46px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('PATH', 323, 59, 140); }
+  if (kind !== KINDS.TUBES && kind !== KINDS.M7A) { g.fillStyle = kind ? '#ffe9b0' : '#ff3a24'; g.font = '700 46px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('PATH', 323, 59, 140); }
   return c.toDataURL();
 }
 function drawings() {
   const FW = 640, FH = 585, SW = 2048, SH = 342; // fronts three to a row, sides one above the other
-  const fronts = picture(FW * 3, FH * 4, g => FRONTS.forEach((f, i) => { g.save(); g.translate(i % 3 * FW, (i / 3 | 0) * FH); g.beginPath(); g.rect(0, 0, FW, FH); g.clip(); f(g); g.restore(); }));
+  const fronts = picture(FW * 3, FH * 4, g => FRONTS.forEach((f, i) => { g.save(); g.translate(i % 3 * FW, (i / 3 | 0) * FH); g.beginPath(); g.rect(0, 0, FW, FH); g.clip(); f?.(g); g.restore(); }));
   const sides = picture(SW, SH * 11, g => SIDES.forEach((f, i) => { g.save(); g.translate(0, i * SH); g.beginPath(); g.rect(0, 0, SW, SH); g.clip(); g.scale(SW / 1550, SH / 259); f(g); g.restore(); }));
   const signs = picture(512, 5 * 160, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 512, 800); g.font = '700 118px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; ['WTC', '33 ST', 'HOBOKEN', 'JSQ', 'NEWARK'].forEach((t, i) => g.fillText(t, 256, i * 160 + 84, 480)); });
-  return { fronts, sides, signs, badges: badges() };
+  return { fronts, sides, signs, badges: badges(), ...models() };
 }
 
 // aLook: line colour, and the kind of car, from KINDS. The subway's badge number goes where PATH's destination does
 // aPart: 1 for the front of the train, -1 for the back, 0 between; the car's real length in metres; and PATH's destination, from SIGNS
 export function carMaterial(C) {
-  const { fronts, sides, signs, badges } = drawings();
+  const { fronts, sides, signs, badges, art, lights } = drawings();
   return new THREE.ShaderMaterial({
-    uniforms: { uPlain: { value: 0 }, uNight: { value: 0 }, uBody: { value: C('#ffffff') }, uFronts: { value: fronts }, uSides: { value: sides }, uSigns: { value: signs }, uBadges: { value: badges } }, transparent: true, side: THREE.DoubleSide, // transparent only so it is painted after the lines
-    vertexShader: `attribute vec4 aLook; attribute vec3 aPart; attribute float aOpen; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL,vT,vO;
-      void main(){ vP=position; vN=normal; vC=aLook.rgb; vK=aLook.a; vE=aPart.x; vL=aPart.y; vT=aPart.z; vO=aOpen;
+    uniforms: { uPlain: { value: 0 }, uNight: { value: 0 }, uBody: { value: C('#ffffff') }, uFronts: { value: fronts }, uSides: { value: sides }, uSigns: { value: signs }, uBadges: { value: badges }, uArt: { value: art }, uLights: { value: lights } }, transparent: true, side: THREE.DoubleSide, // transparent only so it is painted after the lines
+    vertexShader: `attribute vec4 aLook; attribute vec3 aPart; attribute float aOpen; attribute vec3 aArt; varying vec3 vP,vN,vW,vC,vA; varying float vK,vE,vL,vT,vO;
+      void main(){ vP=position; vN=normal; vC=aLook.rgb; vK=aLook.a; vE=aPart.x; vL=aPart.y; vT=aPart.z; vO=aOpen; vA=aArt;
         mat3 m=mat3(instanceMatrix); vec3 s=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])); vW=normalize(m*(normal/s));
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float uPlain,uNight; uniform vec3 uBody; uniform sampler2D uFronts,uSides,uSigns,uBadges; varying vec3 vP,vN,vW,vC; varying float vK,vE,vL,vT,vO;
+    fragmentShader: `uniform float uPlain,uNight; uniform vec3 uBody; uniform sampler2D uFronts,uSides,uSigns,uBadges,uArt,uLights; varying vec3 vP,vN,vW,vC,vA; varying float vK,vE,vL,vT,vO;
       float box(vec2 p,vec2 c,vec2 h){ vec2 d=abs(p-c)-h, w=fwidth(p)+1e-4; return (1.-smoothstep(-w.x,w.x,d.x))*(1.-smoothstep(-w.y,w.y,d.y)); }
       void main(){
-        float y=vP.y, z=vP.z, x=vP.x, k=floor(vK+.5); bool path=k<.5, old=k>5.5, blunt=path||old, tubes=k==8., sub=k>8.5, coach=k==2.||k==5., loco=k==3., wired=k==4.; float self=0., front=0.;
+        float y=vP.y, z=vP.z, x=vP.x, k=floor(vK+.5); bool path=k<.5, old=k>5.5, blunt=path||old, tubes=k==8., sub=k>8.5, coach=k==2.||k==5., wired=k==4.; float self=0., front=0., ink=1.;
         // where this is on the drawings of the fronts, the sides and the sign
-        vec2 fu=vec2(.5-z/(blunt?.97:1.),(y-.15)/(blunt?.837:.85)), su=(fu-vec2(.38,.86))/vec2(.25,.08), fc=clamp(fu,.004,.996), sc=clamp(vec2(.5+x*(loco?1.:sign(z)),(y-.15)/.7),.003,.985);
+        vec2 fu=vec2(.5-z/(blunt?.97:1.),(y-.15)/(blunt?.837:.85)), su=(fu-vec2(.38,.86))/vec2(.25,.08), fc=clamp(fu,.004,.996), sc=clamp(vec2(.5+x*sign(z),(y-.15)/.7),.003,.985);
         vec3 tf=texture2D(uFronts,vec2((mod(k,3.)+fc.x)/3.,(3.-floor(k/3.)+fc.y)/4.)).rgb, ts=texture2D(uSides,vec2(sc.x,(10.-k+sc.y)/11.)).rgb; float tg=texture2D(uSigns,vec2(su.x,(4.-min(4.,floor(vT+.5))+clamp(su.y,.03,.97))/5.)).r;
         vec3 steel=vec3(.78,.80,.84), dark=vec3(.09,.10,.13), warm=vec3(1.,.86,.58), c=steel, lamp=vec3(0.);
         bool wrap=path&&vE!=0.&&x>.482&&y>.46;                                                                                  // PATH's blue runs a little way round the corner
-        if(k>10.5){                                                                                                             // the monorail: white, with a stripe in the colour it is named after
-          bool nose=vE!=0.&&x>-.02; float r=nose?1.-smoothstep(.02,.5,x)*.62:1., u=y/r, e=fwidth(y)+.002, side1=smoothstep(.30,.42,abs(vN.z)+(nose?.3:0.));
-          c=vec3(.95,.96,.97); float band=smoothstep(.27-e,.27+e,y)*(1.-smoothstep(.36-e,.36+e,y)); c=mix(c,vC,band*side1); c=mix(c,vec3(.20,.22,.26),1.-smoothstep(.07-e,.07+e,y));
-          float glass=smoothstep(.46-e,.46+e,y)*(1.-smoothstep(.74-e,.74+e,y))*step(.45,abs(vN.z)); if(nose) glass*=1.-smoothstep(.10,.12,x); float post=smoothstep(.004,.009,abs(fract(x*5.+.5)-.5)/5.); glass*=mix(1.,post,.85);
-          float shield=nose&&vN.y>.12&&x>.10?smoothstep(.40,.43,u*(1.-x*.25))*(1.-smoothstep(.93,.96,u))*smoothstep(.13,.15,x)*(1.-smoothstep(.445,.455,x)):0.; shield*=1.-smoothstep(.40,.43,abs(z)/(1.-max(0.,x-.12)*.7)); // the curved windshield
-          float dr=min(abs(abs(x)-.17),9.); if(!nose||x<.0){ float d=(1.-smoothstep(.052,.055,dr))*step(.12,y)*step(y,.80)*step(.45,abs(vN.z)); float seam=d*smoothstep(.046,.050,dr)+d*(1.-smoothstep(.002,.004,dr)); c=mix(c,vec3(.45,.48,.53),min(1.,seam)*.8); }
-          vec3 pane=vec3(.09,.12,.16)+.10*smoothstep(.5,.8,y); c=mix(c,mix(pane,warm,uNight*.92),glass); self=glass*uNight; c=mix(c,pane,shield);
-          if(nose){ vec2 at=vec2(abs(z)-.24,(y-.185)*1.2); float l=length(at*vec2(1.,1.3)), on1=x>.40?1.-smoothstep(.045,.06,l):0.; lamp+=(vE>0.?vec3(1.,.95,.80):vec3(.95,.08,.06))*(on1+(x>.40?.35*uNight*pow(max(0.,1.-l/.3),2.):0.)); }
-          if(vN.y>.9&&!nose) c=mix(c,vec3(.80,.82,.85),step(abs(z),.17));
+        if(vA.z>.5){                                                                                                            // the locomotive and the monorail: straight from their own drawing
+          vec3 what=texture2D(uLights,vA.xy).rgb; if(vA.z>1.5){ ink=what.r; if(ink<.03) discard; what=vec3(0.); } c=texture2D(uArt,vA.xy).rgb; c=mix(c,c*vC,what.b); float win=what.r; self=win*uNight*.9; c=mix(c,mix(c,warm,.80),self); front=k==3.&&x>.4?.8:.62;
+          if(vE!=0.) lamp+=(vE>0.?vec3(1.,.93,.74):vec3(.95,.07,.05))*what.g*mix(.75,1.15,uNight);
         } else if(wired&&y>1.001) c=vec3(.20,.22,.26);                                                                                // pantograph
         else if(blunt&&x>.5005&&y<.17) c=vec3(.33,.35,.39)*(vN.x>.5&&y>.12&&y<.145?.55:1.);                                            // bumper and coupler
-        else if((vE!=0.||loco)&&(blunt?vN.x>(path?.7:.45):vN.x>.12||x>(loco?.44:.4725))){                                                  // the front
+        else if(vE!=0.&&(blunt?vN.x>(path?.7:.45):vN.x>.12||x>.4725)){                                                  // the front
           c=y<.15?dark:tf; if(blunt&&!tubes&&!sub&&all(greaterThan(su,vec2(0.)))&&all(lessThan(su,vec2(1.)))) lamp+=(path?vec3(1.,.16,.07):vec3(1.,.90,.66))*tg;
           if(sub){ vec2 bu=(fu-vec2(.431,.838))/vec2(.138,.15); float n=floor(vT+.5); if(all(greaterThan(bu,vec2(0.)))&&all(lessThan(bu,vec2(1.)))){ vec3 b=texture2D(uBadges,vec2((mod(n,6.)+bu.x)/6.,(4.-floor(n/6.)+bu.y)/5.)).rgb; c=b; lamp+=b*.25*uNight; } }
-          vec2 at=path?vec2(.283,.272):sub?vec2(.375,.292):tubes?vec2(.361,.893):old?vec2(k<6.5?.330:.315,.286):coach?vec2(.34,.30):loco?vec2(.322,.29):vec2(.365,.36), m=blunt?vec2(2.9,3.7):vec2(3.2,4.2);
-          float l=length((vec2(abs(z),y)-at)*m), r=tubes?.11:blunt?.17:.15, up=coach||loco?length((vec2(abs(z),y)-vec2(.045,.90))*m):9.;
-          vec3 h=vE>0.?(path?vec3(1.,.72,.24):vec3(1.,.90,.62)):vec3(.95,.07,.05); front=1.; if(vE>0.) l=min(l,up); if(vE==0.) l=9.;
+          vec2 at=path?vec2(.283,.272):sub?vec2(.375,.292):tubes?vec2(.361,.893):old?vec2(k<6.5?.330:.315,.286):coach?vec2(.34,.30):vec2(.365,.36), m=blunt?vec2(2.9,3.7):vec2(3.2,4.2);
+          float l=length((vec2(abs(z),y)-at)*m), r=tubes?.11:blunt?.17:.15, up=coach?length((vec2(abs(z),y)-vec2(.045,.90))*m):9.;
+          vec3 h=vE>0.?(path?vec3(1.,.72,.24):vec3(1.,.90,.62)):vec3(.95,.07,.05); front=1.; if(vE>0.) l=min(l,up);
           float bulb=1.-smoothstep(r*.7,r,l); c=mix(c,vec3(0.),bulb);
           lamp+=mix(h,vE>0.?vec3(1.,.97,.84):vec3(1.,.30,.24),1.-smoothstep(.0,r*.8,l))*bulb+h*(.42+.35*uNight)*pow(max(0.,1.-l/.60),2.)*(1.-bulb);
         } else if(abs(vN.z)>.72&&y>.145){                                                                                      // the sides
-          float top=max(ts.r,max(ts.g,ts.b)), win=loco?0.:tubes?smoothstep(.36,.52,top):1.-smoothstep(.20,.36,top); c=wrap?vec3(.082,.337,.839):ts; if(wrap) win=0.; c=mix(c,warm,win*uNight*.92); self=win*uNight; c=mix(c,dark,1.-smoothstep(.16,.175,y));
+          float top=max(ts.r,max(ts.g,ts.b)), win=tubes?smoothstep(.36,.52,top):1.-smoothstep(.20,.36,top); c=wrap?vec3(.082,.337,.839):ts; if(wrap) win=0.; c=mix(c,warm,win*uNight*.92); self=win*uNight; c=mix(c,dark,1.-smoothstep(.16,.175,y)); if(coach) front=.5;
           if(vO*z>0.){ float a=abs(x), at=k==7.?abs(a-.223):k==8.?min(a,abs(a-.42)):min(a,abs(a-.31)), w=(k==8.?.036:.044)*abs(vO), e=fwidth(x), in1=(1.-smoothstep(w-e,w+e,at))*step(.17,y)*step(y,.76); vec3 inside=mix(vec3(.52,.50,.47),vec3(1.,.96,.86),smoothstep(.2,.7,y)); inside*=1.-.35*(1.-smoothstep(.0,.004+e,abs(at-.012))); c=mix(c,inside,in1); self=mix(self,1.,in1); } // open doors
         } else if(y<=.16&&abs(vN.x)<.6){                                                                                       // wheels and underframe
           c=vec3(.10,.11,.14); vec2 q=vec2((abs(x)-.34)*vL,(y-.06)*3.8); float two=min(length(q-vec2(-1.1,0.)),length(q-vec2(1.1,0.))); c=mix(vec3(.42,.44,.48),c,smoothstep(.34,.42,two));
         } else if(vN.y>.2||vN.x<.5&&y>.79){                                                                                    // the roof: ribbed steel, air conditioning or fans on top
-          float rib=fract(z*26.), blur=smoothstep(.25,.6,fwidth(z)*26.); c=wrap?vec3(.082,.337,.839):(tubes?vec3(.17,.23,.20):k==7.?vec3(.88,.89,.88):vec3(.77,.79,.82))*(loco?.82:mix(.86+.14*step(.35,rib),.95,blur));
-          if(loco){ float fan=min(min(length(vec2((x+.32)*8.,z*1.4)),length(vec2((x+.12)*8.,z*1.4))),length(vec2((x-.08)*8.,z*1.4))); c=mix(vec3(.16,.17,.20),c,smoothstep(.34,.38,fan)); }
-          else if(!wrap&&!tubes) c=mix(c,vec3(.55,.57,.61)*(.88+.18*step(.5,fract(x*70.))),box(vec2(abs(x),z),vec2(.27,0.),vec2(.085,.2)));
+          float rib=fract(z*26.), blur=smoothstep(.25,.6,fwidth(z)*26.); c=wrap?vec3(.082,.337,.839):(tubes?vec3(.17,.23,.20):k==7.?vec3(.88,.89,.88):vec3(.77,.79,.82))*(mix(.86+.14*step(.35,rib),.95,blur));
+          if(!wrap&&!tubes) c=mix(c,vec3(.55,.57,.61)*(.88+.18*step(.5,fract(x*70.))),box(vec2(abs(x),z),vec2(.27,0.),vec2(.085,.2)));
         } else c=mix(steel*.6,dark,step(abs(z),.2)*step(.15,y)*step(y,.78));                                                   // between cars
         float sun=max(0.,dot(normalize(vW),normalize(vec3(-.5,1.,.6)))), shade=mix(.60+.48*sun,.50+.40*sun,uNight); shade=mix(shade,max(shade,mix(1.02,.80,uNight)),front);
         vec3 near=mix(c*shade,c,self)+lamp, far=(vN.y>.35&&abs(z)<.31)?vC:uBody;                                                // from a distance: a plain bar in the line's colour
-        gl_FragColor=vec4(mix(near,far,uPlain),y>1.001?1.-uPlain:1.);
+        gl_FragColor=vec4(mix(near,far,uPlain),(y>1.001?1.-uPlain:1.)*ink);
       }`,
   });
 }

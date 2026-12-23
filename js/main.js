@@ -204,6 +204,9 @@ async function start() {
   // the kinds of car PATH's trains can be drawn as
   const TYPES = [['PA5', 'PA-5', 'Today', 'Steel with a blue front. Every PATH train running today is one of these.'], ['PA4', 'PA-4', '1986 to 2011', 'Stainless steel, with three doors on each side.'], ['PA1', 'PA-1 to PA-3', '1965 to 2011', 'Painted white, with two doors on each side.'], ['TUBES', 'Hudson Tubes', '1909 to 1967', 'The “black cars” from before PATH. They were really a very dark green.'], ['MIX', 'Mix', 'All four', 'A bit of everything, one type per train.']];
   let look = 'PA5'; try { const k = localStorage.getItem('pathwaze-train'); if (TYPES.some(x => x[0] === k)) look = k; } catch {} scene.pathStyle(look);
+  const MNTYPES = [['LOCO', 'Locomotive', 'With white coaches', 'A blue locomotive pulls every train. In real life, most trains are electric and have no locomotive.'], ['REAL', 'Real mix', 'As they run', 'Electric trains where the track has power, locomotives past it. Trains to Grand Central have theirs at the back.']];
+  let mnLook = 'LOCO'; try { if (localStorage.getItem('pathwaze-metro') === 'REAL') mnLook = 'REAL'; } catch {} scene.metroStyle(mnLook);
+  const mnTypes = ride => `<section class="${ride ? '' : 'card '}types"><h2>Metro-North train types</h2><div class="kinds" role="group" aria-label="Metro-North train type">${MNTYPES.map(([k, n, y]) => `<button data-mnlook="${k}" data-k="mnlook${k}" aria-pressed="${mnLook === k}"><span><img src="${face(k === 'LOCO' ? 'LOCO' : 'M7A')}" alt=""></span><b>${n}</b><small>${y}</small></button>`).join('')}</div><p class="note">${MNTYPES.find(x => x[0] === mnLook)[3]}</p></section>`;
   const faces = {}, face = k => (faces[k] ||= portrait(KINDS[k]));
   const types = ride => `<section class="${ride ? '' : 'card '}types"><h2>PATH train types</h2><div class="kinds" role="group" aria-label="PATH train type">${TYPES.map(([k, n, y]) => `<button data-look="${k}" data-k="look${k}" aria-pressed="${look === k}"><span class="${k === 'MIX' ? 'four' : ''}">${(k === 'MIX' ? TYPES.slice(0, 4).map(x => x[0]) : [k]).map(x => `<img src="${face(x)}" alt="">`).join('')}</span><b>${n}</b><small>${y}</small></button>`).join('')}</div><p class="note">${TYPES.find(x => x[0] === look)[3]}${look === 'PA5' ? '' : ' Just for fun: the real trains today are all PA-5.'}</p>${ride ? '' : '<button class="act" data-ride data-k="ride">See one up close</button>'}</section>`;
   const LINK = location.protocol === 'https:' && !globalThis.Capacitor && self === globalThis.top ? location.origin + location.pathname + '?stream' : ''; // an address a streaming program can open
@@ -242,7 +245,7 @@ async function start() {
       }
       return (phone.matches ? headline(running.filter(x => (x.sys === 'WDW') === far()).length, far() ? 'monorail' : 'train') : '') + `<section class="card"><h2>Lines</h2>${tabs()}${sys === 'PATH' ? pathNow(running, t) : ''}` +
         (!net3(sys) ? `<p class="note">${({ MN: mnState, SUB: subState, WDW: monoState })[sys] === 'failed' ? `The ${NAME[sys]} map could not load. Reload the page to try again.` : `Loading the ${NAME[sys]} map…`}</p>` : sys === 'SUB' ? board(running) : of.filter(k => sysOf(k) === sys && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('')) +
-        `${far() && mono ? `<p class="note">${EST}</p>` : ''}</section>${seenCard()}${far() ? (mono ? tell() + monorails(t) + fact(t) + goLive() : '') : sys === 'PATH' ? tell() + airwaves(t) + starting(t) + models() + fact(t) + goLive() + types() : sys === 'SUB' ? airwaves(t) + scanner() : mn ? fact(t) + fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${far() && !mono ? '' : tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${sys === 'SUB' || far() ? '' : scanner()}`;
+        `${far() && mono ? `<p class="note">${EST}</p>` : ''}</section>${seenCard()}${far() ? (mono ? tell() + monorails(t) + fact(t) + goLive() : '') : sys === 'PATH' ? tell() + airwaves(t) + starting(t) + models() + fact(t) + goLive() + types() : sys === 'SUB' ? airwaves(t) + scanner() : mn ? fact(t) + mnTypes() + fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${far() && !mono ? '' : tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${sys === 'SUB' || far() ? '' : scanner()}`;
     },
     reports() {
       const l = riders.all().filter(here2); return `<div class="bar">${back}</div><h2>Rider reports</h2>` + (riders.state() !== 'ready' ? `<p class="note">${riders.state() === 'off' ? 'Reports can’t be loaded here at the moment.' : 'Loading reports…'}</p>` : `<button class="act red" data-say data-k="say">Report something</button><div class="reps">${l.map(r => reportRow(r, true)).join('') || '<p class="note">Nothing reported right now.</p>'}</div><p class="note">These come from riders, not from the railroads, and nobody checks them. They disappear by themselves after a while.</p>`);
@@ -298,7 +301,7 @@ async function start() {
         ${tr.lost ? '<p class="note">This train dropped out of the live feed. Times are from its last report.</p>' : ''}
         ${tr.sys === 'WDW' ? '' : seenHere(null, tr)}
         ${lock ? '' : '<button class="act" data-lock data-k="lock">Center on this train</button>'}
-        <ol class="stops" ${style(tr.line)}>${seq.map((k, i) => `<li class="${i < nx ? 'past' : i === nx ? 'next' : ''}"><button class="link" data-stop="${k}" data-k="s${k}">${ST[k].name}</button><span>${i > nx ? Math.max(1, Math.round((tr.arr[i] - t) / 60)) + ' min, ' : ''}${clock(tr.arr[i])}</span></li>`).join('')}</ol>${tr.sys === 'WDW' ? `<p class="note">${EST}</p>` : tr.sys ? '' : types(true)}`;
+        <ol class="stops" ${style(tr.line)}>${seq.map((k, i) => `<li class="${i < nx ? 'past' : i === nx ? 'next' : ''}"><button class="link" data-stop="${k}" data-k="s${k}">${ST[k].name}</button><span>${i > nx ? Math.max(1, Math.round((tr.arr[i] - t) / 60)) + ' min, ' : ''}${clock(tr.arr[i])}</span></li>`).join('')}</ol>${tr.sys === 'WDW' ? `<p class="note">${EST}</p>` : tr.sys === 'MN' ? mnTypes(true) : tr.sys ? '' : types(true)}`;
     },
     trip(t) {
       if (far() && !mono) return `${back}<p class="note">Loading the Disney Monorail map…</p>`; const opts = from === to ? [] : planned(t);
@@ -425,7 +428,7 @@ async function start() {
     else if (d.look) wear(d.look);
     else if (d.plat) toPlatform(d.plat === 'next' ? soonest() : d.plat, d.side); else if ('unplat' in d) leavePlatform();
     else if (d.circle) circle(d.circle); else if ('dive' in d) dive(!scene.underground());
-    else if ('live' in d) goStream(); else if ('tell' in d) askHudson(); else if ('radio' in d) toggleRadio(); else if (d.tune) { radio.tune(d.tune); render(true); } else if (d.wear) { dress(d.wear); if (!telling) bot.show(), bot.say('look').then(() => telling || radio.on() || stream.on() || setTimeout(() => bot.busy() || telling || radio.on() || stream.on() || bot.hide(), 1500)); }
+    else if (d.mnlook) wearMetro(d.mnlook); else if ('live' in d) goStream(); else if ('tell' in d) askHudson(); else if ('radio' in d) toggleRadio(); else if (d.tune) { radio.tune(d.tune); render(true); } else if (d.wear) { dress(d.wear); if (!telling) bot.show(), bot.say('look').then(() => telling || radio.on() || stream.on() || setTimeout(() => bot.busy() || telling || radio.on() || stream.on() || bot.hide(), 1500)); }
     else if ('copy' in d) navigator.clipboard.writeText(LINK + (far() ? '=monorail' : '')).then(() => (b.textContent = 'Copied'), () => getSelection().selectAllChildren(b.previousSibling));
     else if ('ride' in d) { const t = now(), out = trains.filter(x => !x.sys && visible(x, t)), x = out.find(x => !locate(x, t).stopped) || out[0]; x ? toTrain(x.id) : hint('No PATH trains are running right now', 5000); }
     else if ('scan' in d) open(SCANNER, '_blank', `popup,noopener,width=480,height=760,left=${Math.max(0, screenX + outerWidth - 500)},top=${Math.max(0, screenY + 60)}`);
@@ -441,6 +444,7 @@ async function start() {
     else if ('lock' in d) { lock = true; render(); }
     else if (b.id === 'swap') { [from, to] = [to, from]; save(); render(true); }
   });
+  function wearMetro(k) { mnLook = k; scene.metroStyle(k); try { localStorage.setItem('pathwaze-metro', k); } catch {} render(true); }
   function wear(k) { look = k; scene.pathStyle(look); try { localStorage.setItem('pathwaze-train', look); } catch {} render(true); }
   const save = () => { try { localStorage.setItem('pathwaze-trip', JSON.stringify([from, to, ST[from].name, ST[to].name])); } catch {} };
   box.addEventListener('change', e => { if (e.target.id === 'from') from = e.target.value; if (e.target.id === 'to') to = e.target.value; if (e.target.id === 'rat') mode.pick = e.target.value; else save(); const id = e.target.id; render(true); $(id)?.focus({ preventScroll: true }); });
@@ -516,7 +520,7 @@ async function start() {
     visit: toStation, stations: () => PATHS.filter(scene.models.ready), sunk: k => !scene.models.open(k), under: () => !!scene.underground(), dive, stand, comes() { if (!plat) return null; const t = now(), [a, b] = [plat.d, plat.d === 'NY' ? 'NJ' : 'NY'].map(d => dueAt(plat.k, d, true)[0]); return { d: plat.d, id: a?.[0].id, ends: a?.[2], secs: a ? a[1] - t : 1e6, across: b ? b[1] - t : 1e6 }; }, // the next train at this platform, and the one across the tracks
     soonest, about: k => SAID['at-' + k][0],
     due: k => { const t = now(), l = []; for (const x of future) { const i = x.sys ? -1 : seqs[x.path].indexOf(k); if (i >= 0 && i < x.arr.length - 1 && (i ? x.arr[i] : x.dep[0]) > t) l.push([x, i ? x.arr[i] : x.dep[0]]); } return l.sort((a, b) => a[1] - b[1]).slice(0, 3); },
-    swapTheme: () => $('theme').querySelector('[aria-pressed=false]').click(), nextLook: () => wear(TYPES[(TYPES.findIndex(x => x[0] === look) + 1) % TYPES.length][0]),
+    swapTheme: () => $('theme').querySelector('[aria-pressed=false]').click(), nextLook: () => tracked?.sys === 'MN' ? wearMetro(mnLook === 'LOCO' ? 'REAL' : 'LOCO') : wear(TYPES[(TYPES.findIndex(x => x[0] === look) + 1) % TYPES.length][0]),
     left() { ears(); if (/[?&]stream/.test(location.search)) try { history.replaceState(null, '', location.pathname + location.hash); } catch {} go(tracked && !done(tracked) ? 'train' : 'home'); if (mode.name === 'home') frameUp(); },
   });
   const goStream = o => { if (telling) askHudson(); picking = false; hint(''); stream.start(o); ears(); };

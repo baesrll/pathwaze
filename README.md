@@ -63,8 +63,8 @@ Nobody checks the reports, and they don't reach the railroads or the police.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920.
-- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `G` guessing game, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
-- **Guess the train:** about every five minutes, two trains race to their next stations. Viewers type A or B in the chat and Hudson calls the winner. Pathwaze doesn't read the chat.
+- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
+- **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
 - **Stations:** between trains, the stream visits a PATH station: first the street, then the platforms.
 - **Fun facts:** a new one every ten minutes, at 1:00, 1:10, 1:20 and so on. The normal page shows the same one.
@@ -129,7 +129,8 @@ The audio isn't played inside Pathwaze.
 - `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay and the reports, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps
-- `js/cars.js` draws PATH's trains after its PA-5 cars, or the retired PA-4, PA-1 to PA-3 and Hudson Tubes cars if you pick them, with each train's destination on the sign, and Metro-North's after its M7A, M8, coaches and dual-mode locomotives
+- `js/cars.js` draws PATH's trains after its PA-5 cars, or the retired PA-4, PA-1 to PA-3 and Hudson Tubes cars if you pick them, with each train's destination on the sign, and Metro-North's M7A, M8 and coaches
+- `js/models.js` draws Metro-North's blue locomotive and the Disney monorail. Every Metro-North train gets a locomotive in front unless **Real mix** is picked
 - `logo.svg`, `icon.png` logo and home screen icon
 - `js/feeds.js` the live feeds' addresses, shared by the relay and the apps
 - `vendor/` three.js 0.185 (MIT), Inter and Barlow Condensed fonts (OFL)

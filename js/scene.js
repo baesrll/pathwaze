@@ -257,7 +257,7 @@ export function createScene(canvas, net, city) {
     }
     return out;
   }
-  let style = 'PA5'; const OLD = ['PA5', 'PA4', 'PA1', 'TUBES'], pathKind = id => { if (style !== 'MIX') return KINDS[style]; let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return KINDS[OLD[((h ^ h >>> 7) >>> 0) % 4]]; }; // in a mix, each train keeps its type
+  let style = 'PA5', pulled = true; const OLD = ['PA5', 'PA4', 'PA1', 'TUBES'], pathKind = id => { if (style !== 'MIX') return KINDS[style]; let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return KINDS[OLD[((h ^ h >>> 7) >>> 0) % 4]]; }; // in a mix, each train keeps its type
   const api = {
     // stand on a platform: d is the side, NY or NJ. Nothing to stand on returns null
     stand(k, d) {
@@ -267,7 +267,7 @@ export function createScene(canvas, net, city) {
     },
     standing: () => eye, crowdIs(f) { crowding = f; }, people,
     look(dx, dy) { if (!eye) return; spin.yaw = Math.max(-1.5, Math.min(1.5, spin.yaw + dx)); spin.pitch = Math.max(-.4, Math.min(.35, spin.pitch + dy)); }, stroll(m) { if (eye) spin.walk = Math.max(-95, Math.min(14, spin.walk + m)); },
-    pathStyle(name) { style = name; },
+    pathStyle(name) { style = name; }, metroStyle(name) { pulled = name === 'LOCO'; }, // LOCO: every Metro-North train has a locomotive in front
     // At Hoboken a train pulls in, then backs out: keep all its cars on one side of the turn.
     fold(t, len) { const turn = t.line === 'JSQ_33_HOB' && reversal(t.path); const S = !turn ? t.s : t.s <= turn ? Math.min(t.s, turn - 22 - len / 2) : Math.max(t.s, turn + 22 + len / 2), e = paths[t.path].s.at(-1); return len < e / 2 ? Math.max(len / 2, Math.min(e - len / 2, S)) : S; }, // the whole train stays on the track at either end
     lighter() { sharp = 1; api.resize(); },
@@ -340,7 +340,7 @@ export function createScene(canvas, net, city) {
         for (let c = 0; c < cars; c++) {
           const s = t.s + (cars / 2 - c - .5) * len; if (s < 0 && c) break;
           const to = yard && t.shift, q = api.at(t.path, s, to), h = Math.max(20, len * .5), a = api.at(t.path, Math.min(end, s + h), to), b = api.at(t.path, Math.max(start, s - h), to), first = c === 0, last = c === cars - 1 || s - len < 0;
-          const loco = t.loco && (t.path.endsWith('NY') ? last : first), kind = sub ? (L.car < 17 ? KINDS.SUB_A : KINDS.SUB_B) : !mn ? pk5 : loco ? KINDS.LOCO : t.loco ? (red ? KINDS.COACH_CT : KINDS.COACH) : red ? KINDS.M8 : KINDS.M7A, f = fleet[kind === KINDS.M8 && c % 2 && !last ? 0 : SHAPES[kind][first || last ? 1 : 0]]; if (f.n >= MAX || np + 2 > MAX) break;
+          const loco = mn && (pulled ? first : t.loco && (t.path.endsWith('NY') ? last : first)), kind = sub ? (L.car < 17 ? KINDS.SUB_A : KINDS.SUB_B) : !mn ? pk5 : loco ? KINDS.LOCO : pulled ? KINDS.COACH : t.loco ? (red ? KINDS.COACH_CT : KINDS.COACH) : red ? KINDS.M8 : KINDS.M7A, f = fleet[kind === KINDS.M8 && c % 2 && !last ? 0 : SHAPES[kind][first || last ? 1 : 0]]; if (f.n >= MAX || np + 2 > MAX) break;
           const flip = last && !first; // the cab at the back faces backwards
           E.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (flip ? Math.PI : 0), Math.atan(q.slope) * (flip ? -1 : 1), 'YXZ'); Q.setFromEuler(E);
           const two = L.colors[1] && c % 2 ? C(L.colors[1]) : col;

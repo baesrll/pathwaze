@@ -3,7 +3,7 @@
 import { dayStart, nyParts, ymd } from './mnr.js';
 
 // The twelve trains, each named after its stripe. Which one is on which line today is a guess, changed every day.
-export const TRAINS = [['Red', '#d8252c'], ['Coral', '#ff7a66'], ['Orange', '#f47b20'], ['Gold', '#c9992e'], ['Yellow', '#f7d117'], ['Peach', '#ffb38a'], ['Lime', '#9acd32'], ['Green', '#1f9d4d'], ['Teal', '#12a5a0'], ['Blue', '#1f5fd1'], ['Silver', '#aeb6c0'], ['Black', '#2a2d33']];
+export const TRAINS = [['Red', '#d8252c'], ['Coral', '#f0736a'], ['Orange', '#f47b20'], ['Gold', '#c9992e'], ['Yellow', '#f7d117'], ['Peach', '#ffb38a'], ['Lime', '#9acd32'], ['Green', '#1f9d4d'], ['Teal', '#12a5a0'], ['Blue', '#1f5fd1'], ['Silver', '#aeb6c0'], ['Black', '#2a2d33']];
 // From half an hour before the parks open to an hour after the Magic Kingdom shuts, or two after EPCOT, in hours. Usual park hours: 9 to 10, and 9 to 9.
 export const HOURS = { WDW_R: [8.5, 23], WDW_X: [8.5, 23], WDW_E: [8.5, 23] };
 const OUT = { WDW_R: 3, WDW_X: 3, WDW_E: 3 }, SPEED = { WDW_R: 9.5, WDW_X: 9.5, WDW_E: 11 }, STAY = { WDW_R: 75, WDW_X: 90, WDW_E: 90 }; // trains out, metres a second on average, seconds at a station
