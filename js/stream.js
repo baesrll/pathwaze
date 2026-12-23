@@ -56,10 +56,10 @@ export function createStream(app) { // see main.js for what it is given
 
   const outOf = s => s === 'PATH' ? app.running() : app.out[s]();
   const open = s => app.ready(s) && outOf(s).length > 0, stops = () => ['PATH', 'SUB', 'NJT', 'BUS', 'TAXI', 'MN', 'WDW'].filter(open); // the railroads the tour can go to right now
-  function choose(s) { // on the line that has waited longest for a visit, a train that is about to reach a station, and a bus with buildings around it
+  function choose(s) { // on the line that has waited longest for a visit, a train that reaches a station soon but leaves Hudson time to speak before its announcement, and a bus with buildings around it
     const t = now(), was = app.tracked(), all = outOf(s), some = all.some(o => o.live); let list = all.filter(x => x.arr.at(-1) - t > 40 && x.id !== was?.id);
     if (s === 'WDW') { const fresh = list.filter(x => !rode.has(x.no)); if (fresh.length) list = fresh; else rode.clear(); }
-    const score = x => { const l = locate(x, t), d = x.arr[l.next] - t; return (seen.includes(x.id) ? 100 : 0) + (x.line === was?.line ? 20 : 0) + (l.stopped ? 12 : d < 15 ? 15 : d > 75 ? 8 + Math.min(20, d / 20) : 0) + (s !== 'PATH' && !x.live && some ? 15 : 0) + (['SUB', 'BUS', 'TAXI'].includes(s) ? Math.random() * 8 : 0) + (s === 'BUS' && !app.streets(x) ? 40 : 0) + (s === 'TAXI' && t - x.v < 40 ? 15 : 0); }, waited = x => been[x.line] ?? -1;
+    const score = x => { const l = locate(x, t), d = x.arr[l.next] - t; return (seen.includes(x.id) ? 100 : 0) + (x.line === was?.line ? 20 : 0) + (l.stopped ? 12 : d < 26 ? 15 : d > 75 ? 8 + Math.min(20, d / 20) : 0) + (s !== 'PATH' && !x.live && some ? 15 : 0) + (['SUB', 'BUS', 'TAXI'].includes(s) ? Math.random() * 8 : 0) + (s === 'BUS' && !app.streets(x) ? 40 : 0) + (s === 'TAXI' && t - x.v < 40 ? 15 : 0); }, waited = x => been[x.line] ?? -1;
     const x = list.sort((a, b) => waited(a) - waited(b) || score(a) - score(b))[0]; if (x) { been[x.line] = t; if (x.no && s === 'WDW') rode.add(x.no); } return x;
   }
   function cut(f) { // fade out, move the camera, fade in: no flying through buildings
