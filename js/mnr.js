@@ -15,10 +15,16 @@ export function dayStart(utcDay) {
 // Past these stations there is no third rail or overhead wire in use, so a locomotive pulls the train.
 const DIESEL = /^(Cortlandt|Peekskill|Manitou|Garrison|Cold Spring|Beacon|New Hamburg|Poughkeepsie|Patterson|Pawling|Appalachian Trail|Harlem Valley-Wingdale|Dover Plains|Tenmile River|Wassaic)$/;
 
-export function metroNorth(net, { days, runs, sets, trips }) {
-  const stations = {}, keys = net.stations.map((s, i) => { const k = 'm' + i; stations[k] = { ...s, sys: 'MN', z: s.y < 6600 && s.x < 9500 ? -14 : 0 }; return k; });
-  const byStop = Object.fromEntries(net.stations.map((s, i) => [s.id, 'm' + i]));
-  const paths = net.patterns.map((p, i) => ({ path: `M${i}:${p.in ? 'NY' : 'NJ'}`, line: p.l, shape: p.s, seq: p.k.map(k => 'm' + k), at: p.d, loco: p.l === 'MN_DAN' || p.k.some(k => DIESEL.test(net.stations[k].name)) }));
+export const metroNorth = (net, times) => timetable(net, times, {
+  sys: 'MN', key: 'm', letter: 'M', deep: s => (s.y < 6600 && s.x < 9500 ? -14 : 0), pattern: p => ({ loco: p.l === 'MN_DAN' || p.k.some(k => DIESEL.test(net.stations[k].name)) }),
+  train: (w, L) => ({ loco: w.loco, cars: w.loco ? (w.line === 'MN_DAN' || w.seq.length < 8 ? 5 : 7) : L.cars }),
+});
+// Any railroad's timetable, from the files tools/metro_north.py and tools/nj_transit.py make.
+// o: sys; key, letter: how its stations and paths are named; deep(station): metres below ground; pattern(p), train(pattern, line, number): what is special about them
+export function timetable(net, { days, runs, sets, trips }, o) {
+  const stations = {}, keys = net.stations.map((s, i) => { const k = o.key + i; stations[k] = { ...s, sys: o.sys, z: o.deep(s) }; return k; });
+  const byStop = Object.fromEntries(net.stations.map((s, i) => [s.id, o.key + i]));
+  const paths = net.patterns.map((p, i) => ({ path: `${o.letter}${i}:${p.in ? 'NY' : 'NJ'}`, line: p.l, shape: p.s, seq: p.k.map(k => o.key + k), at: p.d, ...o.pattern?.(p) }));
   const seqs = Object.fromEntries(paths.map(p => [p.path, p.seq])), info = Object.fromEntries(paths.map(p => [p.path, p]));
 
   // where each station falls along its line, 0 at the outer end and 1 at the Manhattan end
@@ -39,7 +45,7 @@ export function metroNorth(net, { days, runs, sets, trips }) {
     trips.forEach(([p, no, start, r, set], i) => {
       if (!sets[set].some(s => on.has(s))) return; const v = t0 + start, run = runs[r], sa = [], sd = [], w = paths[p], L = LINES[w.line];
       for (let j = 0; j < run.length; j += 2) { sa.push(v + run[j]); sd.push(v + run[j] + Math.max(run[j + 1], j ? 30 : 0)); }
-      out.push({ id: `${date}-${i}`, no, sys: 'MN', path: w.path, line: w.line, v, sa, sd, arr: sa, dep: sd, live: false, late: 0, loco: w.loco, cars: w.loco ? (w.line === 'MN_DAN' || w.seq.length < 8 ? 5 : 7) : L.cars });
+      out.push({ id: `${o.sys === 'MN' ? '' : o.letter}${date}-${i}`, no, sys: o.sys, path: w.path, line: w.line, v, sa, sd, arr: sa, dep: sd, live: false, late: 0, ...o.train(w, L, no) });
     });
     if (cache.size > 4) cache.clear(); cache.set(date, out); return out;
   }

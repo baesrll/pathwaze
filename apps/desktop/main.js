@@ -17,6 +17,9 @@ async function answer(request) {
       const r = await net.fetch(WEB + pathname, { method: post ? 'POST' : 'GET', credentials: 'omit', signal: AbortSignal.timeout(9000), ...(post ? { headers: { 'content-type': 'application/json', 'x-device': request.headers.get('x-device') || '' }, body: await request.text() } : {}) });
       return new Response(await r.arrayBuffer(), { status: r.status, headers: { 'content-type': 'application/json' } });
     }
+    if (/^\/api\/njt-[a-z-]+$/.test(pathname)) { // NJ Transit's feeds need a login, which only the website has
+      const r = await net.fetch(WEB + pathname, { credentials: 'omit', signal: AbortSignal.timeout(20000) }); return new Response(await r.arrayBuffer(), { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'application/json' } });
+    }
     if (Object.hasOwn(FEEDS, pathname)) {
       return new Response(await gather(FEEDS[pathname], async url => {
         const r = await net.fetch(url, { signal: AbortSignal.timeout(9000), credentials: 'omit' }); if (!r.ok) throw new Error('feed answered ' + r.status); return r.arrayBuffer();

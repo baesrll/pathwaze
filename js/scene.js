@@ -3,6 +3,7 @@ import { LINES, TINTS, locate } from './trains.js';
 import { createStations, LOOKS } from './stations.js';
 import { createResort } from './resort.js';
 import { createPeople } from './people.js';
+import { createFleet } from './njcars.js';
 import { carShapes, carMaterial, glowMaterial, KINDS, SHAPES, SIGNS, BADGES } from './cars.js';
 
 const PALS = {
@@ -125,6 +126,8 @@ export function createScene(canvas, net, city) {
   const STYLES = {
     MN: { gap: 1.75, side: .62, fill: .76, casing: 1.1, order: 0, round: true, big: s => s.n > 300 || s.lines.length > 1, dots: [2.1, 1.25] },
     WDW: { gap: 0, side: .5, fill: .5, casing: .72, order: 0, unit: .1, snug: 3.4, big: () => true, dots: [1.9, 1.9] }, // the lagoon's two beams, one either side of the middle
+    NJT: { gap: 1.25, side: .45, fill: .7, casing: 1, order: -2.9, round: true, own: true, big: s => s.n > 130, dots: [1.8, 1] }, // over the subway, under PATH
+    BUS: { gap: 0, side: .4, fill: .42, casing: .62, order: -6, own: true, big: s => /Terminal|Penn Station/.test(s.name), dots: [1.5, .7] }, // streets, under every railroad
     SUB: { gap: 1.05, side: .2, fill: .46, casing: .62, order: -3, big: s => s.n > 1100, dots: [1.5, .8] }, // painted under the other two
   };
   const lane = (n, gap, side = 0) => (n * gap + side) / 1.1 - .56; // to the units ribbonMat uses
@@ -138,22 +141,30 @@ export function createScene(canvas, net, city) {
     for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]);
     for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), L = Math.hypot(x[b] - x[a], y[b] - y[a]) || 1; hx[i] = (x[b] - x[a]) / L; hy[i] = (y[b] - y[a]) / L; }
     let z;
-    if (p.e) z = x.map(() => 0); else if (p.z) { // [in tunnel at the start?, then the points where that changes], sloped over a few hundred metres
+    if (p.e) z = x.map(() => 0); else if (p.t !== undefined) z = x.map((v, i) => (p.t && v > 1480 && y[i] > 2100 && y[i] < 5400 ? -14 * Math.min(1, (v - 1480) / 300) : 0)); /* NJ Transit: under the Hudson to Penn Station */ else if (p.z) { // [in tunnel at the start?, then the points where that changes], sloped over a few hundred metres
       let on = p.z[0], k = 1; const flat = x.map((_, i) => { if (i === p.z[k]) { on = !on; k++; } return on ? -12 : 0; });
       let a = 0, b = 0, sum = 0; z = flat.map((_, i) => { while (b < n && s[b] <= s[i] + 150) sum += flat[b++]; while (s[a] < s[i] - 150) sum -= flat[a++]; return sum / (b - a); });
     } else z = x.map((v, i) => deep(v, y[i]));
     return { x, y, s, hx, hy, z, e: p.e?.map(v => v / 10), snug: K.snug || 0, lane: q.map(v => lane(v[2], K.gap, side)), fit: s[n - 1] / (was || 1) };
   }
   // the ground around them
-  async function addLand({ ground, streets }) {
+  async function addLand({ ground, streets }, more) { // more: another region, next to one that already has the sea
     // open sea past the edge of the mapped area, roughly
     const sea = [[23000, -36000, 7000, -80000, -7000, -130000, -40000, -170000, -75000, -7e5, 7e5, -7e5, 7e5, 70000, 173000, 62000, 173000, -36000]].map(p => [p.map((v, i) => i < 2 ? v : v - p[i - 2])]);
-    flat('water', polyGeo([...ground.water, ...sea]), 1); await rest(); flat('park', polyGeo(ground.park), 2); await rest();
+    flat('water', polyGeo(more ? ground.water : [...ground.water, ...sea]), 1); await rest(); flat('park', polyGeo(ground.park), 2); await rest();
     near.push(flat('minor', lineGeo(streets.minor), 3, true)); local.push(flat('minor', lineGeo(streets.street), 3, true)); flat('major', lineGeo(streets.major), 4, true); flat('rail', lineGeo(streets.rail), 5, true); await rest();
   }
   const rest = () => new Promise(f => setTimeout(f, 0)); // keep the map moving while this loads
   async function addTown(buildings, k) { for (const b of buildings) { addBuildings(b, k); if (town.children.length % 12 === 0) await rest(); } }
+  let roads = null, onRoad = false, picked = null; // the buses, once loaded, and whether to show them
   const systems = []; // their stations: { keys, ink, face, K }
+  function ribbon(group, K, more) { // one mesh for these pieces of track, with its edge and glow
+    const v = [], r = [], ix = [], color = { value: C(LINES[group[0].l].colors[0]) };
+    for (const piece of group) { const p = unpack(piece, K, K.snug ? K.side : 0); for (let i = 0; i < p.x.length; i++) { const a = v.length / 3; for (const e of [-1, 1]) { v.push(p.x[i], p.z[i], -p.y[i]); r.push(p.hy[i], p.hx[i], p.lane[i], e); } if (i) ix.push(a - 2, a - 1, a, a - 1, a + 1, a); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(r, 4)); g.setIndex(ix);
+    const ms = [new THREE.Mesh(g, glowMat(color, K.snug)), new THREE.Mesh(g, ribbonMat(tint.casing, K.casing, K.snug)), new THREE.Mesh(g, ribbonMat(color, K.fill, K.snug))];
+    ms.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = K.order + i; over.add(m); }); const it = { lines: group[0].r || [group[0].l], ms, ...more }; ribbons.push(it); return it;
+  }
   async function addRailroad(sys, R) {
     const K = STYLES[sys], shapes = [], shape = i => (shapes[i] ||= unpack(R.shapes[i], K, K.side));
     const lazy = p => Object.defineProperty(paths, p.path, { configurable: true, enumerable: true, get() { // unpacked when a train first uses it
@@ -176,16 +187,12 @@ export function createScene(canvas, net, city) {
     };
     const sets = {}; for (const d of R.draw) (sets[d.l + (d.r || '')] ||= []).push(d); // one set of meshes for track used by the same lines
     for (const group of Object.values(sets)) {
-      const v = [], r = [], ix = [], color = { value: C(LINES[group[0].l].colors[0]) };
-      for (const piece of group) { const p = unpack(piece, K, K.snug ? K.side : 0); for (let i = 0; i < p.x.length; i++) { const a = v.length / 3; for (const e of [-1, 1]) { v.push(p.x[i], p.z[i], -p.y[i]); r.push(p.hy[i], p.hx[i], p.lane[i], e); } if (i) ix.push(a - 2, a - 1, a, a - 1, a + 1, a); } }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(r, 4)); g.setIndex(ix);
-      const ms = [new THREE.Mesh(g, glowMat(color, K.snug)), new THREE.Mesh(g, ribbonMat(tint.casing, K.casing, K.snug)), new THREE.Mesh(g, ribbonMat(color, K.fill, K.snug))];
-      ms.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = K.order + i; over.add(m); }); ribbons.push({ lines: group[0].r || [group[0].l], ms, away: sys === 'WDW' });
+ribbon(group, K, { away: sys === 'WDW', roads: sys === 'BUS' });
     }
     const ink = new THREE.InstancedMesh(disc, inkMat, R.keys.length), face = new THREE.InstancedMesh(disc, faceMat, R.keys.length); ink.renderOrder = K.order < 0 ? 2.4 : 4; face.renderOrder = ink.renderOrder + (K.order < 0 ? .1 : 1);
     for (const m of [ink, face]) { m.frustumCulled = false; over.add(m); }
-    for (const k of R.keys) { const s = R.stations[k]; stops[k] = { x: s.x, z: -s.y, d: s.z, big: K.big(s) }; }
-    systems.push({ keys: R.keys, ink, face, K });
+    for (const k of R.keys) { const s = R.stations[k]; stops[k] = { x: s.x, z: -s.y, d: s.z, big: K.big(s), on: sys === 'BUS' && s.lines }; }
+    if (sys === 'BUS') roads = R; systems.push({ keys: R.keys, ink, face, K }); if (K.own) nj ||= createFleet({ over, C, at: api.at, fold: (t, len) => api.fold(t, len), end: p => paths[p].s.at(-1), shadow });
   }
   let resort = null; const florida = new THREE.Group(); over.add(florida); florida.visible = false; // the monorail's own corner of the map, drawn only while the camera is there
   async function addResort(R, { ground, streets }, buildings) {
@@ -218,6 +225,12 @@ export function createScene(canvas, net, city) {
   });
   const pg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), pk = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); pg.setAttribute('aKind', pk);
   const pool = new THREE.InstancedMesh(pg, poolMat, MAX); pool.frustumCulled = false; pool.renderOrder = 7; over.add(pool); // shadows, and light from the headlights
+  let nj = null, np = 0; // NJ Transit's vehicles, once they are needed; and how many shadows are in use
+  const flatV = new THREE.Vector3(), flatS = new THREE.Vector3();
+  function shadow(q, turn, quat, len, wide, first, grow) {
+    if (np + 2 > MAX) return; pool.setMatrixAt(np, M.compose(flatV.set(q.x, q.h, q.z), quat, flatS.set(len * 1.06, 1, wide * 1.7))); pk.setX(np++, 0);
+    if (first && poolMat.uniforms.uNight.value > .3) { const r = 60 * grow; flatV.set(q.x + Math.cos(turn) * (len / 2 + r / 2), q.h + .1, q.z - Math.sin(turn) * (len / 2 + r / 2)); pool.setMatrixAt(np, M.compose(flatV, quat, flatS.set(r, 1, wide * 4))); pk.setX(np++, 1); }
+  }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler();
 
   /* camera: ground target, distance, yaw, pitch from straight down */
@@ -280,7 +293,11 @@ export function createScene(canvas, net, city) {
     nudge: () => place(),
     pad(x, y) { cam.setViewOffset(W, H, -x, y, W, H); },
     underground(on) { if (on !== undefined) underGoal = on ? 1 : 0; return underGoal; },
-    highlight(line) { for (const { lines, ms } of ribbons) for (const m of ms) m.material.uniforms.uA.value = !line || lines.includes(line) ? 1 : .12; },
+    highlight(line) { picked = line?.startsWith('B_') ? line : null;
+      if (roads && line?.startsWith('B_') && !ribbons.some(r => r.lines.includes(line))) ribbon(roads.solo(line), { ...STYLES.BUS, side: 0, fill: 1, casing: 1.4, order: -5.5 }, { roads: true, solo: true }); // a bus route is drawn once someone picks it
+      for (const r of ribbons) { r.off = r.solo && !r.lines.includes(line); for (const m of r.ms) m.material.uniforms.uA.value = !line || r.lines.includes(line) ? 1 : .12; }
+    },
+    buses(v) { onRoad = v; }, // show the buses' streets and stops, or not
     mark(q) { // pulsing ring under the tracked train
       halo.visible = glow.visible = !!q && view.dist > 700; if (!q) return; // up close the train speaks for itself
       const base = Math.max(75, view.dist * .032), k = q.t % 2 / 2; for (const m of [halo, glow]) m.position.set(q.x, q.h, q.z);
@@ -314,9 +331,9 @@ export function createScene(canvas, net, city) {
       for (const c of codes) { const s = stops[c]; s.g.visible = !eye; s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (view.dist < 700 ? .9 : c === focus ? 2.7 : z > .3 ? 1.25 : 1.9)); }
       stems.scale.y = Math.max(1e-4, U.uEx.value); stems.visible = under > .02 && !eye; you.scale.setScalar(w * 2);
       for (const { keys, ink, face, K } of systems) {
-        ink.visible = face.visible = K === STYLES.WDW ? there && view.dist > 900 : !there; if (!ink.visible) continue;
+        ink.visible = face.visible = K === STYLES.WDW ? there && view.dist > 900 : K === STYLES.BUS ? !there && onRoad && view.dist < 9000 : !there; if (!ink.visible) continue;
         for (let i = 0; i < keys.length; i++) {
-          const k = keys[i], q = stops[k], e = w * (k === focus ? 2.9 : z > .15 ? K.dots[q.big ? 0 : 1] : K === STYLES.SUB ? 1.25 : 1.9); V.set(q.x, q.d * U.uEx.value, q.z); Q.identity();
+          const k = keys[i], q = stops[k], e = q.on && !q.big && k !== focus && (picked ? !q.on.includes(picked) : view.dist > 2600) ? 1e-6 : w * (k === focus ? 2.9 : z > .15 ? K.dots[q.big ? 0 : 1] : K === STYLES.SUB ? 1.25 : 1.9); V.set(q.x, q.d * U.uEx.value, q.z); Q.identity();
           ink.setMatrixAt(i, M.compose(V, Q, S.setScalar(e))); face.setMatrixAt(i, M.compose(V, Q, S.setScalar(e * .66)));
         }
         ink.instanceMatrix.needsUpdate = face.instanceMatrix.needsUpdate = true;
@@ -326,10 +343,11 @@ export function createScene(canvas, net, city) {
       carMat.uniforms.uPlain.value = plain; carMat.uniforms.uNight.value = eye ? .7 : night; carMat.uniforms.uBody.value.copy(C(under > .5 ? '#ffffff' : pal.train)); poolMat.uniforms.uNight.value = night; poolMat.uniforms.uA.value = 1 - plain;
       const spotk = focus && models.ready(focus) && view.dist < 1100 && (models.open(focus) || U.uEx.value > .15) ? focus : null, yard = spotk ? docks(trains, spotk, dt, still, !!eye) : null; if (!spotk && ajar.size) { ajar.clear(); slid.clear(); }
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
-      for (const f of fleet) f.n = 0; let np = 0;
-      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && (r.away ? there && view.dist > 900 : !there); if (resort) resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id) }); poolMat.depthTest = !!eye;
+      for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = { w, z, plain, dist: view.dist, view, cam };
+      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && (!r.roads || onRoad) && (r.away ? there && view.dist > 900 : !there); if (resort) resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id) }); poolMat.depthTest = !!eye;
       for (const t of trains) {
         if (eye && !t.shift) continue; // standing on a platform: only the trains of this station
+        if (t.car) { if (!there) nj?.draw(t, look); continue; }
         const L = LINES[t.line], mn = L.sys === 'MN', sub = L.sys === 'SUB', mono = L.sys === 'WDW'; if (mono !== there) continue; const own = mono ? 10.3 : mn ? 25.9 : sub ? L.car : 15.5, base = mono ? 2.7 : mn ? 3.2 : sub && L.car < 16 ? 2.7 : sub ? 3.05 : 2.9, wide = Math.max(base, w * (mono ? 1 + plain * .5 + z : sub ? 1 - plain * .22 + z * .3 : 1.5 + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
         const cars = view.dist > 9000 ? (sub && view.dist > 24000 ? 1 : 3) : all, len = Math.max(all * own * (mn ? Math.min(grow, 1.5) : grow), wide * 2.6) / cars, tall = Math.min(wide * 1.15, (mn ? 4.2 : 3.7) * (wide / base) ** .8) * (1 - plain * .6), lift = t.id === t.follow ? 1.12 : 1, col = C(t.tint || L.colors[0]); t.len = len * cars;
         { // out of sight: skip the detail
@@ -352,6 +370,7 @@ export function createScene(canvas, net, city) {
           }
         }
       }
+      nj?.end({ plain, night: carMat.uniforms.uNight.value, body: carMat.uniforms.uBody.value });
       for (const f of fleet) { f.m.count = f.n; f.m.visible = f.n > 0; if (f.n) for (const b of [f.m.instanceMatrix, f.look, f.part, f.open]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } pool.count = np; pool.instanceMatrix.needsUpdate = pk.needsUpdate = true;
       if (yard) for (const d in yard) if (yard[d].dock) { const { t, mid } = yard[d].dock, n = t.cars || LINES[t.line].cars, kind = pathKind(t.id); yard[d].doors = people.doors(kind === KINDS.PA1 ? 'PA1' : kind === KINDS.TUBES ? 'TUBES' : '', mid(), t.len / n, n); }
       people.frame({ station: spotk ? { k: spotk, ...models.where(spotk), sides: models.sides(spotk) } : null, infos: yard, dt, still, night, live: eye ? 1 : 0, deep: U.uEx.value, eye, reset: anew }); anew = false;

@@ -25,6 +25,9 @@ export function subwayAlerts(j, now = Date.now()) {
   }).filter(a => a.title || a.text).sort((a, b) => b.at - a.at);
 }
 
+// NJ Transit's messages: plain text with the lines they are about
+export const jerseyAlerts = rows => rows.map(r => ({ title: '', text: r.text, lines: r.lines, at: (r.at || 0) * 1000 })).sort((a, b) => b.at - a.at);
+
 // The part of an alert Hudson reads: its headline, and the start of the details when the headline is short
 export function reading(a, most = 210) {
   const tidy = s => (s || '').replace(/\[([\w ]+) icon\]/g, '').replace(/\]\[/g, '] [').replace(/\[(\w+)\]/g, '$1').replace(/<[^>]*>/g, ' ').replace(/https?:\S+/g, '').replace(/\s+/g, ' ').trim(), t = tidy(a.title), x = tidy(a.text), bare = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');

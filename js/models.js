@@ -9,7 +9,7 @@ const SIZE = 2048, PANEL = { // where each part is on the drawing: x, y, width, 
 const on = (p, u, v) => { const [x, y, w, h] = PANEL[p]; return [(x + 1 + u * (w - 2)) / SIZE, 1 - (y + 1 + (1 - v) * (h - 2)) / SIZE]; }, mix = (a, b, t) => a + (b - a) * t;
 const curve = pts => y => { let i = 1; while (i < pts.length - 1 && y > pts[i][0]) i++; const [a, b] = [pts[i - 1], pts[i]]; return mix(a[1], b[1], Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0])))); };
 
-function builder(size) { // size: the car's real length, height and width, so that round things are lit as round
+export function builder(size) { // size: the car's real length, height and width, so that round things are lit as round
   const P = [], N = [], T = [], sub = (a, b) => a.map((v, i) => (v - b[i]) * size[i]), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm = n => { const v = n.map((x, i) => x * size[i]), l = Math.hypot(...v) || 1; return v.map(x => x / l); };
   const api = {
     // a sheet of points, at(i, j) = [x, y, z, u, v]; soft: lit as one smooth surface

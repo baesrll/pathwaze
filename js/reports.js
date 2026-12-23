@@ -18,7 +18,7 @@ export const KINDS = {
   music: { name: 'Live music', said: 'live music', where: 'st', mins: 45 },
 };
 const PATHS = ['NWK', 'HAR', 'JSQ', 'GRV', 'EXP', 'WTC', 'NEW', 'HOB', 'CHR', '09S', '14S', '23S', '33S'];
-const station = s => typeof s === 'string' && (PATHS.includes(s) || /^[smw]\d{1,3}$/.test(s));
+const station = s => typeof s === 'string' && (PATHS.includes(s) || /^([smwj]\d{1,3}|b\d{1,4})$/.test(s));
 export const MOST = 300, SAME = 240; // reports kept at once, and how far apart, in seconds, two sightings of one train can be
 export const sameTrain = (a, b) => a.l === b.l && a.d === b.d && Math.abs(a.v - b.v) < SAME;
 

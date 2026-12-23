@@ -1,6 +1,6 @@
 # Pathwaze
 
-A 3D map of every PATH, New York City subway and Metro-North train, inspired by [Subwaze](https://subwaze.io/).
+A 3D map of every PATH, New York City subway, NJ Transit and Metro-North train, inspired by [Subwaze](https://subwaze.io/).
 Plain HTML, CSS and JavaScript. There is no build step.
 
 ## Run it
@@ -34,6 +34,18 @@ Tap a train to track it. Because the feed has no train numbers, a tracked train 
 Metro-North trains start from the official timetable and are matched to the MTA's live feed by train number (`js/mnr.js`).
 A train that reports its GPS position is put there. The rest are placed by their predicted arrival times.
 
+NJ Transit's trains, light rail and buses start from its official timetable (`js/njt.js`, `js/bus.js`). Its live reports need a login, so the
+website's server signs in and passes the reports on (`relay.js`). The login is kept in two Cloudflare secrets, `NJT_USERNAME` and `NJT_PASSWORD`,
+never in this repository: get one at [developer.njtransit.com](https://developer.njtransit.com/). Without a working login everything follows the
+timetable and says "scheduled". Trains are matched by train number, buses by trip number and only when they are close to their route. Light rail always follows
+the timetable. The data was obtained from NJ Transit and is redistributed by Pathwaze's own server; it may not be real time, accurate or complete. Pathwaze
+isn't licensed or endorsed by NJ Transit, and draws its vehicles without its logos.
+
+    python3 tools/nj_transit.py
+    python3 tools/nj_buses.py
+
+renew the two timetables. NJ Transit publishes new ones a few times a year.
+
 Subway trains come from the MTA's eight live feeds, which list each train's remaining stops (`js/subway.js`). A train is
 matched to the timetable for the stops behind it. When it is on a detour that the timetable doesn't cover, its path is joined
 up from the track other trains use. Lines whose feed is missing follow the timetable.
@@ -59,7 +71,7 @@ Nobody checks the reports, and they don't reach the railroads or the police.
 
 ## Streaming
 
-**Start stream view** opens a full-screen view for going live. Hudson tours every railroad: PATH, the subway, Metro-North and the Disney Monorail, then round again. Each stop is one train, for about 45 seconds, and always on the line that has waited longest for a visit. PATH stations and the whole map come in between.
+**Start stream view** opens a full-screen view for going live. Hudson tours every railroad: PATH, the subway, NJ Transit, Metro-North and the Disney Monorail, then round again. Each stop is one train, for about 45 seconds, and always on the line that has waited longest for a visit. PATH stations and the whole map come in between.
 A strip on the card shows where the tour is. The monorail is left out at night, when it doesn't run. To stay with one railroad, press `M`.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
@@ -113,7 +125,9 @@ The audio isn't played inside Pathwaze.
 
 - Estimated weekday frequencies come from PATH's 2019 timetable. Weekend daytime frequencies follow the May 2026 service change.
 - Tunnel depths are approximate, and drawn seven times deeper than life.
-- Metro-North buses are left out, so the Waterbury Branch is empty while buses replace its trains. The Port Jervis and Pascack Valley lines, which NJ Transit runs, aren't in the MTA's file.
+- Metro-North buses are left out, so the Waterbury Branch is empty while buses replace its trains. The Port Jervis and Pascack Valley lines are under NJ Transit, which runs them.
+- NJ Transit's bus tab has 94 of its 263 routes: Hudson County, Newark, and the buses between Hudson County and Manhattan. Trip plans use trains only.
+- Which engine and coaches an NJ Transit train has is a guess: NJ Transit doesn't publish it. Its light rail and buses are drawn as one kind each.
 - Subway tunnels are all drawn at the same depth. Where they run comes from OpenStreetMap.
 - Service alerts need the relay. Without it, the panel links to PATH's alerts page.
 
@@ -127,6 +141,7 @@ The audio isn't played inside Pathwaze.
 - `js/bot.js` Hudson himself, `js/outfits.js` what he wears, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say. `tools/packs.py` puts clips that go together into one file
 - `js/reports.js` what riders can report and the rules for keeping it, `js/riders.js` sending and showing reports
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
+- `js/njt.js` NJ Transit's trains and light rail, `js/bus.js` its buses, `js/njcars.js` what they look like, `relay.js` the login for its live feeds
 - `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay and the reports, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps

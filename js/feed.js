@@ -1,8 +1,8 @@
 import { parseRidepath, parseRazza } from './trains.js';
 import { parseLive } from './mnr.js';
 import { parseSubway } from './subway.js';
-import { FEEDS, gather } from './feeds.js';
-import { pathAlerts, metroAlerts, subwayAlerts } from './alerts.js';
+import { FEEDS, SITE, gather } from './feeds.js';
+import { pathAlerts, metroAlerts, subwayAlerts, jerseyAlerts } from './alerts.js';
 const NATIVE = !!globalThis.Capacitor?.isNativePlatform?.(); // the iPhone app can read the feeds itself
 const feed = name => NATIVE ? FEEDS['/api/' + name] : 'api/' + name;
 // PATH sources are tried in order; the first that answers is used until it fails.
@@ -49,3 +49,13 @@ export const pollMetroNorth = () => pollMTA('mnr', parseLive);
 export const pollSubway = () => pollMTA('subway', parseSubway);
 // Alerts in force now, newest first, or null when they can't be read.
 export async function mtaAlerts(name) { try { return (name === 'subway-alerts' ? subwayAlerts : metroAlerts)(await getJSON(feed(name))); } catch { return null; } }
+
+/* ---------- NJ Transit, whose feeds need a login that only the website's server has ---------- */
+
+const jersey = name => (NATIVE ? SITE + '/' : '') + 'api/njt-' + name;
+// -> { rows, at }, or null when there is nothing live to show
+export async function pollNJT() { try { const j = await getJSON(jersey('trains')); return Array.isArray(j.rows) ? j : null; } catch { return null; } }
+export async function njtAlerts() { try { const j = await getJSON(jersey('alerts')); return Array.isArray(j.rows) ? jerseyAlerts(j.rows) : null; } catch { return null; } }
+export async function pollBuses() { // -> parseLive()'s list of vehicles, or null
+  try { const r = await fetch(jersey('buses'), { cache: 'no-store', signal: AbortSignal.timeout(20000) }); if (!r.ok || /json/.test(r.headers.get('content-type'))) return null; return parseLive(new Uint8Array(await r.arrayBuffer())); } catch { return null; }
+}
