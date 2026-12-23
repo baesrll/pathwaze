@@ -13,8 +13,8 @@ export const icon = k => `<svg viewBox="0 0 20 20" width="20" height="20" fill="
 const read = (k, or) => { try { return JSON.parse(localStorage.getItem(k)) || or; } catch { return or; } }, keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 export function createRiders({ now, change, keen }) { // keen: someone is looking at the reports, so ask more often
-  let list = [], state = 'loading', ahead = 0, timer = 0, me = read('pathwaze-device', ''); const said = read('pathwaze-reports', {}); // said: what this device said about each report
-  const take = j => { if (!Array.isArray(j?.list)) throw new Error('no reports'); ahead = j.now - now(); list = j.list.filter(r => Object.hasOwn(KINDS, r.kind)).sort((a, b) => b.last - a.last); const was = state; state = 'ready'; for (const id in said) if (said[id].at < now() - 864e2) delete said[id]; change(was !== 'ready'); };
+  let list = [], state = 'loading', ahead = 0, timer = 0, me = read('pathwaze-device', ''); const said = read('pathwaze-reports', {}), mine = read('pathwaze-spotted', {}); let seen = {}; // said: what this device said about each report
+  const take = j => { if (!Array.isArray(j?.list)) throw new Error('no reports'); ahead = j.now - now(); if (j.mono && typeof j.mono === 'object') seen = j.mono; list = j.list.filter(r => Object.hasOwn(KINDS, r.kind)).sort((a, b) => b.last - a.last); const was = state; state = 'ready'; for (const id in said) if (said[id].at < now() - 864e2) delete said[id]; change(was !== 'ready'); };
   async function pull() {
     clearTimeout(timer); if (!URL_) { state = 'off'; return change(true); }
     if (!document.hidden) try { const r = await fetch(URL_, { signal: AbortSignal.timeout(9000), cache: 'no-store' }); if (!r.ok) throw new Error(r.status); take(await r.json()); } catch { if (state === 'loading' || now() + ahead - (list[0]?.last || 0) > 3600) { state = 'off'; list = []; change(true); } }
@@ -24,10 +24,12 @@ export function createRiders({ now, change, keen }) { // keen: someone is lookin
     if (!/^[0-9a-f]{16}$/.test(me)) { me = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); keep('pathwaze-device', me); } // a random number, made the first time you report, so you count once
     try {
       const r = await fetch(URL_, { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': me }, body: JSON.stringify(x), signal: AbortSignal.timeout(12000) }), j = await r.json().catch(() => ({})); if (Array.isArray(j.list)) take(j);
-      if (!r.ok) return { 429: 'busy', 404: 'gone', 503: 'full' }[r.status] || 'failed'; const id = j.id || x.id; if (x.id && !x.yes) said[id] = { is: 'no', at: now() }; else said[id] = { is: x.id && said[id]?.is !== 'mine' ? 'yes' : 'mine', at: now() }; keep('pathwaze-reports', said); return 'ok';
+      if (!r.ok) return { 429: 'busy', 404: 'gone', 503: 'full' }[r.status] || 'failed'; if (x.mono) return 'ok'; const id = j.id || x.id; if (x.id && !x.yes) said[id] = { is: 'no', at: now() }; else said[id] = { is: x.id && said[id]?.is !== 'mine' ? 'yes' : 'mine', at: now() }; keep('pathwaze-reports', said); return 'ok';
     } catch { return 'failed'; }
   }
   document.addEventListener('visibilitychange', () => document.hidden || state === 'loading' || pull()); setTimeout(pull);
-  return { state: () => state, all: () => { const t = now() + ahead; return list.filter(r => r.until > t); }, age: r => Math.max(0, now() + ahead - r.at), said: id => said[id]?.is, send: post, vote: (id, yes) => post({ id, yes }), pull,
+  return { state: () => state, all: () => { const t = now() + ahead; return list.filter(r => r.until > t); }, age: r => Math.max(0, now() + ahead - r.at), said: id => said[id]?.is, send: post, spotted: () => seen, sawIt: (date, c) => !!mine[date]?.includes(c),
+    async spot(date, c) { const yes = !mine[date]?.includes(c), r = await post({ mono: c, yes }); if (r === 'ok') { for (const d in mine) if (d !== date) delete mine[d]; mine[date] = (mine[date] || []).filter(x => x !== c).concat(yes ? c : []); keep('pathwaze-spotted', mine); } return r; }, // a second tap takes it back
+    vote: (id, yes) => post({ id, yes }), pull,
     train: (r, trains) => trains.filter(x => x.line === r.t.l && x.path.endsWith(r.t.d) && sameTrain(r.t, { l: x.line, d: r.t.d, v: x.v })).sort((a, b) => Math.abs(a.v - r.t.v) - Math.abs(b.v - r.t.v))[0] };
 }

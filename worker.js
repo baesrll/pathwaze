@@ -88,7 +88,7 @@ export class Voice {
 // secret made up fresh each day, only to count people once and to stop floods.
 export class Reports {
   constructor(ctx) {
-    this.store = ctx.storage; ctx.blockConcurrencyWhile(async () => { this.board = new Board(await this.store.get('list') || []); this.salt = await this.store.get('salt'); this.writes = await this.store.get('writes') || { day: '', n: 0 }; this.kept = this.board.list.length; });
+    this.store = ctx.storage; ctx.blockConcurrencyWhile(async () => { this.board = new Board(await this.store.get('list') || [], await this.store.get('mono') || {}); this.salt = await this.store.get('salt'); this.writes = await this.store.get('writes') || { day: '', n: 0 }; this.kept = this.board.list.length; });
   }
   async fetch(request) {
     const { x, ip, dev } = await request.json(), t = Date.now() / 1000, day = new Date().toISOString().slice(0, 10); let a = { status: 200 };
@@ -97,11 +97,12 @@ export class Reports {
       if (this.writes.day !== day) this.writes = { day, n: 0 }; if (this.writes.n > 15000) a = { status: 503 }; // Cloudflare's free allowance is 100,000 a day
       else {
         const net = await scramble(this.salt.key, ip); a = this.board.post(x, { net, dev: await scramble(this.salt.key, dev || ip) }, t);
-        if (a.changed) { this.writes.n++; await this.store.put({ list: this.board.list, writes: this.writes }); }
+        if (a.changed) { this.writes.n++; await this.store.put(a.spotted ? { mono: this.board.log, writes: this.writes } : { list: this.board.list, writes: this.writes }); }
       }
     }
+    if (this.board.sweep(t)) await this.store.put('mono', this.board.log);
     const list = this.board.see(t); if (a.changed) this.kept = list.length; else if (list.length !== this.kept) { this.kept = list.length; await this.store.put('list', this.board.list); } // reports that have run out are erased here too
-    return Response.json({ status: a.status, id: a.id, now: Math.round(t), list });
+    return Response.json({ status: a.status, id: a.id, now: Math.round(t), list, mono: this.board.spotted() });
   }
 }
 

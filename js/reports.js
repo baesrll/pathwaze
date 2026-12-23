@@ -1,6 +1,7 @@
 // Rider reports: what can be reported and the rules for keeping it. The page, the relay on Cloudflare and server.mjs share this file.
 // Everything is picked from lists. No free text is taken, so nobody can post abuse, names or adverts.
 import { LINES } from './trains.js';
+import { TRAINS, serviceDay } from './monorail.js';
 
 // where: s station, t train. mins: how long a report lasts unless others confirm it. urgent: someone may be in danger.
 export const KINDS = {
@@ -33,10 +34,11 @@ export function clean(x, t) {
 
 // The list of reports. who is { net, dev }: scrambled names for a connection and a device, never the address itself.
 export class Board {
-  constructor(list = []) { this.list = list; this.recent = []; this.next = 0; }
+  constructor(list = [], log = {}) { this.list = list; this.log = log; // log: the monorails people saw, { date: { color: who } }, kept for eight days
+    this.recent = []; this.next = 0; }
   tidy(t) { this.list = this.list.filter(r => r.until > t); this.recent = this.recent.filter(x => x.at > t - 600); }
   busy(who, t, most) { this.recent.push({ net: who.net, dev: who.dev, at: t }); return this.recent.filter(x => x.dev === who.dev).length > most || this.recent.filter(x => x.net === who.net).length > most * 6; } // many people can share one station's Wi-Fi
-  see(t) { this.tidy(t); return this.list.map(({ by, no, ...r }) => ({ ...r, n: by.length, ok: new Set(by.map(b => b[0])).size > 1 })); }
+  see(t) { this.tidy(t); this.sweep(t); return this.list.map(({ by, no, ...r }) => ({ ...r, n: by.length, ok: new Set(by.map(b => b[0])).size > 1 })); }
   add(x, who, t) {
     this.tidy(t); const c = clean(x, t); if (!c) return { status: 400 }; if (this.busy(who, t, 8)) return { status: 429 };
     const old = this.list.find(r => r.kind === c.kind && (c.s ? r.s === c.s : r.t && sameTrain(r.t, c.t))); if (old) { if (c.t) old.t.x = c.t.x; return this.back(old, who, t); }
@@ -54,8 +56,18 @@ export class Board {
     if (r.no.length > 1 && r.no.length >= r.by.length && new Set(r.no.map(b => b[0])).size > 1) this.list = this.list.filter(o => o !== r); else r.until = Math.min(r.until, Math.round(t) + 600); // two people from different places, or it fades in ten minutes
     return { status: 200, id, changed: true };
   }
-  // one request, wherever it came from: POST { kind, s | t } adds a report, POST { id, yes } votes
-  post(x, who, t) { return typeof x?.id === 'string' ? this.vote(x.id, x.yes === true, who, t) : this.add(x, who, t); }
+  spot(color, yes, who, t) { // which monorails were out: one tap for each color a day
+    if (!TRAINS.some(x => x[0] === color)) return { status: 400 }; if (this.busy(who, t, 30)) return { status: 429 }; this.sweep(t); const date = serviceDay(t);
+    const day = (this.log[date] ||= {}), by = (day[color] || []).filter(b => b[1] !== who.dev); if (yes && by.length < 60) by.push([who.net, who.dev]); if (by.length) day[color] = by; else delete day[color]; return { status: 200, changed: true, spotted: true };
+  }
+  sweep(t) { // once a day is over only its numbers are kept, not who, and after eight days nothing. Says if anything changed
+    const date = serviceDay(t), old = serviceDay(t - 8 * 864e2); let did = false;
+    for (const d in this.log) if (d < old) { delete this.log[d]; did = true; } else if (d < date) for (const c in this.log[d]) if (this.log[d][c].some(b => b)) { this.log[d][c] = this.log[d][c].map(() => 0); did = true; }
+    return did;
+  }
+  spotted() { return Object.fromEntries(Object.entries(this.log).map(([d, c]) => [d, Object.fromEntries(Object.entries(c).map(([k, by]) => [k, by.length]))])); }
+  // one request, wherever it came from: POST { mono, yes } logs a monorail, POST { kind, s | t } adds a report, POST { id, yes } votes
+  post(x, who, t) { return typeof x?.mono === 'string' ? this.spot(x.mono, x.yes === true, who, t) : typeof x?.id === 'string' ? this.vote(x.id, x.yes === true, who, t) : this.add(x, who, t); }
 }
 // A connection's address, shortened to what one home or phone shares
 export const network = ip => ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;

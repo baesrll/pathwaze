@@ -1,4 +1,4 @@
-import { monorail, TRAINS, PLACE, inResort, fromGPS } from './monorail.js';
+import { monorail, TRAINS, PLACE, inResort, fromGPS, hours, serviceDay, utcOf } from './monorail.js';
 import { createScene, along } from './scene.js';
 import { KINDS, portrait } from './cars.js';
 import { LINES, WALKS, scheduled, reconstruct, locate, glide, visible, options, TINTS } from './trains.js';
@@ -124,7 +124,7 @@ async function start() {
   async function pullAlerts() { if (!document.hidden) [notices, mnNotices, subNotices, njNotices] = await Promise.all([alerts(), mn ? mtaAlerts('mnr-alerts') : null, sub ? mtaAlerts('subway-alerts') : null, nj ? njtAlerts() : null]); setTimeout(pullAlerts, notices || mnNotices || subNotices ? 90000 : 300000); }
 
   /* ---------- riders' reports ---------- */
-  const riders = createRiders({ now, keen: () => /report|station|train/.test(mode.name) && !document.hidden, change: fresh => { $('say').hidden = riders?.state() !== 'ready' || sys === 'BUS'; if (fresh) layout(); if (html) render(); } });
+  const riders = createRiders({ now, keen: () => /report|station|train/.test(mode.name) && !document.hidden, change: fresh => { if (mono?.know(riders.spotted())) refresh(); $('say').hidden = riders?.state() !== 'ready' || sys === 'BUS'; if (fresh) layout(); if (html) render(); } });
   const kind = l => LINES[l].sys === 'WDW' ? 'monorail' : LINES[l].sys === 'SUB' ? LINES[l].name : `${NAME[sysOf(l)]} train`; // "A train", "PATH train"
   // where a report is: the words for it and what to open. Nothing until that railroad's map has loaded.
   function spotOf(r) {
@@ -270,6 +270,21 @@ async function start() {
   const FLEET = [['M8', 471, 'New Haven Line', '#c8102e'], ['M7A', 334, 'Hudson and Harlem Lines', '#0b4aa8'], ['Coaches', 184, 'Pulled by locomotives past the electric track', '#8d9299'], ['M3A', 140, 'Hudson and Harlem Lines, from the 1980s', '#0b4aa8']];
   const fleet = t => `<section class="card fleet"><h2>How many trains</h2><p class="note">Metro-North has <b>${mn.daily(t).toLocaleString('en-US')} trains</b> on today’s timetable. It runs them with about <b>${(Math.round(FLEET.reduce((a, f) => a + f[1], 0) / 10) * 10).toLocaleString('en-US')} passenger cars</b>:</p>${FLEET.map(([n, c, w, k]) => `<div class="row"><s style="--c1:${k}"></s><span><b>${n}</b><small>${w}</small></span><em>${c}</em></div>`).join('')}</section>`;
   const monorails = t => { const out = trains.filter(x => x.sys === 'WDW' && visible(x, t)); return `<section class="card fleet mono"><h2>The 12 monorails</h2><p class="note">Every train is named after the color of its stripe. Tap one that’s out to ride along.</p><div class="wear">${TRAINS.map(([n, c]) => { const x = out.find(x => x.no === n); return `<button ${x ? `data-train="${x.id}"` : 'disabled'} data-k="c${n}"><i style="background:${c}"></i>${n}${x ? `<small>${LINES[x.line].name.replace(' Line', '')}</small>` : ''}</button>`; }).join('')}</div><p class="note">Six cars each, 203 feet long, with room for 360 people. Which train is on which line is a guess.</p></section>`; };
+  // which monorails ran yesterday, and which are likely for the rest of the week: what people saw, and a guess for everything else
+  const tint = c => TRAINS.find(x => x[0] === c)[1], clockOf = h => { const m = Math.round(h * 60) % 1440, H = Math.floor(m / 60); return m === 0 ? 'midnight' : `${H % 12 || 12}${m % 60 ? ':' + String(m % 60).padStart(2, '0') : ''} ${H < 12 ? 'am' : 'pm'}`; };
+  const dayOf = (t, k) => { const u = utcOf(serviceDay(t)) + k * 864e5, d = new Date(u), f = o => d.toLocaleDateString('en-US', { timeZone: 'UTC', ...o }), date = d.toISOString().slice(0, 10).replaceAll('-', ''), h = hours(date); return { date, dow: d.getUTCDay(), short: f({ weekday: 'short' }), num: d.getUTCDate(), long: f({ weekday: 'long', month: 'long', day: 'numeric' }), from: Math.min(h.WDW_R[0], h.WDW_E[0]), to: Math.max(h.WDW_R[1], h.WDW_E[1]), out: mono.picks(date).map(i => TRAINS[i][0]), seen: riders.spotted()[date] || {} }; };
+  const stripes = (list, n) => `<p class="stripes">${TRAINS.filter(x => list.includes(x[0])).map(([c, k]) => `<span><i style="background:${k}"></i>${c}${n?.[c] ? `<small>${n[c]}</small>` : ''}</span>`).join('')}</p>`;
+  const ranYesterday = t => {
+    const d = dayOf(t, -1), seen = Object.keys(d.seen), rest = d.out.filter(c => !d.seen[c]);
+    return `<section class="card ran"><h2>Ran yesterday</h2><p class="note">${d.long}</p>${seen.length ? `<h3>Seen by riders</h3>${stripes(seen, d.seen)}<p class="note">The number is how many people saw it.</p>${rest.length ? `<h3>Probably running too, a guess</h3>${stripes(rest)}` : ''}` : `<h3>Our guess</h3>${stripes(d.out)}<p class="note">Disney doesn’t say which trains it ran, and no rider logged one here yesterday. These nine are the ones this map shows for that day.</p>`}</section>`;
+  };
+  const forecast = t => {
+    const to = Math.max(4, (7 - dayOf(t, 0).dow) % 7 + 1), days = Array.from({ length: to }, (_, k) => dayOf(t, k)), any = Object.values(riders.spotted()).some(x => Object.keys(x).length);
+    return `<section class="card week"><h2>Rest of the week</h2><p class="note">Our prediction of which trains will run.</p><table><thead><tr><th scope="col"><span class="sr">Train</span></th>${days.map((d, k) => `<th scope="col"${k ? '' : ' class="now"'}>${k ? d.short : 'Today'}<small>${d.num}</small></th>`).join('')}</tr></thead><tbody>${TRAINS.map(([c, k]) => `<tr><th scope="row">${c}</th>${days.map(d => { const w = d.seen[c] ? 'seen' : d.out.includes(c) ? 'on' : 'off'; return `<td><i class="${w}" style="--c1:${k}"></i><span class="sr">${{ seen: 'Seen by riders', on: 'Likely', off: 'Resting' }[w]}</span></td>`; }).join('')}</tr>`).join('')}</tbody><tfoot><tr><th scope="row">Until</th>${days.map(d => `<td>${clockOf(d.to).replace('midnight', '12 am')}</td>`).join('')}</tr></tfoot></table>
+      <p class="note key"><span><i class="on"></i>Likely</span><span><i class="seen"></i>Seen by riders</span><span><i class="off"></i>Resting</span></p><p class="note">${any ? 'It leans on the trains riders spotted in the last week. The rest is' : 'Nobody has logged a train in the last week, so for now this is'} a guess: Disney doesn’t publish its plans.</p></section>`;
+  };
+  const spotCard = t => { if (riders.state() !== 'ready') return ''; const d = dayOf(t, 0); return `<section class="card spotcard"><h2>See one today?</h2><p class="note">At Walt Disney World? Tap the stripe color of each train you see. It goes in the log for everyone, and makes the prediction better.</p><div class="wear">${TRAINS.map(([c, k]) => { const me = riders.sawIt(d.date, c), n = d.seen[c]; return `<button data-saw="${c}" data-k="saw${c}" aria-pressed="${me}"><i style="background:${k}"></i>${c}${n ? `<small>${n}</small>` : ''}</button>`; }).join('')}</div><p class="note">Tap again to take one back.</p></section>`; };
+  async function sawOne(b) { const c = b.dataset.saw, date = serviceDay(now()); if (b.disabled) return; b.disabled = true; const r = await riders.spot(date, c); b.disabled = false; hint({ ok: riders.sawIt(date, c) ? `Thanks! ${c} is in today’s log` : `${c} is taken back`, busy: 'That’s a lot at once. Try again in a few minutes' }[r] || 'That didn’t go through. Try again', 3500); render(true); }
   const njNote = () => njLive() ? 'Trains use NJ Transit’s live reports. Light rail follows the timetable.' : 'Scheduled times, not live. Delays won’t show here. Check with NJ Transit before you travel.';
   const njFleet = t => `<section class="card fleet"><h2>How many trains</h2><p class="note">NJ Transit has <b>${nj.daily(t).toLocaleString('en-US')} trips</b> on today’s timetable, light rail included. Tap a train on the map to see it up close. Which kind of train each one is drawn as is a guess.</p></section>`;
   const EST = 'Nobody publishes live monorail positions, so these trains follow typical park hours and ride times. Check with Disney before you travel.';
@@ -310,7 +325,7 @@ async function start() {
   const plain = t => t.replace(/\]\[/g, '] [').replace(/\[(\w+)\]/g, '$1').replace(/\[([\w ]+) icon\]/g, '').replace(/\s+/g, ' '), rich = t => esc(t.replace(/\[([\w ]+) icon\]/g, '')).replace(/\[(\w+)\]/g, (m, b) => BY_BADGE[b] ? badge(BY_BADGE[b]) : b);
   const mine = () => every().filter(a => shows(a.of)), BUS_ALERTS = '<a href="https://www.njtransit.com/travel-alerts-to">Check NJ Transit’s bus alerts</a>';
   function page() { // the headline under the map and the alert strip above it
-    if (far()) { const n = trains.filter(x => x.sys === 'WDW' && visible(x, now())).length; set($('lead'), phone.matches ? '' : `<p><span class="tag est">Estimated</span>Walt Disney World, Florida</p>${headline(n, 'monorail')}<p>${n ? 'Tap a train to ride along.' : 'They run from about 8:30 am to 11 pm.'}</p>`); set($('news'), `<span>${phone.matches ? 'Monorail times are estimated' : 'No live monorail times exist, so these trains are estimated'}</span>`); return; }
+    if (far()) { const n = trains.filter(x => x.sys === 'WDW' && visible(x, now())).length; set($('lead'), phone.matches ? '' : `<p><span class="tag est">Estimated</span>Walt Disney World, Florida</p>${headline(n, 'monorail')}<p>${n ? 'Tap a train to ride along.' : (d => `They run from about ${clockOf(d.from)} to ${clockOf(d.to)} today.`)(mono ? dayOf(now(), 0) : { from: 8.5, to: 23 })}</p>`); set($('news'), `<span>${phone.matches ? 'Monorail times are estimated' : 'No live monorail times exist, so these trains are estimated'}</span>`); return; }
     const run = trains.filter(x => shows(x.sys) && visible(x, now())), n = run.length, all = mine();
     if (sys !== 'ALL') {
       const [on, at, src] = { PATH: [!!live.length, liveAt, 'From PATH’s usual timetable'], SUB: [subLive(), subFeedAt, 'From the MTA’s timetable'], MN: [mnLive(), mnFeedAt, 'From Metro-North’s timetable'], NJT: [njLive(), njFeedAt, 'From NJ Transit’s timetable'], BUS: [busLive(), busFeedAt, 'From NJ Transit’s timetable'] }[sys], bus = sys === 'BUS';
@@ -334,7 +349,7 @@ async function start() {
       if (sys === 'ALL') return top + railroads(running) + plan + seenCard() + tell() + airwaves(t) + fact(t) + goLive() + scanner();
       const list = !net3(sys) ? `<p class="note">${{ MN: mnState, SUB: subState, NJT: njState, BUS: busState, WDW: monoState }[sys] === 'failed' ? `The ${NAME[sys]} map could not load. Reload the page to try again.` : `Loading the ${NAME[sys]} map…`}</p>`
         : sys === 'SUB' ? board(running) : sys === 'BUS' ? busBoard(running) : of.filter(k => sysOf(k) === sys && !LINES[k].light && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('') + (sys === 'NJT' ? `<h3 class="kind">Light rail</h3>${of.filter(k => LINES[k].light).map(k => lineRow(k, running)).join('')}<p class="note">${njNote()}</p>` : '');
-      const more = { PATH: () => tell() + airwaves(t) + starting(t) + models() + fact(t) + goLive() + types(), SUB: () => airwaves(t) + scanner(), NJT: () => (nj ? njFleet(t) : ''), BUS: () => '', MN: () => (mn ? fact(t) + mnTypes() + fleet(t) : ''), WDW: () => (mono ? tell() + monorails(t) + fact(t) + goLive() : '') }[sys]();
+      const more = { PATH: () => tell() + airwaves(t) + starting(t) + models() + fact(t) + goLive() + types(), SUB: () => airwaves(t) + scanner(), NJT: () => (nj ? njFleet(t) : ''), BUS: () => '', MN: () => (mn ? fact(t) + mnTypes() + fleet(t) : ''), WDW: () => (mono ? ranYesterday(t) + forecast(t) + spotCard(t) + tell() + monorails(t) + fact(t) + goLive() : '') }[sys]();
       return `${top}${phone.matches ? tabs() : ''}<section class="card"><h2>${sys === 'BUS' ? 'Bus routes' : HOME[sys]}</h2>${sys === 'PATH' ? pathNow(running, t) : ''}${list}${far() && mono ? `<p class="note">${EST}</p>` : ''}</section>${sys === 'BUS' ? '' : seenCard()}${more}${plan}`;
     },
     reports() {
@@ -413,7 +428,7 @@ async function start() {
       }).join('') || '<p class="note">No trains found in the next few hours.</p>') + '<p class="note">Changes allow two minutes to reach the next train.</p>';
     },
     about() {
-      const on = !!live.length, disney = `<h3>Disney Monorail</h3><p class="note">This is Walt Disney World’s monorail in Florida, drawn on a map of its own. ${EST} The trains here run from about 8:30 am to 11 pm. On busy or special days the parks keep other hours. The buildings are simplified shapes.</p>`;
+      const on = !!live.length, disney = `<h3>Disney Monorail</h3><p class="note">This is Walt Disney World’s monorail in Florida, drawn on a map of its own. ${EST} The trains here usually run from about 8:30 am to 11 pm, and longer over the holidays, going by the park hours that have been reported. Disney doesn’t say which trains it runs. “Seen by riders” means someone using Pathwaze tapped that color. Every other train, in the past or in the prediction, is a guess. The buildings are simplified shapes.</p>`;
       const only = (k, html) => (sys === 'ALL' || [k].flat().includes(sys) ? html : '');
       return `${back()}<h2>About ${sys === 'ALL' ? 'the trains' : sys === 'BUS' ? 'the buses' : sys === 'WDW' ? 'the monorail' : `${pageOf(sys).tab}${sys === 'SUB' ? '' : ' trains'}`}</h2>${only('PATH', `<h3>PATH</h3><p class="note">${on
         ? 'Arrival times come from the Port Authority. PATH does not publish train positions, so each train is placed between stations from its next arrival time. Distances on the map are along the track.'
@@ -539,7 +554,7 @@ async function start() {
     if (d.go) { go(d.go); }
     else if ('say' in d) report(d.say === 't' ? tracked && { t: tracked } : d.say ? { s: d.say.slice(2) } : null); else if (d.kind) { mode.kind = d.kind; mode.wrong = ''; render(true); } else if ('send' in d) sendReport(); else if (d.vote) vote(b);
     else if (d.at) { if (d.at === 'near') return nearest(); mode = { ...mode, at: { train: tracked && { t: tracked }, pick: { s: mode.pick } }[d.at] || null, kind: null, wrong: '' }; render(true, true); }
-    else if (d.look) wear(d.look);
+    else if (d.saw) sawOne(b); else if (d.look) wear(d.look);
     else if (d.plat) toPlatform(d.plat === 'next' ? soonest() : d.plat, d.side); else if ('unplat' in d) leavePlatform();
     else if (d.circle) circle(d.circle); else if ('dive' in d) dive(!scene.underground());
     else if (d.mnlook) wearMetro(d.mnlook); else if ('live' in d) goStream(); else if ('tell' in d) askHudson(); else if ('radio' in d) toggleRadio(); else if (d.tune) { radio.tune(d.tune); render(true); } else if (d.wear) { dress(d.wear); if (!telling) bot.show(), bot.say('look').then(() => telling || radio.on() || stream.on() || setTimeout(() => bot.busy() || telling || radio.on() || stream.on() || bot.hide(), 1500)); }
@@ -842,7 +857,7 @@ async function start() {
   let coming = null; // the resort loads last, or at once when someone asks for it
   const loadMonorail = () => coming ||= (async () => {
     monoState = 'loading'; const [n, b] = await Promise.all(['wdw', 'wdw-buildings'].map(load)), m = monorail(n); await scene.addRailroad('WDW', m); await scene.addResort(m, n, b);
-    join(m, () => { mono = m; monoState = 'ready'; if (far()) { trips.near = [from, to]; [from, to] = trips.far; } }); if (far() && !(opened && inResort(goal)) && mode.name === 'home' && !stream.on()) { frameUp(); render(true); }
+    join(m, () => { mono = m; m.know(riders.spotted()); monoState = 'ready'; if (far()) { trips.near = [from, to]; [from, to] = trips.far; } }); if (far() && !(opened && inResort(goal)) && mode.name === 'home' && !stream.on()) { frameUp(); render(true); }
   })().catch(failed(() => { monoState = 'failed'; coming = null; }));
   async function loadCity() {
     const [g, st] = await Promise.all(['region-ground', 'region-streets'].map(load)); await scene.addLand({ ground: g, streets: st });

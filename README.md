@@ -92,7 +92,9 @@ On a tall screen the bottom part stays clear for a chat. Move the mouse or tap t
 
 The Monorail tab shows Walt Disney World's monorail in Florida: the Resort, Express and EPCOT lines.
 
-- **Every position is an estimate.** No public live feed exists. `js/monorail.js` runs nine trains to a pattern built from typical park hours and ride times, about 8:30 am to 11 pm. Real hours change from day to day.
+- **Every position is an estimate.** No public live feed exists. `js/monorail.js` runs nine trains to a pattern built from park hours and ride times, usually about 8:30 am to 11 pm. `PARKS` holds the longer hours reported for December 23, 2026 to January 2, 2027. Add other special days there.
+- **Ran yesterday** and **Rest of the week** show which of the twelve trains were out and which are likely through Sunday. Nobody publishes this, so it is a guess (`picks` in `js/monorail.js`) unless a rider logged a train.
+- **See one today?** lets people at the resort tap the color of each train they see. One tap for each device counts. A train seen today is always on the map, and one seen in the last week is likelier in the prediction. The log keeps eight days and sits with the rider reports (`REPORTS`).
 - Each train wears one of the real trains' twelve colors. Which train is on which line is a guess.
 - The resort sits at its own spot on the map plane, far from New York (`PLACE` in `js/monorail.js`), not where Florida really is.
 - `js/resort.js` draws the beams, stations and simplified landmarks. No Disney logos, characters or artwork are used, and Pathwaze is not affiliated with Disney.

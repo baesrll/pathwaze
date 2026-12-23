@@ -30,7 +30,7 @@ async function reports(req) {
     let text = ''; for await (const c of req) { text += c; if (text.length > 1000) return { status: 400 }; } let x; try { x = /^application\/json/.test(req.headers['content-type']) && JSON.parse(text); } catch {} if (!x) return { status: 400 };
     const ip = network(req.socket.remoteAddress || ''); a = board.post(x, { net: await scramble(salt, req.headers['x-test-net'] && process.env.TEST ? req.headers['x-test-net'] : ip), dev: await scramble(salt, device(req.headers['x-device']) || ip) }, Date.now() / 1000);
   }
-  return { status: a.status, id: a.id, now: Math.round(Date.now() / 1000), list: board.see(Date.now() / 1000) };
+  return { status: a.status, id: a.id, now: Math.round(Date.now() / 1000), list: board.see(Date.now() / 1000), mono: board.spotted() };
 }
 // NJ Transit's feeds, with the login from the environment: NJT_USERNAME=... NJT_PASSWORD=... node server.mjs
 const kept = new Map(), njt = new NjtRelay(process.env, { get: async k => kept.get(k), put: async (k, v) => void kept.set(k, v) });
