@@ -6,7 +6,7 @@ export function pathAlerts(j, now = Date.now()) {
   if (j.status !== 'Success' || !Array.isArray(j.data)) return null;
   return j.data.map(d => {
     const m = d.incidentMessage || {}, v = Object.fromEntries((m.formVariableItems || []).map(x => [x.variableName, [].concat(x.val ?? []).join(', ')]));
-    return { title: m.subject || '', text: m.preMessage || m.body || '', lines: v.Lines || v.Line || '', at: Date.parse(d.ModifiedDate || d.CreatedDate) || 0, closed: /closed/i.test(d.incidentStatus || d.status || '') };
+    return { title: m.subject || '', text: m.preMessage || m.body || '', honor: Object.entries(v).some(([k, x]) => /cross honor status/i.test(k) && x && !/^(none|no|off|inactive|not)/i.test(x)), lines: v.Lines || v.Line || '', at: Date.parse(d.ModifiedDate || d.CreatedDate) || 0, closed: /closed/i.test(d.incidentStatus || d.status || '') };
   }).filter(a => (a.title || a.text) && !a.closed && !(a.at && now - a.at > 864e5)).sort((a, b) => b.at - a.at);
 }
 // Metro-North alerts in force now, newest first

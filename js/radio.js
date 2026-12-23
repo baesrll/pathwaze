@@ -1,8 +1,11 @@
 // AI radio: computer-made voices for a dispatcher and the trains, on a channel for each railroad, with Hudson listening in.
 // Nothing here is made up and nothing is the railroads' own radio. A train only calls in from where the map has it, and trouble is only
-// reported when there is a service alert, or when more than one rider has seen something. Disney has no alerts to read, and its places are estimates.
+// reported when there is a service alert, or when more than one rider has seen something. Disney has no alerts to read, and its places are
+// estimates: its channels pass on the real ride waits instead.
 import { CALLS } from './calls.js';
 import { reading } from './alerts.js';
+import { aside, calls, details, rows } from './why.js';
+import { PARKS, STALE, rideOf, sorted } from './waits.js';
 import { LINES as SAID } from './lines.js';
 import { locate, LINES } from './trains.js';
 import { about, lineClosed } from './stream.js';
@@ -26,11 +29,11 @@ export const CHANNELS = {
 };
 
 // What there is to report on a railroad, worst first: { id, sys, turns, say, more, hot, go }. Null when the alerts can't be reached.
-export function reported({ sys, alerts, riders }) {
+export function reported({ sys, alerts, riders, stops = [], t = Date.now() / 1000 }) {
   const out = [];
   const C = CHANNELS[sys], c = C.c, tell = (list, more) => ({ sys, turns: [[C.d, list], [C.v, [C.t + '-copy']]], ...more });
   for (const a of (alerts || [])) {
-    const s = `${a.title} ${a.text}`; if (OVER.test(sys === 'SUB' ? a.title || '' : s)) continue; const add = (list, hot, line) => out.push(tell(list, { id: s, hot, say: ['heard-' + (line || sys), ...(sys === 'SUB' && !hot ? [] : [reading(a)])], more: reading(a), go: 'alerts' }));
+    const s = `${a.title} ${a.text}`; if (OVER.test(sys === 'SUB' ? a.title || '' : s)) continue; const d = details(a, stops), add = (list, hot, line) => out.push(tell([...list, ...calls(d, c, CALLS, k => C.at(k, x => stops.find(o => o[0] === x)[1]))], { id: s, hot, say: ['heard-' + (line || sys), ...(sys === 'SUB' && !hot ? [] : [reading(a)]), ...aside(d, SAID)], more: reading(a), info: rows(d, a.at, t), go: 'alerts' }));
     const what = k => c + '-' + k;
     if (sys === 'PATH') { const line = about(a); add([line ? 'pc-line-' + line : 'pc-all', what(STOPPED.test(s) ? 'stop' : /delay/i.test(s) ? 'delay' : 'alert')], /suspend/i.test(s), line); }
     else if (sys === 'NJT') { // most of its messages are planned work and station news: only trouble goes on the air
@@ -48,6 +51,26 @@ export function reported({ sys, alerts, riders }) {
     out.unshift(tell([...to, `${c}-rep-${r.kind}`, ...at], { id: 'r' + r.id, hot: r.urgent, say: ['heard-rider'], more: r.text + ', from riders', go: 'reports' }));
   }
   return out.sort((a, b) => b.hot - a.hot);
+}
+
+// What is new at the parks: a big ride that closed or opened again, and the longest line at each park. Real waits from Queue-Times.com, not alerts from Disney
+const HALL = { WDW: ['M', 'E'], DIB: ['H', 'A'] }, KEEP = 1200;
+export function parkNews({ sys, waits, changes = [], t }) {
+  const C = CHANNELS[sys], c = C.c, out = [], item = (keys, more) => out.push({ sys, soft: true, turns: [[C.d, keys], [C.v, [C.t + '-copy']]], go: 'home', ...more });
+  for (const k of HALL[sys] || []) {
+    const p = waits?.[k]; if (!p || t - p.at > STALE) continue; const name = PARKS[k].name;
+    for (const x of changes) if (x.park === k && t - x.t < KEEP) item([`${c}-${x.open ? 'open' : 'shut'}-${k}`], { id: `${x.open}${x.ride}${x.t}`, say: ['heard-park', `${x.open ? 'wdopen' : 'wdshut'}-${rideOf(x.ride)}`], more: `${x.ride} ${x.open ? 'is open again' : 'has closed for now'}`, info: [['Park', name], ['Wait', x.open ? `${p.rides.find(r => r[0] === x.ride)?.[1] ?? 0} min` : 'Closed']] });
+    const l = sorted(p).open.filter(r => r[1] >= 10), top = l.find(r => SAID['wdlong-' + rideOf(r[0])]); if (l.length < 4 || top !== l[0]) continue; const long = [180, 120, 90, 60, 30, 0].find(m => top[1] > m || !m);
+    item([`${c}-park-${k}`, `${c}-long-${long}`], { id: `w${k}${Math.floor(t / 1800)}`, say: ['heard-park', 'wdlong-' + rideOf(top[0]), ...(SAID['wdmin-' + top[1]] ? ['wdmin-' + top[1]] : [])], more: `Longest line: ${top[0]}, ${top[1]} min`, info: [['Park', name], ['Next longest', l.slice(1, 3).map(r => `${r[0]}, ${r[1]} min`).join('. ')]] });
+  }
+  return out;
+}
+// The big rides that closed or opened between two looks at the waits. When many change at once it is a park opening or closing for the day, not news
+export function rideChanges(was, now, t) {
+  const out = []; for (const k in PARKS) {
+    const a = was?.[k], b = now?.[k]; if (!a || !b || b.at <= a.at || t - b.at > STALE) continue; const old = new Map(a.rides), l = b.rides.filter(([n, w]) => old.has(n) && (old.get(n) === null) !== (w === null) && SAID['wdshut-' + rideOf(n)]).map(([ride, w]) => ({ park: k, ride, open: w !== null, t }));
+    if (l.length < 4 && b.rides.filter(r => r[1] > 0).length > 5) out.push(...l);
+  } return out;
 }
 
 // A train calling in from where it is right now, with the dispatcher's answer
@@ -69,20 +92,20 @@ export const wording = keys => keys.map(k => CALLS[k][0]).join(' ');
 export function createRadio(app, bot, sound) { // see main.js for what it is given
   let on = false, working = false, since = 0, next = 0, quiet = 0, clear = 0, turn = 0, used = [], first = 0; const told = new Map(), known = new Set(), { now } = app;
   const picks = {}, able = () => Object.keys(CHANNELS).filter(app.tuned), channel = () => { const k = picks[app.page()] ?? app.page(); return CHANNELS[k] ? k : 'all'; }; // each page starts on its own railroad's channel
-  const channels = () => { const k = app.streaming() ? 'all' : channel(); return able().filter(s => k === 'all' || k === s); }, news = s => reported({ sys: s, alerts: app.alerts(s), riders: app.riders() });
+  const channels = () => { const k = app.streaming() ? 'all' : channel(); return able().filter(s => k === 'all' || k === s); }, news = s => CHANNELS[s].far ? parkNews({ sys: s, t: now(), ...app.parks() }) : reported({ sys: s, alerts: app.alerts(s), riders: app.riders(), stops: app.stops(s), t: now() });
   let page = null; const ready = () => { for (const s of channels()) sound.tuneIn(CHANNELS[s].t + '-copy'); }; // have the voices ready
   const secs = turns => turns.reduce((n, [, k]) => n + k.reduce((a, x) => a + CALLS[x][1] + .1, .6), 0);
-  function note(c) { const t = now(); for (const [who, keys] of c.turns) api.log.push({ t, sys: c.sys, who, text: wording(keys), hot: !!c.say, train: c.train }); if (c.more) Object.assign(api.log.at(-c.turns.length), { more: c.more, go: c.go }); api.log = api.log.slice(-12); app.changed(); }
+  function note(c) { const t = now(); for (const [who, keys] of c.turns) api.log.push({ t, sys: c.sys, who, text: wording(keys), hot: !!c.say && !c.soft, train: c.train }); if (c.more) Object.assign(api.log.at(-c.turns.length), { more: c.more, info: c.info, go: c.go }); api.log = api.log.slice(-12); app.changed(); }
   async function air(c) { note(c); return bot.radio(c.turns.map(([who, keys]) => ({ who, text: wording(keys), secs: secs([[who, keys]]) - .6, play: () => sound.transmit(keys, c.sys) }))); }
   async function step() {
     if (!on || working || document.hidden) return; const t = now(); if (!app.free() || bot.busy() || sound.talking()) return void (quiet = t); if (t - quiet < 1.4) return;
     if (page !== app.page()) { page = app.page(); used = []; next = Math.min(next, t + 3); ready(); } // another railroad's page, so another channel
     const list = channels(); if (!list.length) return; const items = list.flatMap(news), due = items.find(x => t - (told.get(x.id) ?? -1e9) > AGAIN), mine = turn;
     if (due && t >= first) {
-      const fresh = !known.has(due.id), late = t - since > 60, react = fresh && (late || known.size < 3), room = app.room(); if (room < secs(due.turns) + (react ? 9 : 1)) return; working = true;
+      const fresh = !known.has(due.id), late = t - since > 60, react = fresh && (late || known.size < 3), room = app.room(); if (room < secs(due.turns) + (react ? 12 : 1)) return; working = true;
       try {
-        if (react && late) await bot.say('radio-wait'); if (turn !== mine) return; if (!await air(due)) return; told.set(due.id, now()); known.add(due.id); first = now() + 5;
-        if (react && turn === mine) { bot.mood(due.hot); await bot.say(...due.say); bot.mood(false); }
+        if (react && late && !due.soft) await bot.say('radio-wait'); if (turn !== mine) return; if (!await air(due)) return; told.set(due.id, now()); known.add(due.id); first = now() + 5;
+        if (react && turn === mine) { bot.mood(due.hot); for (const [i, k] of due.say.entries()) if (SAID[k] && !(await bot.say(k, SAID[due.say[i + 1]] ? null : due.say[i + 1]) && turn === mine)) break; if (turn === mine) bot.mood(false); }
       } finally { working = false; next = Math.max(next, now() + 6); }
       return;
     }
@@ -95,7 +118,7 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
     // Something is waiting to go out and there is time for it, so Hudson holds his own news back.
     waiting() {
       if (!on || !app.free()) return false; if (working) return true; const t = now(), list = channels(); if (!list.length || t < first) return false;
-      const due = list.flatMap(news).find(x => t - (told.get(x.id) ?? -1e9) > AGAIN); return due ? app.room() > secs(due.turns) + 11 : t > next && t < next + 9 && app.room() > 12;
+      const due = list.flatMap(news).find(x => t - (told.get(x.id) ?? -1e9) > AGAIN); return due ? app.room() > secs(due.turns) + 14 : t > next && t < next + 9 && app.room() > 12;
     },
     log: [], on: () => on, channel, items: () => channels().flatMap(news), reached: () => channels().every(s => app.alerts(s)),
     tune(k) { picks[app.page()] = k; turn++; used = []; if (on) { bot.quiet(); next = now() + 1; } ready(); },

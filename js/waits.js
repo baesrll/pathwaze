@@ -20,3 +20,4 @@ export async function gatherWaits(get) {
 // The rides with a line now, longest first, and those that are shut
 export const sorted = p => ({ open: p.rides.filter(r => r[1] !== null).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), shut: p.rides.filter(r => r[1] === null).map(r => r[0]).sort() });
 export const STALE = 45 * 60; // seconds after which wait times are too old to call current
+export const rideOf = n => n.replace(/[™®]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); // a ride's name, as its clips are called

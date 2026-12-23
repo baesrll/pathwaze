@@ -85,7 +85,7 @@ export function createBot({ sound, still, place }) {
       }
       busy = false; fig?.listen(false); cap.classList.remove('on'); return true;
     },
-    // Say one line, then optionally read out an alert. With the sound off, its words are only shown. Resolves when it is over.
+    // Say one line, then optionally read out an alert. With the sound off, its words are only shown. Resolves when it is over: true, or nothing when something else came in between.
     async say(key, note) {
     // note.show: a place he has no recording for is only written
       const mine = ++turn, [line, secs] = LINES[key], text = note?.show ? `${line} ${note.show}` : line; if (note?.show) note = null; busy = true; if (note) sound.fetchAlert(note); const late = await sound.speak(key); if (mine !== turn) return; // how long until it is heard
@@ -97,7 +97,7 @@ export function createBot({ sound, still, place }) {
         for (const p of all) { words.textContent = p.replace(/\b([A-Z\d]{2,3})-(?=[A-Z\d]{2,3}\b)/g, '$1-\u2060'); await Promise.race([wait(time * p.length / note.length), r?.end || wait(99)]); if (mine !== turn) return; }
         if (r?.end) { till = performance.now() + 3e4; await r.end; till = 0; } await wait(.7); if (mine !== turn) return;
       }
-      busy = false; cap.classList.remove('on');
+      busy = false; cap.classList.remove('on'); return true;
     },
   };
   return api;

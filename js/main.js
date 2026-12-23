@@ -1,7 +1,7 @@
 import { monorail, TRAINS, PLACE, inResort, fromGPS, hours, serviceDay, utcOf } from './monorail.js';
 import { disneyBuses } from './disbus.js';
 import { PARKS as RIDES, CREDIT, STALE, sorted } from './waits.js';
-import { SIGHTS } from './resort.js';
+import { SIGHTS, PARK } from './parks.js';
 import { createScene, along } from './scene.js';
 import { KINDS, portrait } from './cars.js';
 import { LINES, WALKS, scheduled, reconstruct, locate, glide, visible, options, TINTS } from './trains.js';
@@ -15,7 +15,8 @@ import { createBot, FACE } from './bot.js';
 import { createHost } from './host.js';
 import { OUTFITS, today, newYork } from './outfits.js';
 import { createStream } from './stream.js';
-import { createRadio, CHANNELS } from './radio.js';
+import { createRadio, rideChanges, CHANNELS } from './radio.js';
+import { details, rows } from './why.js';
 import { KINDS as SEEN } from './reports.js';
 import { createRiders, icon } from './riders.js';
 import { bustle } from './people.js';
@@ -163,6 +164,7 @@ async function start() {
   /* ---------- views ---------- */
   const box = $('view');
   let mode = { name: 'home' }, from = 'HOB', to = 'WTC', html = '', lock = false, picking = false;
+  const wish = { path: 'PATH', subway: 'SUB', njt: 'NJT', buses: 'BUS', metronorth: 'MN', all: 'both' }[query.get('stream')]; // ?stream=path stays with PATH, ?stream alone keeps the last choice
   if (['disney', 'monorail'].includes(query.get('stream'))) sys = 'WDW'; else if (query.has('stream') && far()) sys = 'ALL';
   // Every place keeps a trip of its own: New York, the monorail and the Disney buses
   const slotOf = s => (FLORIDA(s) ? s : 'near'), trips = { near: ['HOB', 'WTC'], WDW: ['w1', 'w5'], DIB: ['d8', 'd0'] };
@@ -302,8 +304,8 @@ async function start() {
   };
   const hotels = () => `<section class="card"><h2>Where are you staying?</h2><p class="note">Pick your hotel to see its next buses.</p><div class="wear">${[...dis.hotels].sort((a, b) => ST[a].name.localeCompare(ST[b].name)).map(k => `<button data-stop="${k}" data-k="h${k}">${ST[k].name}</button>`).join('')}</div><p class="note">Big hotels have more than one bus stop. This map shows the main one.</p></section>`;
   // ride wait times in the four parks, for both of Disney's pages
-  let waits = null, waitState = 'loading', waitAt = 0, park = 'M', every1 = false;
-  async function freshWaits() { if (document.hidden || now() - waitAt < 240) return; waitAt = now(); const w = await pollWaits(); if (w) { waits = w; waitState = 'ready'; } else { waitAt -= 180; if (!waits) waitState = 'failed'; } if (far()) render(); } // after a failure, again in a minute
+  let waits = null, rideNews = [], waitState = 'loading', waitAt = 0, park = 'M', every1 = false;
+  async function freshWaits() { if (document.hidden || now() - waitAt < 240) return; waitAt = now(); const w = await pollWaits(); if (w) { rideNews = [...rideNews, ...rideChanges(waits, w, now())].slice(-12); waits = w; waitState = 'ready'; } else { waitAt -= 180; if (!waits) waitState = 'failed'; } if (far()) render(); } // after a failure, again in a minute
   setInterval(() => far() && freshWaits(), 20000);
   const waitCard = (t, only) => {
     const k = only || park, p = waits?.[k], { open, shut } = p ? sorted(p) : {}, busy = open?.filter(r => r[1] > 0) || [], quiet = open?.filter(r => !r[1]).map(r => r[0]) || [], show = every1 ? busy : busy.slice(0, 6), old = p && t - p.at > STALE, hrs = dayOf(t, 0).date, H = mono.parks(hrs)[k];
@@ -335,15 +337,18 @@ async function start() {
   const LINK = location.protocol === 'https:' && !globalThis.Capacitor && self === globalThis.top ? location.origin + '/?stream' : ''; // an address a streaming program can open
   const tell = () => `<section class="card tell"><h2>What’s happening</h2><button class="act" data-tell data-k="tell">${FACE}<span><b>${telling ? 'Hudson is talking' : 'Ask Hudson'}</b><small>${telling ? 'Tap to stop' : 'Hear about the trains right now, out loud'}</small></span></button><p class="note">Outfit</p><div class="wear" role="group" aria-label="Hudson’s outfit">${[['auto', 'By season'], ...OUTFITS].map(([k, n]) => `<button data-wear="${k}" data-k="w${k}" aria-pressed="${outfit === k}">${n}</button>`).join('')}</div></section>`;
   const airwaves = t => {
-    const here = far() ? ['WDW', 'DIB'] : ['PATH', 'SUB', 'NJT', ...(sys === 'BUS' ? ['BUS'] : []), 'MN'], ch = radio.channel(), on = radio.on(), items = on ? radio.items() : [], when = c => `<small>${esc(c.who)}, ${clock(c.t)}</small>`, thing = k => ({ WDW: 'monorail', DIB: 'bus', BUS: 'bus' })[k] || 'train';
-    const quiet = far() ? 'Disney doesn’t publish alerts, so only the monorails and buses call in' : ch === 'BUS' ? 'Bus alerts aren’t on the air yet, so only the buses call in' : radio.reached() ? 'Nothing reported right now' : 'Some alerts can’t be loaded here, so there may be more';
-    const made = far() ? 'Made from estimated times. This isn’t Disney’s own radio.' : `Made from the times on this map${ch === 'BUS' ? '. This isn’t NJ Transit’s own radio.' : ', service alerts and rider reports. This isn’t the railroads’ own radio.'}`;
-    return `<section class="card airwaves"><h2>AI radio<em>AI voices</em></h2><p class="note">${far() ? 'Computer voices call in the monorails and the buses, and Hudson listens in.' : ch === 'BUS' ? 'Computer voices call in the buses, and Hudson listens in.' : 'Computer voices call in the trains and report trouble. Hudson listens, and tells you when something is reported.'}</p><div class="wear" role="group" aria-label="Channel">${[['all', here.length > 2 ? 'All channels' : 'Both'], ...here.map(k => [k, CHANNELS[k].tab])].map(([k, n]) => `<button data-tune="${k}" data-k="tune${k}" aria-pressed="${ch === k}">${n}</button>`).join('')}</div>
-      <button class="act${on ? '' : ' red'}" data-radio data-k="radio">${on ? 'Turn off' : 'Turn on the AI radio'}</button>${on ? `<p class="state${items.length ? ' hot' : ''}">${items.length ? `${items.length} thing${items.length === 1 ? '' : 's'} reported right now` : quiet}</p><div class="calls">${radio.log.slice(-6).reverse().map(c => `<div class="call${c.hot ? ' hot' : ''}">${when(c)}<p>${esc(c.text)}</p>${c.more ? `<p class="more">${esc(c.more)}</p><button class="link" data-go="${c.go}">See ${c.go === 'alerts' ? 'the alerts' : 'the reports'}</button>` : c.train && future.some(x => x.id === c.train) && c.who === CHANNELS[c.sys].v ? `<button class="link" data-train="${c.train}">Show this ${thing(c.sys)}</button>` : ''}</div>`).join('')}</div>` : ''}<p class="note">${made}</p></section>`;
+    const here = far() ? ['WDW', 'DIB'] : ['PATH', 'SUB', 'NJT', ...(sys === 'BUS' ? ['BUS'] : []), 'MN'], ch = radio.channel(), on = radio.on(), all = on ? radio.items() : [], items = all.filter(x => !x.soft), soft = all.filter(x => x.soft), when = c => `<small>${esc(c.who)}, ${clock(c.t)}</small>`, thing = k => ({ WDW: 'monorail', DIB: 'bus', BUS: 'bus' })[k] || 'train';
+    const quiet = far() ? soft.length ? 'Disney doesn’t publish alerts. This is what’s new with the rides' : 'Disney doesn’t publish alerts, so only the monorails and buses call in' : ch === 'BUS' ? 'Bus alerts aren’t on the air yet, so only the buses call in' : radio.reached() ? 'Nothing reported right now' : 'Some alerts can’t be loaded here, so there may be more';
+    const made = far() ? 'Made from estimated times and posted ride waits. This isn’t Disney’s own radio.' : `Made from the times on this map${ch === 'BUS' ? '. This isn’t NJ Transit’s own radio.' : ', service alerts and rider reports. This isn’t the railroads’ own radio.'}`;
+    return `<section class="card airwaves"><h2>AI radio<em>AI voices</em></h2><p class="note">${far() ? 'Computer voices call in the monorails, the buses and the longest lines. Hudson listens in, and tells you more.' : ch === 'BUS' ? 'Computer voices call in the buses, and Hudson listens in.' : 'Computer voices call in the trains and report trouble. Hudson listens, and explains why trains are late, for how long and what you can do.'}</p><div class="wear" role="group" aria-label="Channel">${[['all', here.length > 2 ? 'All channels' : 'Both'], ...here.map(k => [k, CHANNELS[k].tab])].map(([k, n]) => `<button data-tune="${k}" data-k="tune${k}" aria-pressed="${ch === k}">${n}</button>`).join('')}</div>
+      <button class="act${on ? '' : ' red'}" data-radio data-k="radio">${on ? 'Turn off' : 'Turn on the AI radio'}</button>${on ? `<p class="state${items.length ? ' hot' : ''}">${items.length ? `${items.length} thing${items.length === 1 ? '' : 's'} reported right now` : quiet}</p>${all.slice(0, 6).map(x => `<div class="told${x.hot ? ' hot' : ''}"><small>${x.soft ? 'Ride waits' : NAME[x.sys] || CHANNELS[x.sys].tab}</small><p>${esc(x.more)}</p>${facts(x.info)}</div>`).join('')}${soft.length ? `<p class="note">${CREDIT}</p>` : ''}${radio.log.length ? '<h3>On the air</h3>' : ''}<div class="calls">${radio.log.slice(-6).reverse().map(c => `<div class="call${c.hot ? ' hot' : ''}">${when(c)}<p>${esc(c.text)}</p>${c.more ? `<p class="more">${esc(c.more)}</p>${c.go === 'home' ? '' : `<button class="link" data-go="${c.go}">See ${c.go === 'alerts' ? 'the alerts' : 'the reports'}</button>`}` : c.train && future.some(x => x.id === c.train) && c.who === CHANNELS[c.sys].v ? `<button class="link" data-train="${c.train}">Show this ${thing(c.sys)}</button>` : ''}</div>`).join('')}</div>` : ''}<p class="note">${made}</p></section>`;
   };
   const models = () => `<section class="card models"><h2>PATH stations in 3D</h2><button class="act red onair" data-plat="next" data-k="platnext"><i></i>Live view at a platform</button><p class="note">See the next train come in, or pick a station to fly around it.</p><div class="wear">${PATHS.map(k => `<button data-stop="${k}" data-k="d${k}">${ST[k].name}</button>`).join('')}</div></section>`;
+  // the shapes inside Walt Disney World's parks, to fly around
+  let parkOf = 'M'; const sightsOf = k => Object.keys(SIGHTS).filter(x => SIGHTS[x].park === k);
+  const landmarks = () => { const at = around?.sight, S = SIGHTS[at]; return `<section class="card marks"><h2>Landmarks in 3D</h2><p class="note">Pick one to fly around it.</p><div class="wear parks" role="group" aria-label="Park">${Object.entries(PARK).map(([k, n]) => `<button data-marks="${k}" data-k="marks${k}" aria-pressed="${parkOf === k}">${n}</button>`).join('')}</div>${S ? `<div class="mark"><p><b>${S.name}</b>${S.say}</p>${telling ? '' : `<button class="link" data-hear="${at}" data-k="hear">Hear it from Hudson</button>`}</div>` : ''}<div class="wear">${sightsOf(parkOf).map(k => `<button data-mark="${k}" data-k="mark${k}" aria-pressed="${at === k}">${SIGHTS[k].name}</button>`).join('')}</div><p class="note">Simplified shapes, drawn from map data. Not made by Disney.</p></section>`; };
   const fact = t => `<section class="card fact"><h2>Fun fact</h2><p>${textOf(factAt(slot(t), far()))}</p><p class="note">A new one every 10 minutes.</p></section>`;
-  const goLive = () => `<section class="card golive"><h2>Go live</h2><p class="note">A full-screen view made for streaming. ${far() ? 'Hudson rides the monorails and the buses, stops at sights like Cinderella Castle, and checks the ride waits.' : 'Hudson tours every railroad by itself: PATH, the subway, NJ Transit trains and buses, Metro-North and the Disney Monorail.'}</p><button class="act red" data-live data-k="live">Start stream view</button>${LINK ? `<p class="note">Streaming from a computer? Add this address to OBS or TikTok LIVE Studio as a browser or link source:</p><p class="copy"><code>${esc(LINK + (far() ? '=disney' : ''))}</code><button data-copy data-k="copy">Copy</button></p>` : ''}</section>`;
+  const goLive = () => `<section class="card golive"><h2>Go live</h2><p class="note">A full-screen view made for streaming. ${far() ? 'Hudson rides the monorails and the buses, stops at sights like Cinderella Castle, and checks the ride waits.' : 'Hudson tours every railroad by itself: PATH, the subway, NJ Transit trains and buses, Metro-North and the Disney Monorail.'}</p><button class="act red" data-live data-k="live">Start stream view</button>${globalThis.pathwazeApp ? '<button class="act" data-youtube data-k="youtube">Go live on YouTube</button><p class="note">Sends the stream to your channel by itself, and connects again if it drops.</p>' : ''}${LINK ? `<p class="note">Streaming from a computer? Add this address to OBS or TikTok LIVE Studio as a browser or link source:</p><p class="copy"><code>${esc(LINK + (far() ? '=disney' : ''))}</code><button data-copy data-k="copy">Copy</button></p>` : ''}</section>`;
   const headline = (n, what = 'train', of = '') => `<h2 id="count"><b>${n}</b> ${of && (what === 'train' || of === 'Disney') ? of + ' ' : ''}${what}${n === 1 ? '' : what === 'bus' ? 'es' : 's'} running now</h2>`;
   const tripForm = () => `<div class="trip"><label>From${pickList('from', from)}</label><label>To${pickList('to', to)}</label>
         <button id="swap" aria-label="Swap from and to"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V3M1 7l4-4 4 4M13 2v17M9 15l4 4 4-4"/></svg></button></div>`;
@@ -354,6 +359,7 @@ async function start() {
   // MTA alerts name lines as [A]: show them as badges, or as plain letters in the strip above the map
   const BY_BADGE = Object.fromEntries(Object.keys(LINES).filter(l => LINES[l].sys === 'SUB').map(l => [LINES[l].badge, l]));
   const plain = t => t.replace(/\]\[/g, '] [').replace(/\[(\w+)\]/g, '$1').replace(/\[([\w ]+) icon\]/g, '').replace(/\s+/g, ' '), rich = t => esc(t.replace(/\[([\w ]+) icon\]/g, '')).replace(/\[(\w+)\]/g, (m, b) => BY_BADGE[b] ? badge(BY_BADGE[b]) : b);
+  const facts = l => l?.length ? `<dl class="facts">${l.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; // an alert in short
   const mine = () => every().filter(a => shows(a.of)), BUS_ALERTS = '<a href="https://www.njtransit.com/travel-alerts-to">Check NJ Transit’s bus alerts</a>';
   function page() { // the headline under the map and the alert strip above it
     set($('nextup'), `Find the next ${BUSES(sys) ? 'bus' : 'train'} each way.`); $('q').placeholder = BUSES(sys) ? 'Stop or line' : 'Station or line';
@@ -382,7 +388,7 @@ async function start() {
       if (sys === 'ALL') return top + railroads(running) + plan + seenCard() + tell() + airwaves(t) + fact(t) + goLive() + scanner();
       const list = !net3(sys) ? `<p class="note">${{ MN: mnState, SUB: subState, NJT: njState, BUS: busState, WDW: monoState, DIB: disState }[sys] === 'failed' ? `The ${NAME[sys]} map could not load. Reload the page to try again.` : `Loading the ${NAME[sys]} map…`}</p>`
         : sys === 'SUB' ? board(running) : sys === 'BUS' ? busBoard(running) : sys === 'DIB' ? disBoard(running.filter(x => x.sys === 'DIB')) : of.filter(k => sysOf(k) === sys && !LINES[k].light && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('') + (sys === 'NJT' ? `<h3 class="kind">Light rail</h3>${of.filter(k => LINES[k].light).map(k => lineRow(k, running)).join('')}<p class="note">${njNote()}</p>` : '');
-      const more = { PATH: () => tell() + airwaves(t) + starting(t) + models() + fact(t) + goLive() + types(), SUB: () => airwaves(t) + scanner(), NJT: () => airwaves(t) + (nj ? njFleet(t) : ''), BUS: () => airwaves(t), MN: () => airwaves(t) + (mn ? fact(t) + mnTypes() + fleet(t) : ''), DIB: () => (dis ? hotels() + waitCard(t) + tell() + airwaves(t) + fact(t) + goLive() : ''), WDW: () => (mono ? waitCard(t) + ranYesterday(t) + forecast(t) + spotCard(t) + tell() + airwaves(t) + monorails(t) + fact(t) + goLive() : '') }[sys]();
+      const more = { PATH: () => tell() + airwaves(t) + starting(t) + models() + fact(t) + goLive() + types(), SUB: () => airwaves(t) + scanner(), NJT: () => airwaves(t) + (nj ? njFleet(t) : ''), BUS: () => airwaves(t), MN: () => airwaves(t) + (mn ? fact(t) + mnTypes() + fleet(t) : ''), DIB: () => (dis ? hotels() + waitCard(t) + landmarks() + tell() + airwaves(t) + fact(t) + goLive() : ''), WDW: () => (mono ? waitCard(t) + ranYesterday(t) + forecast(t) + spotCard(t) + landmarks() + tell() + airwaves(t) + monorails(t) + fact(t) + goLive() : '') }[sys]();
       return `${top}${phone.matches ? tabs() : ''}<section class="card"><h2>${sys === 'BUS' ? 'Bus routes' : sys === 'DIB' ? 'Where they go' : HOME[sys]}</h2>${sys === 'PATH' ? pathNow(running, t) : ''}${list}${sys === 'WDW' && mono ? `<p class="note">${EST}</p>` : ''}</section>${BUSES(sys) ? '' : seenCard()}${more}${plan}`;
     },
     reports() {
@@ -396,7 +402,7 @@ async function start() {
     },
     alerts() {
       if (sys === 'BUS') return `${back()}<h2>Service alerts</h2><p class="note">Bus alerts aren’t shown here yet. ${BUS_ALERTS}.</p>`; if (far()) return `${back()}<h2>Service alerts</h2><p class="note">Disney doesn’t publish ${sys === 'DIB' ? 'bus' : 'monorail'} alerts. Its app has the day’s hours.</p>`;
-      const all = mine(), miss = (s, had, words) => (had || !shows(s) ? '' : words), list = all.map(n => `<article><b>${n.sys}: ${rich(n.title || n.text)}</b>${n.title && n.text ? `<p>${rich(n.text)}</p>` : ''}${n.at ? `<small>${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>` : ''}</article>`).join('');
+      const all = mine(), miss = (s, had, words) => (had || !shows(s) ? '' : words), list = all.map(n => `<article><b>${n.sys}: ${rich(n.title || n.text)}</b>${n.title && n.text ? `<p>${rich(n.text)}</p>` : ''}${facts(rows(details(n, stopsOf(n.of)), 0, now()))}${n.at ? `<small>${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>` : ''}</article>`).join('');
       return `${back()}<h2>Service alerts</h2>${tabs('alerts', RAIL.filter(p => p.sys !== 'BUS' && !FLORIDA(p.sys)))}${list}` + miss('PATH', notices, `<p class="note">PATH alerts can’t be loaded here at the moment. ${PATH_ALERTS}</p>`) + miss('MN', mnNotices, '<p class="note">Metro-North alerts can’t be loaded here at the moment. <a href="https://www.mta.info/alerts/metro-north">Check Metro-North alerts</a></p>') + miss('SUB', subNotices, '<p class="note">Subway alerts can’t be loaded here at the moment. <a href="https://www.mta.info/alerts">Check subway alerts</a></p>') + miss('NJT', njNotices, '<p class="note">NJ Transit alerts can’t be loaded here at the moment. <a href="https://www.njtransit.com/travel-alerts-to">Check NJ Transit alerts</a></p>') + (!all.length && [['PATH', notices], ['MN', mnNotices], ['SUB', subNotices], ['NJT', njNotices]].every(([k, v]) => v || !shows(k)) ? '<p class="note">No service alerts right now.</p>' : '');
     },
     station(t) {
@@ -481,9 +487,9 @@ async function start() {
         ${only('WDW', disney)}${only('DIB', disneyBus)}${only(['WDW', 'DIB'], rides)}
         ${BUSES(sys) ? '' : `<h3>Rider reports</h3><p class="note">Anyone using Pathwaze can report what they see, picked from a list. Nobody checks the reports. They run out by themselves, or sooner when two people say it’s gone.</p>`}
         ${only('PATH', `<h3>Platforms</h3><p class="note">Live view puts you on a PATH platform. Trains arrive and leave by the live times. The people are drawn by your device. How many there are is a guess from the hour and the time to the next train.</p>`)}
-        <h3>AI radio</h3><p class="note">Every voice on it is computer-made, and nobody from the railroads or Disney is speaking. Trains and buses call in from where this map has them, which for Disney is an estimate. Trouble is only reported from official alerts, or when more than one rider has seen it. “Copy that” is just for show.</p>
+        <h3>AI radio</h3><p class="note">Every voice on it is computer-made, and nobody from the railroads or Disney is speaking. Trains and buses call in from where this map has them, which for Disney is an estimate. Trouble is only reported from official alerts, or when more than one rider has seen it. The reason, place and extra time come from the alert’s own words. At Disney, which publishes no alerts, the dispatcher passes on ride waits from Queue-Times.com. “Copy that” is just for show.</p>
         <h3>Sound</h3><p class="note">Hudson and the station announcements are computer-made voices, and the train sounds are made on the page. None of it is a PATH recording.</p>
-        <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. The 3D stations are simplified models, not exact copies. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH, the MTA, NJ Transit, the NYPD, Broadcastify or Disney. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
+        <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. The 3D stations and landmarks are simplified models, not exact copies. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH, the MTA, NJ Transit, the NYPD, Broadcastify or Disney. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
     },
   };
   // Change only what differs, so buttons keep their focus and stay put under a finger while the countdown runs.
@@ -601,7 +607,8 @@ async function start() {
     else if (d.saw) sawOne(b); else if (d.look) wear(d.look);
     else if (d.plat) toPlatform(d.plat === 'next' ? soonest() : d.plat, d.side); else if ('unplat' in d) leavePlatform();
     else if (d.circle) circle(d.circle); else if ('dive' in d) dive(!scene.underground());
-    else if (d.mnlook) wearMetro(d.mnlook); else if ('live' in d) goStream(); else if ('tell' in d) askHudson(); else if ('radio' in d) toggleRadio(); else if (d.tune) { radio.tune(d.tune); if (far() && d.tune !== 'WDW') need('DIB'); render(true); } else if (d.wear) { dress(d.wear); if (!telling) bot.show(), bot.say('look').then(() => telling || radio.on() || stream.on() || setTimeout(() => bot.busy() || telling || radio.on() || stream.on() || bot.hide(), 1500)); }
+    else if (d.mnlook) wearMetro(d.mnlook); else if ('live' in d) goStream(); else if ('tell' in d) askHudson(); else if ('radio' in d) toggleRadio(); else if (d.marks) { parkOf = d.marks; render(true); } else if (d.mark) toSight(d.mark); else if (d.hear) hear('sight-' + d.hear); else if (d.tune) { radio.tune(d.tune); if (far() && d.tune !== 'WDW') need('DIB'); render(true); } else if (d.wear) { dress(d.wear); if (!telling) bot.show(), bot.say('look').then(() => telling || radio.on() || stream.on() || setTimeout(() => bot.busy() || telling || radio.on() || stream.on() || bot.hide(), 1500)); }
+    else if ('youtube' in d) globalThis.pathwazeApp.live();
     else if ('copy' in d) navigator.clipboard.writeText(LINK + (far() ? '=disney' : '')).then(() => (b.textContent = 'Copied'), () => getSelection().selectAllChildren(b.previousSibling));
     else if ('ride' in d) { const t = now(), out = trains.filter(x => !x.sys && visible(x, t)), x = out.find(x => !locate(x, t).stopped) || out[0]; x ? toTrain(x.id) : hint('No PATH trains are running right now', 5000); }
     else if ('scan' in d) open(SCANNER, '_blank', `popup,noopener,width=480,height=760,left=${Math.max(0, screenX + outerWidth - 500)},top=${Math.max(0, screenY + 60)}`);
@@ -656,7 +663,8 @@ async function start() {
   const subAlerts = () => subNotices && subNotices.map(a => ({ ...a, title: plain(a.title), text: plain(a.text) }));
   // reports more than one person has made, for Hudson and the stream: the clips that say it, and the words for it
   const seenToSay = () => { const o = stream.only(); return riders.all().filter(r => r.ok).map(r => [r, spotOf(r)]).filter(([, p]) => p && (o === 'both' ? FLORIDA(p.sys) === far() : p.sys === o)).map(([r, p]) => { const clip = p.stop ? 'near-' + p.stop : 'on-' + p.line; return { id: r.id, kind: r.kind, icon: icon(r.kind), text: `${SEEN[r.kind].name}, ${p.name}`, say: SAID[clip] ? [['rep-' + r.kind], [clip]] : [['rep-' + r.kind, { show: `${p.stop ? 'At' : 'On the'} ${p.name}.` }]] }; }); };
-  const host = createHost({ radioing: () => radio.waiting(),
+  const stopsOf = s => (s === 'PATH' ? PATHS : ({ SUB: sub, MN: mn, NJT: nj }[s]?.keys || [])).map(k => s === 'PATH' ? [k, ST[k].name, k, ...(k === '33S' ? ['33 St'] : [])] : [k, ST[k].name]); // the places an alert may name
+  const host = createHost({ stops: stopsOf, radioing: () => radio.waiting(),
     now, live: () => !!live.length, running: () => { const t = now(); return trains.filter(x => !x.sys && visible(x, t)); }, starting: () => { const t = now(); return waiting(t).filter(x => x.dep[0] - t <= SOON); },
     metro: metroOut, mono: monoOut, disney: disOut, page: () => sys, far: () => far(), metroSoon, subs: subOut, buses: busOut, subAlerts, name: k => ST[k].name, metroLive: mnLive, only: () => stream.only(), alerts: () => notices, metroAlerts: () => mnNotices, seq: tr => seqs[tr.path], ride: aboard, riders: seenToSay, season, holiday: () => [1224, 1225, 101].includes(newYork(now() * 1000).md), talking: () => sound.talking(),
     room() { const r = sound.on() && riding(); if (!r) return 99; const t = now(), l = locate(r, t), end = seqs[r.path].length - 1; return l.stopped ? (l.next === end ? 99 : r.dep[l.next] - 6 - t) : r.arr[l.next] - 14 - t; }, // seconds until the next announcement
@@ -667,18 +675,21 @@ async function start() {
   }
   // the AI radio, with Hudson listening. The MTA also posts trouble on the two lines NJ Transit runs for it
   const NJ_RUNS = /NJ TRANSIT|Port Jervis|Pascack/i;
-  const radio = createRadio({
+  const radio = createRadio({ stops: stopsOf, parks: () => ({ waits, changes: rideNews }),
     now, page: () => sys, streaming: () => stream.on(), alerts: s => ({ PATH: notices, SUB: subAlerts(), MN: mnNotices && mnNotices.filter(a => !NJ_RUNS.test(`${a.title} ${a.text}`)), NJT: njNotices || mnNotices?.filter(a => NJ_RUNS.test(`${a.title} ${a.text}`)) })[s] || null, seq: tr => seqs[tr.path], name: k => ST[k].name, all: () => future, trains: s => { const t = now(); return trains.filter(x => (x.sys || 'PATH') === s && visible(x, t)); },
     riders: () => riders.all().filter(r => r.ok).map(r => { const p = spotOf(r); return p && { id: r.id, kind: r.kind, urgent: !!SEEN[r.kind].urgent, sys: p.sys, stop: p.stop, line: p.line, name: p.name, text: `${SEEN[r.kind].name}, ${p.name}` }; }).filter(Boolean),
     tuned: s => !!net3(s) && FLORIDA(s) === far() && (stream.on() ? stream.only() === 'both' || stream.only() === s || stream.only() === 'WDW' : s === 'BUS' ? sys === 'BUS' : true), free: () => !telling && !host.pending() && (!stream.on() || stream.radioOk()), pace: () => stream.on() ? 32 + Math.random() * 16 : 8 + Math.random() * 6,
     room() { const r = sound.on() && riding(); if (!r) return 99; const t = now(), l = locate(r, t), end = seqs[r.path].length - 1; return l.stopped ? (l.next === end ? 99 : r.dep[l.next] - 6 - t) : r.arr[l.next] - 14 - t; }, changed: () => render(),
   }, bot, sound);
   let radioWas = false; // the sound was already on
+  async function hear(key) { // Hudson says one thing, out loud, and leaves again
+    if (telling || bot.busy()) return; const was = sound.on(); await sound.set(true); ears(); bot.show(); await bot.say(key); if (telling || radio.on() || stream.on()) return; if (!was) sound.set(false).then(ears); setTimeout(() => bot.busy() || telling || radio.on() || stream.on() || bot.hide(), 1500);
+  }
   async function toggleRadio() { if (radio.on()) return quitRadio(); if (telling) askHudson(); radioWas = sound.on(); if (phone.matches) $('panel').classList.remove('big', 'min'); await sound.set(true); ears(); radio.start(); render(true); }
   function quitRadio() { if (!radio.on()) return; radio.stop(); if (!stream.on()) { bot.hide(); if (!radioWas) sound.set(false).then(ears); } render(true); }
   const view0 = () => { land('PATH'); go('home'); const w = map.clientWidth / map.clientHeight; Object.assign(goal, homes.PATH, { dist: Math.min(21000, Math.max(7600, 7300 / (.66 * w))) }); pitch(w < 1 ? .55 : .8); if (w < 1) { goal.yaw = 0; goal.y += goal.dist * .028; } else goal.dist *= 1.22; };
   const stream = createStream({
-    host, bot, radio, riders: seenToSay, alerts: () => notices, metroAlerts: () => mnNotices, nextOutfit() { const k = OUTFITS[(OUTFITS.findIndex(x => x[0] === wearing()) + 1) % OUTFITS.length][0]; dress(k === today(now() * 1000) ? 'auto' : k); },
+    host, bot, radio, stops: stopsOf, riders: seenToSay, alerts: () => notices, metroAlerts: () => mnNotices, nextOutfit() { const k = OUTFITS[(OUTFITS.findIndex(x => x[0] === wearing()) + 1) % OUTFITS.length][0]; dress(k === today(now() * 1000) ? 'auto' : k); },
     lineName: k => LINES[k].name, tint(c) { document.querySelector('meta[name=theme-color]').content = c || (ROOT.dataset.theme === 'dark' ? '#0c0e14' : '#f4f3ef'); },
     where(id) { const x = shown.find(o => o.id === id); if (!x) return; const q = scene.at(x.path, x.s); return scene.project(q.x, q.h, q.z); },
     spot(s, line) { view0(); land(s); if (s !== 'PATH') { Object.assign(goal, homes[s]); pitch(homes[s].pitch); } scene.highlight(line); }, // look at one line
@@ -694,7 +705,11 @@ async function start() {
     left() { ears(); streaming = false; if (tracked && !done(tracked)) { land(tracked.sys); go('train'); } else { go('home'); frameUp(); } },
   });
   function sight(k) { // look at one of the resort's landmarks, slowly going round it
-    const S = SIGHTS[k], tall = map.clientHeight > map.clientWidth; land('WDW'); go('home'); lock = false; Object.assign(goal, { x: PLACE.x + S.x, y: PLACE.y + S.y, h: S.h, dist: S.dist * (tall ? 1.45 : 1.12), yaw: S.yaw }); pitch(S.pitch); around = { sight: k, h: S.h, yaw: S.yaw, t: performance.now() };
+    const S = SIGHTS[k], tall = map.clientHeight > map.clientWidth; if (sys !== 'DIB' || stream.on()) land('WDW'); go('home'); lock = false; parkOf = S.park;
+    around = null; if (stream.on()) Object.assign(goal, { x: PLACE.x + S.x, y: PLACE.y + S.y }); else fly(PLACE.x + S.x, PLACE.y + S.y, S.dist); Object.assign(goal, { h: S.h, dist: S.dist * (tall ? 1.45 : 1.12), yaw: view.yaw + Math.atan2(Math.sin(S.yaw - view.yaw), Math.cos(S.yaw - view.yaw)) }); pitch(S.pitch); around = { sight: k, h: S.h, yaw: goal.yaw, t: performance.now() }; if (!stream.on()) render(true);
+  }
+  async function toSight(k) { // two of the parks come with the buses' part of the map
+    if (SIGHTS[k].bus && disState !== 'ready') { hint('Loading that park…', 20000); await loadDisney(); hint(''); if (disState !== 'ready') return void hint('That park could not load. Try again', 3500); if (!far()) return; } sight(k);
   }
   const goStream = o => { if (telling) askHudson(); picking = false; hint(''); stream.start(o); ears(); };
   $('air-go').onclick = () => goStream();
@@ -770,6 +785,7 @@ async function start() {
   const places = [['Newark', -9300, 1500], ['Kearny', -6200, 2700], ['Jersey City', 300, -1900], ['Hoboken', 2350, 1500], ['Lower Manhattan', 5300, -1500], ['Greenwich Village', 5900, 100], ['Chelsea', 4700, 2100], ['Hudson River', 3450, -350, 'river'], ['Hackensack River', -2700, 600, 'river'], ['Harlem', 9300, 9600], ['The Bronx', 15500, 13500], ['New Jersey', -7000, 24000, 'far'], ['Connecticut', 66000, 84000, 'far'], ['Brooklyn', 9800, -8200], ['Queens', 20500, 1000], ['Staten Island', -7500, -16500], ['Long Island', 62000, 14000, 'far'], ['Long Island Sound', 76000, 38000, 'river far'], ['Hudson Valley', -4000, 82000, 'far'], ['Seven Seas Lagoon', PLACE.x - 80, PLACE.y + 480, 'river'], ['Bay Lake', PLACE.x + 1450, PLACE.y + 1300, 'river'], ['World Showcase Lagoon', PLACE.x + 3150, PLACE.y - 4000, 'river']].map(([t, x, y, c]) => { const el = document.createElement('i'); el.textContent = t; if (c) el.className = c; labels.append(el); return { el, x, y, far: /far/.test(c) }; });
   const tag = k => { const b = document.createElement('button'); b.innerHTML = `${ST[k].name}${dots(k)}`; if (TINTS[k]) { b.className = 'own'; b.style.setProperty('--own', TINTS[k]); } b.act = () => toStation(k); b.onclick = e => e.detail || b.act(); labels.append(b); tags[k] = b; };
   for (const k of order) tag(k);
+  const signs = {}, sign = k => { const b = signs[k] = document.createElement('button'); b.className = 'lm'; b.textContent = SIGHTS[k].name; b.act = () => toSight(k); b.onclick = e => e.detail || b.act(); labels.append(b); return b; };
   const pills = new Map(); // one floating pill per train: where it is, or how far to its next stop
   function pill(id) { let el = pills.get(id); if (!el) { el = document.createElement('button'); el.className = 'pill'; el.act = () => toTrain(id); el.onclick = e => e.detail || el.act(); labels.append(el); pills.set(id, el); } return el; }
   const BIG = ['WTC', '33S', 'HOB', 'JSQ', 'NWK', 'EXP', 'NEW', 'GRV', 'CHR', '14S', 'HAR', '23S', '09S'];
@@ -826,6 +842,10 @@ async function start() {
     for (const k of stream.on() && focus ? names.filter(x => x !== focus) : focus ? [focus, ...names.filter(x => x !== focus)] : names) { const near = k === focus && around && !around.down, L = near && scene.models.look(k), s = near ? scene.project(L.x, L.h * 2.2 + 7, -L.y) : scene.station(k); tags[k].classList.toggle('on', k === focus); const [w] = dim(tags[k]); if (near) { s.x -= w / 2 + 15; s.y -= 26; } s.on && s.x > -20 && s.x < W + 20 && s.y > -20 && s.y < H + 20 ? put(tags[k], k === focus, [s.x + 15, s.y - 16], [s.x - w / 2, s.y + 14], [s.x - w / 2, s.y - 46], [s.x - 15 - w, s.y - 16]) : hide(tags[k]); }
     for (const x of shown) if (x !== mine) placePill(x);
     for (const p of places) if (!p.far || view.dist <= 60000) area(p);
+    if (far() && view.dist < 1900) for (const k in SIGHTS) { // names of the landmarks nearby
+      const S = SIGHTS[k], X = PLACE.x + S.x, Y = PLACE.y + S.y, el = signs[k]; if (S.bus && disState !== 'ready' || Math.hypot(X - view.x, Y - view.y) > view.dist * .8 || stream.on() && around?.sight === k) { if (el) hide(el); continue; }
+      const s = scene.project(X, S.h * 1.9 + 4, -Y), b = el || sign(k), on = around?.sight === k; if (!s.on) { hide(b); continue; } b.classList.toggle('on', on); const [w] = dim(b); put(b, on, [s.x - w / 2, s.y - 28], [s.x - w / 2, s.y - 50], [s.x + 10, s.y - 12]);
+    } else for (const k in signs) hide(signs[k]);
   }
 
   /* ---------- frame ---------- */
@@ -857,7 +877,7 @@ async function start() {
     for (const id of pos.keys()) if (!seen.has(id)) pos.delete(id);
     const f = follow && shown.find(x => x.id === follow), q = f && (f.s = scene.fold(f, long.get(f.id) || 125), scene.at(f.path, f.s));
     if (plat && !(mode.name === 'station' && mode.id === plat.k) && mode.name !== 'report') unstand();
-    if (around && (around.sight ? mode.name !== 'home' || !stream.on() : mode.name !== 'station' || mode.id !== around.k || (Math.abs(goal.yaw - around.yaw) > .7))) around = null; if (around && !calm.matches) goal.yaw = around.yaw + (around.sight ? (ms - around.t) / 30000 : .3 * Math.sin((ms - around.t) / 6500));
+    if (around && (around.sight ? mode.name !== 'home' || !far() : mode.name !== 'station' || mode.id !== around.k || (Math.abs(goal.yaw - around.yaw) > .7))) around = null; if (around && !calm.matches) goal.yaw = around.yaw + (around.sight ? (ms - around.t) / 30000 : .3 * Math.sin((ms - around.t) / 6500));
     goal.h = around ? around.down ? scene.deep(around.k) + 3 : around.h : view.dist > 700 || !q && mode.name !== 'station' ? 0 : q && lock ? q.h : goal.h; // down to the tunnel when following a train there
     if (q && lock) { const c = view.dist < 700 ? scene.at(f.path, f.s + Math.max(0, (long.get(f.id) || 125) / 2 - (map.clientWidth < 500 ? 16 : 30))) : q; goal.x = c.x; goal.y = -c.z; }
     if (q && lock && stream.on() && Math.hypot(goal.x - view.x, goal.y - view.y) > 350) snap = 2; if (inResort(goal) !== inResort(view)) snap = Math.max(snap, 1); // its times changed, or another train was picked
@@ -908,7 +928,7 @@ async function start() {
   })().catch(e => { boarding = null; busState = 'failed'; console.error(e); render(true); });
   let coming = null; // the resort loads last, or at once when someone asks for it
   const loadMonorail = () => coming ||= (async () => {
-    monoState = 'loading'; const [n, b] = await Promise.all(['wdw', 'wdw-buildings'].map(load)), m = monorail(n); await scene.addRailroad('WDW', m); await scene.addResort(m, n, b);
+    monoState = 'loading'; const [n, b, tr] = await Promise.all(['wdw', 'wdw-buildings', 'wdw-parks'].map(load)), m = monorail(n); await scene.addRailroad('WDW', m); await scene.addResort(m, n, b, tr);
     join(m, () => { mono = m; m.know(riders.spotted()); monoState = 'ready'; }); if (sys === 'WDW' && !(opened && inResort(goal)) && mode.name === 'home' && !stream.on()) { frameUp(); render(true); }
   })().catch(failed(() => { monoState = 'failed'; coming = null; }));
   let riding2 = null; // Disney's buses, and the part of the resort only they reach
@@ -926,6 +946,6 @@ async function start() {
   // this page's own railroad first, then the rest: trips and changes go across all of them
   Promise.resolve(need(sys)).then(() => { need('SUB'); (need('MN') || Promise.resolve()).then(() => asking.NJT ||= LOAD.NJT()); }); loadCity().catch(failed()).finally(() => loadMonorail());
   if (far()) freshWaits(); pullAlerts(); refresh(); resolve(); go(first.name, {}, true); if (!opened) { if (first.name === 'home' || sys !== 'PATH') frameUp(); Object.assign(view, goal); } requestAnimationFrame(frame); pull();
-  if (streaming) goStream({ full: false }); // opened as a streaming program's browser source
+  if (streaming) goStream({ full: false, wish, radio: { on: true, off: false }[query.get('radio')] }); // opened as a streaming program's browser source
 }
 start().catch(e => { console.error(e); $('view').innerHTML = '<p class="card note">The map could not load. Reload the page to try again. It needs a browser with WebGL turned on.</p>'; $('state').textContent = 'Not loaded'; });

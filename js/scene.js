@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { LINES, TINTS, locate } from './trains.js';
 import { createStations, LOOKS } from './stations.js';
 import { createResort } from './resort.js';
+import { createParks } from './parks.js';
 import { createPeople } from './people.js';
 import { createFleet } from './njcars.js';
 import { carShapes, carMaterial, glowMaterial, KINDS, SHAPES, SIGNS, BADGES } from './cars.js';
@@ -74,13 +75,13 @@ export function createScene(canvas, net, city) {
   const town = new THREE.Group(); world.add(town);
   const inside = ([x, y], p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i].y > y) !== (p[j].y > y) && x < (p[j].x - p[i].x) * (y - p[i].y) / (p[j].y - p[i].y) + p[i].x) c = !c; return c; };
   const blocks = new Map(), block = (x, y) => Math.floor(x / 150) + ',' + Math.floor(y / 150); // how many buildings stand in each 150 metre square
-  function addBuildings(B, k, gone = [], home = town) { // k: units per half metre. gone: points whose buildings are left out
+  function addBuildings(B, k, gone = [], home = town) { // k: units per half metre. gone: points whose buildings are left out, or a function that says which ones are
     const vert = [], mid = [], idx = []; let fx = 0, fy = 0, d = 0, reach = 0;
     for (let b = 0; b < B.n.length; b++) {
       fx += B.first[b * 2] * k; fy += B.first[b * 2 + 1] * k; reach = Math.max(reach, Math.hypot(fx, fy));
       const p = [new THREE.Vector2(fx, fy)];
       for (let i = 1; i < B.n[b]; i++) { const q = p[i - 1]; p.push(new THREE.Vector2(q.x + B.d[d++] * k, q.y + B.d[d++] * k)); }
-      if (gone.some(g => inside(g, p))) continue; if (home === town) { const c = block((B.at?.[0] || 0) + fx, (B.at?.[1] || 0) + fy); blocks.set(c, (blocks.get(c) || 0) + 1); }
+      if (gone.call ? gone(p) : gone.some(g => inside(g, p))) continue; if (home === town) { const c = block((B.at?.[0] || 0) + fx, (B.at?.[1] || 0) + fy); blocks.set(c, (blocks.get(c) || 0) + 1); }
       const h = B.h[b] * 2, top = vert.length / 4, mx = p.reduce((s, q) => s + q.x, 0) / p.length, my = -p.reduce((s, q) => s + q.y, 0) / p.length; for (let i = 0; i < p.length * 5; i++) mid.push(mx, my);
       for (const q of p) vert.push(q.x, h, -q.y, 1000);
       for (const f of THREE.ShapeUtils.triangulateShape(p, [])) idx.push(top + f[0], top + f[1], top + f[2]);
@@ -202,16 +203,21 @@ export function createScene(canvas, net, city) {
     if (sys === 'BUS') roads.B_ = R; if (sys === 'DIB') roads.DB = R; systems.push({ sys, keys: R.keys, ink, face, K }); if (K.own) nj ||= createFleet({ over, C, at: api.at, fold: (t, len) => api.fold(t, len), end: p => paths[p].s.at(-1), shadow });
   }
   let resort = null; const florida = new THREE.Group(); over.add(florida); florida.visible = false; // the monorail's own corner of the map, drawn only while the camera is there
-  async function addResort(R, { ground, streets }, buildings) {
+  const PLACE = { x: -420000, y: -380000 }, land3 = b => addBuildings(b, 1, p => { // the resort's plain buildings, less those where a landmark stands
+    const xs = p.map(q => q.x), ys = p.map(q => q.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let all = 0, hit = 0; if (parks.clear(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true;
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const x = x0 + w * (i + .5) / 9, y = y0 + h * (j + .5) / 9; if (!inside([x, y], p)) continue; all++; if (parks.covers(b.at[0] + x / 2 - PLACE.x, b.at[1] + y / 2 - PLACE.y)) hit++; } return hit > all * .24;
+  }, florida);
+  let parks = null;
+  async function addResort(R, { ground, streets }, buildings, tracks) {
     const own = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.street), 3, true), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; await rest();
-    for (const b of buildings) addBuildings(b, 1, [], florida); await rest();
+    parks = await createParks({ fog: FOG, uniforms: U, C, tracks }, PLACE, rest); florida.add(parks.group); for (const b of buildings) land3(b); await rest();
     const made = createResort(R, { fog: FOG, uniforms: U, C, undelta }); florida.add(made.mesh); resort = { ...made, x: R.stations.w3.x, y: R.stations.w3.y - 1500, own };
   }
 
   // the rest of the resort, once its buses are wanted
   async function addBusLand({ ground, streets }, buildings) {
     const more = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; for (const m of more) m.visible = florida.visible; resort.own.push(...more); await rest();
-    for (const b of buildings) addBuildings(b, 1, [], florida); resort.wide = true;
+    for (const b of buildings) land3(b); resort.wide = true;
   }
 
   /* stations */
@@ -358,7 +364,7 @@ export function createScene(canvas, net, city) {
       const spotk = focus && models.ready(focus) && view.dist < 1100 && (models.open(focus) || U.uEx.value > .15) ? focus : null, yard = spotk ? docks(trains, spotk, dt, still, !!eye) : null; if (!spotk && ajar.size) { ajar.clear(); slid.clear(); }
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = { w, z, plain, dist: view.dist, view, cam };
-      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > 900 : !there); if (resort) resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id) }); poolMat.depthTest = !!eye;
+      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > 900 : !there); if (resort) { resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id) }); parks.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); } poolMat.depthTest = !!eye;
       for (const t of trains) {
         if (eye && !t.shift) continue; // standing on a platform: only the trains of this station
         const L = LINES[t.line]; if (FLORIDA.has(L.sys) !== there) continue; if (t.car) { nj?.draw(t, look); continue; }
