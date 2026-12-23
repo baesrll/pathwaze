@@ -30,8 +30,10 @@ function figure(canvas) {
   put(cap, new THREE.CylinderGeometry(.7, .7, .07, 44), gold, 0, .04); const peak = put(cap, new THREE.CylinderGeometry(.8, .84, .055, 40, 1, false, -1.25, 2.5), dark, 0, -.03, .3); peak.rotation.x = .24; put(cap, new THREE.SphereGeometry(.13, 28, 18), gold, 0, .29, .8).scale.z = .45;
   // the face is drawn on the window
   const fc = document.createElement('canvas'); fc.width = 300; fc.height = 172; const g = fc.getContext('2d'), tex = new THREE.CanvasTexture(fc); tex.colorSpace = THREE.SRGBColorSpace; put(head, new THREE.PlaneGeometry(1.4, .8), new THREE.MeshBasicMaterial({ map: tex, transparent: true }), 0, .64, .722);
+  // what he wears for the radio: a microphone on a boom, and an antenna
+  const set = new THREE.Group(); head.add(set); set.visible = false; const boom = put(set, new THREE.TorusGeometry(.62, .035, 10, 26, 1.25), dark, .5, .5, .42); boom.rotation.set(-1.45, .15, -.95); put(set, new THREE.SphereGeometry(.1, 18, 14), dark, .62, .2, 1.0); put(set, new THREE.CylinderGeometry(.03, .045, .72, 12), dark, 1.06, 1.1, -.1); const tip = put(set, new THREE.SphereGeometry(.075, 16, 12), new THREE.MeshBasicMaterial({ color: '#ff4b3e' }), 1.06, 1.49, -.1);
   const arm = x => { const a = new THREE.Group(); a.position.set(x * .74, -.62, .05); all.add(a); const s = put(a, new THREE.CapsuleGeometry(.125, .5, 8, 18), sleeve, 0, -.32); put(a, new THREE.CylinderGeometry(.145, .145, .07, 24), gold, 0, -.6); put(a, new THREE.SphereGeometry(.175, 24, 18), white, 0, -.76); s.castShadow = false; return a; }, L = arm(-1), R = arm(1);
-  const dress = wardrobe(head, cap, cloth, sleeve, put, M); let worried = false, joy = 0, mouth = 0, open = 0, hop = 0, wave = 0, blink = 2, talk = 0;
+  const dress = wardrobe(head, cap, cloth, sleeve, put, M); let worried = false, joy = 0, mouth = 0, open = 0, hop = 0, wave = 0, tuned = false, lean = 0, blink = 2, talk = 0;
   function face(t, happy) {
     g.clearRect(0, 0, 300, 172); g.fillStyle = '#7fd4ff'; if (worried) { g.strokeStyle = '#ffb35c'; g.lineWidth = 9; g.lineCap = 'round'; for (const [a, b] of [[62, 108], [238, 192]]) { g.beginPath(); g.moveTo(a, 34); g.lineTo(b, 18); g.stroke(); } } const shut = blink < .13 ? .1 : 1, look = Math.sin(t * .7) * 5;
     for (const x of [88, 212]) { if (happy) { g.lineWidth = 15; g.lineCap = 'round'; g.strokeStyle = '#7fd4ff'; g.beginPath(); g.arc(x, 74, 21, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); } else { const h = (worried ? 42 : 60) * shut; g.beginPath(); g.roundRect(x - 19 + look, (worried ? 68 : 58) - h / 2, 38, h, Math.min(15, h / 2)); g.fill(); } }
@@ -39,13 +41,14 @@ function figure(canvas) {
   }
   return {
     size() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return; gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); },
-    greet() { wave = 2.4; }, cheer() { joy = 4; }, mood(v) { worried = v; }, wear: dress,
+    greet() { wave = 2.4; }, cheer() { joy = 4; }, mood(v) { worried = v; }, wear: dress, headset(v) { set.visible = v; }, listen(v) { tuned = v; },
     draw(t, dt, speaking, level, still) {
       mouth += ((speaking ? Math.min(1, level) : 0) - mouth) * Math.min(1, dt * 22); talk += ((speaking ? 1 : 0) - talk) * Math.min(1, dt * 5); wave = Math.max(0, wave - dt); joy = Math.max(0, joy - dt); hop += ((joy > 0 ? 1 : 0) - hop) * Math.min(1, dt * 8); blink -= dt; if (blink < 0) blink = 2 + Math.random() * 3.5;
       const m = still ? 0 : 1, up = Math.min(1, wave * 2, (2.4 - wave) * 3 + .001) * (wave > 0 ? 1 : 0); open += (up - open) * Math.min(1, dt * 9);
       all.position.y = (Math.sin(t * 1.7) * .035 + Math.abs(Math.sin(t * 7)) * .13 * hop) * m; all.rotation.y = -.3 + Math.sin(t * .55) * .07 * m; body.rotation.z = Math.sin(t * 1.1) * .018 * m;
       head.rotation.set(Math.sin(t * 5.2) * .035 * talk * m, (Math.sin(t * .8) * .1 + (worried ? Math.sin(t * 6) * .07 : 0)) * m, Math.sin(t * 1.3) * .035 * m + Math.sin(t * 3.1) * .03 * talk * m);
-      const up2 = Math.max(open, hop); R.rotation.set(-.12, 0, .3 + up2 * 2.15 + Math.sin(t * 11) * .28 * up2 * m); L.rotation.set((-.15 - talk * (.95 + Math.sin(t * 3.4) * .22 * m)) * (1 - hop), 0, -.32 - talk * .22 * (1 - hop) - hop * (2.13 + Math.sin(t * 11 + 1) * .28 * m)); face(t, !worried && up2 > .5); gl.render(scene, cam);
+      lean += ((tuned ? 1 : 0) - lean) * Math.min(1, dt * 6); head.rotation.z -= .13 * lean; head.rotation.y += .12 * lean; tip.material.color.set(tuned && (still || t * 3 % 1 < .55) ? '#ff4b3e' : '#5b1f22');
+      const up2 = Math.max(open, hop); R.rotation.set(-.12, 0, .3 + up2 * 2.15 + Math.sin(t * 11) * .28 * up2 * m + lean * 1.95 * (1 - up2)); R.rotation.x -= .5 * lean * (1 - up2); L.rotation.set((-.15 - talk * (.95 + Math.sin(t * 3.4) * .22 * m)) * (1 - hop), 0, -.32 - talk * .22 * (1 - hop) - hop * (2.13 + Math.sin(t * 11 + 1) * .28 * m)); face(t, !worried && up2 > .5); gl.render(scene, cam);
     },
   };
 }
@@ -59,8 +62,8 @@ export function pieces(s, most = 92) {
   return s ? [...out, s] : out;
 }
 export function createBot({ sound, still, place }) {
-  const el = document.createElement('div'); el.id = 'bot'; el.hidden = true; el.innerHTML = '<p role="status"><span></span></p><canvas aria-label="Hudson, the robot conductor"></canvas>'; document.body.append(el);
-  const cap = el.querySelector('p'), words = el.querySelector('span'), canvas = el.querySelector('canvas'); let fig = null, last = 0, busy = false, outfit = 'conductor', from = 0, till = 0, turn = 0, w = 0;
+  const el = document.createElement('div'); el.id = 'bot'; el.hidden = true; el.innerHTML = '<p role="status"><small></small><span></span></p><canvas aria-label="Hudson, the robot conductor"></canvas>'; document.body.append(el);
+  const cap = el.querySelector('p'), words = el.querySelector('span'), who = el.querySelector('small'), canvas = el.querySelector('canvas'); let fig = null, last = 0, busy = false, outfit = 'conductor', gear = false, from = 0, till = 0, turn = 0, w = 0;
   function loop(ms) {
     if (el.hidden) return; requestAnimationFrame(loop); if (ms - last < 30) return; const dt = Math.min(.1, (ms - last) / 1000), t = ms / 1000; last = ms;
     if (canvas.clientWidth * 1e4 + canvas.clientHeight !== w) { w = canvas.clientWidth * 1e4 + canvas.clientHeight; fig.size(); }
@@ -68,17 +71,26 @@ export function createBot({ sound, still, place }) {
   }
   const wait = s => new Promise(r => setTimeout(r, s * 1000));
   const api = {
-    wear(name) { outfit = name; fig?.wear(name); }, cheer: () => fig?.cheer(), mood: v => fig?.mood(v),
+    wear(name) { outfit = name; fig?.wear(name); }, cheer: () => fig?.cheer(), mood: v => fig?.mood(v), headset(v) { gear = v; fig?.headset(v); },
     log: [], shown: () => !el.hidden, busy: () => busy, box: () => el,
-    show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { if (!fig) { fig = figure(canvas); fig.wear(outfit); } } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
+    show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { if (!fig) { fig = figure(canvas); fig.wear(outfit); fig.headset(gear); } } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
     hide() { api.quiet(); el.hidden = true; },
-    quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); sound.cutBot(); }, // stop in the middle of a line
+    quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); fig?.listen(false); sound.cutBot(); }, // stop in the middle of a line
+    // He listens to the AI radio: what it says is shown in place of his own words. Resolves to false when it is cut short.
+    async radio(calls) {
+      const mine = ++turn; busy = true; fig?.listen(true);
+      for (const { who: name, text, secs, play } of calls) {
+        const r = await play(); if (mine !== turn) return false; if (r?.late > .05) { await wait(r.late); if (mine !== turn) return false; }
+        who.textContent = `AI radio, ${name}`; words.textContent = text; cap.classList.add('on', 'radio'); await wait(r ? r.secs + .25 : Math.max(2, secs + .8)); if (mine !== turn) return false;
+      }
+      busy = false; fig?.listen(false); cap.classList.remove('on'); return true;
+    },
     // Say one line, then optionally read out an alert. With the sound off, its words are only shown. Resolves when it is over.
     async say(key, note) {
     // note.show: a place he has no recording for is only written
       const mine = ++turn, [line, secs] = LINES[key], text = note?.show ? `${line} ${note.show}` : line; if (note?.show) note = null; busy = true; if (note) sound.fetchAlert(note); const late = await sound.speak(key); if (mine !== turn) return; // how long until it is heard
       if (late > .05) await wait(late); if (mine !== turn) return;
-      api.log = [...api.log, key].slice(-60); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); await wait(secs + (note ? .3 : .9)); if (mine !== turn) return;
+      api.log = [...api.log, key].slice(-60); who.textContent = ''; cap.classList.remove('radio'); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); await wait(secs + (note ? .3 : .9)); if (mine !== turn) return;
       if (note) {
         const r = await sound.readAlert(note); if (mine !== turn) return; if (r?.late > .05) { await wait(r.late); if (mine !== turn) return; }
         const time = r ? r.secs : Math.max(4.5, note.length / 14), all = pieces(note); if (r) { from = performance.now(); till = from + time * 1000; }

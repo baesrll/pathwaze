@@ -1,7 +1,7 @@
 # Puts Hudson's clips that go together into one file each, voice/pack-<name>.mp3, and writes js/packs.js, which says where each clip starts.
 # Run it from the project folder after adding clips of these kinds to voice/. Clips already packed are kept.
 import os, re, json
-GROUPS = {'mono': ['mono', 'mfact'], 'time': ['in', 'min'], 'show': ['guess', 'hit', 'season', 'break']}
+GROUPS = {'mono': ['mono', 'mfact'], 'time': ['in', 'min'], 'show': ['guess', 'hit', 'season', 'break'], 'air-path': ['pc', 'pt'], 'air-sub': ['sc', 'st'], 'radio': ['radio', 'heard']}
 have = {}
 if os.path.exists('js/packs.js'):
     for k, (g, a, n) in json.loads(open('js/packs.js').read().split('PACKED = ')[1].rstrip().rstrip(';')).items(): have[k] = open(f'voice/pack-{g}.mp3', 'rb').read()[a:a + n]

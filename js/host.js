@@ -52,7 +52,7 @@ export function createHost(app, bot) { // see main.js for what it is given
     if (best && length(best[1]) < app.room() - .5) { last[best[0]] = t; if (best[0] in turn) turn[best[0]]++; return best[1]; }
   }
   async function step() {
-    if (!on || document.hidden || bot.busy()) return; const t = now();
+    if (!on || document.hidden || bot.busy() || app.radioing?.()) return; const t = now();
     if (app.talking()) return void (quietAt = t); if (t - quietAt < (queue.length ? 0 : ending ? .2 : 3)) return;
     if (!queue.length) { if (ending) { const f = ending; ending = null; return f(); } queue = next(t) || []; if (!queue.length) return; }
     if (length([queue[0]]) > app.room()) return; // the station announcement comes first

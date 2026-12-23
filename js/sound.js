@@ -11,7 +11,7 @@ const CLIPS = {nNWK: [0.25,1.372], aNWK: [1.872,1.024], nHAR: [3.146,1.47], aHAR
 
 export function createSound() {
   let ctx = null, out, talk, rumble, hum, tones = [], voice = null, loading = null, on = false, until = 0, playing = [];
-  let bot = null, ear = null, mine = []; const clips = new Map(); // Hudson's voice
+  let bot = null, ear = null, mine = [], radio = null, hiss = null; const clips = new Map(); // Hudson's voice
   let aloud = null, primed = false; const synth = globalThis.speechSynthesis; // the device's own voice, for alerts the relay can't read
   let ride = null; // the train being heard: { id, said, s, at, speed, next, stopped, rail }
 
@@ -20,6 +20,10 @@ export function createSound() {
     ctx = new (globalThis.AudioContext || globalThis.webkitAudioContext)(); const comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
     out = ctx.createGain(); out.connect(comp); talk = ctx.createGain(); talk.gain.value = 1.5; talk.connect(comp);
     bot = ctx.createGain(); bot.gain.value = 1.5; bot.connect(comp); ear = ctx.createAnalyser(); ear.fftSize = 512; bot.connect(ear);
+    // the AI radio: only the middle of the voice gets through, a little crushed
+    const cut = (type, f, q = .8) => { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; }, crush = ctx.createWaveShaper(); crush.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 3.2) * .62);
+    radio = cut('highpass', 430); const mid = cut('peaking', 1700, .9), loud = ctx.createGain(); mid.gain.value = 7; loud.gain.value = .95; radio.connect(cut('highpass', 380)).connect(mid).connect(crush).connect(cut('lowpass', 2900)).connect(loud).connect(comp);
+    hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const w = hiss.getChannelData(0); for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1;
     const n = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = n.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { b = (b + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = b * 3.5; }
     for (let i = 0, f = 4000; i < f; i++) d[d.length - f + i] = d[d.length - f + i] * (1 - i / f) + d[i] * (i / f); // so the loop has no click
@@ -73,6 +77,16 @@ export function createSound() {
       let b; const turn = mine.turn; try { b = await clip(key, `voice/${key}.mp3`, 4000); } catch { return 0; } if (!on || mine.turn !== turn) return 0;
       return heard(b);
     },
+    // One call on the AI radio: a click, the clips one after another, and a burst of static. Gives { late, secs }, or null when it can't be heard.
+    tuneIn(sys) { if (on && ctx) clip(sys === 'PATH' ? 'pt-copy' : 'st-copy').catch(() => {}); }, // have the voices ready
+    async transmit(keys) {
+      if (!on || !ctx || ctx.state !== 'running') return null; const turn = mine.turn; let all; try { all = await Promise.all(keys.map(k => clip(k))); } catch { return null; } if (!on || mine.turn !== turn) return null;
+      const t0 = Math.max(ctx.currentTime + .05, until), end = all.reduce((t, b) => t + b.duration + .06, t0 + .12), keep = s => { s.till = end + .3; mine.push(s); s.onended = () => { const i = mine.indexOf(s); if (i >= 0) mine.splice(i, 1); }; };
+      let t = t0 + .12; for (const b of all) { const s = ctx.createBufferSource(); s.buffer = b; s.connect(radio); s.start(t); t += b.duration + .06; keep(s); }
+      const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; s.connect(g).connect(radio); g.gain.setValueAtTime(.05, t0); g.gain.setValueAtTime(.007, t0 + .03); g.gain.setValueAtTime(.007, end); g.gain.linearRampToValueAtTime(.045, end + .02); g.gain.linearRampToValueAtTime(0, end + .15); s.start(t0); s.stop(end + .16); keep(s);
+      until = end + .3; out.gain.setTargetAtTime(.4, t0, .08); out.gain.setTargetAtTime(1, until, .25); api.calls = [...api.calls, keys.join(' ')].slice(-40); return { late: t0 - ctx.currentTime, secs: end - t0 + .15 };
+    },
+    calls: [], // what has been on the radio, newest last
     // An alert's own words. fetchAlert gets the recording ready while he introduces it; readAlert plays it, or has the device read it.
     // Gives { late, secs, end } or null when it can't be heard.
     fetchAlert(text) { if (on && ctx?.state === 'running') clip('alert:' + text, 'api/voice?k=' + nameOf(text), 9000).catch(() => {}); },

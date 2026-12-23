@@ -9,6 +9,7 @@ import { createBot, FACE } from './bot.js';
 import { createHost } from './host.js';
 import { OUTFITS, today, newYork } from './outfits.js';
 import { createStream } from './stream.js';
+import { createRadio } from './radio.js';
 import { KINDS as SEEN } from './reports.js';
 import { createRiders, icon } from './riders.js';
 import { bustle } from './people.js';
@@ -139,7 +140,7 @@ async function start() {
   function land(s) { const was = sys; if (placeOf(s) !== placeOf(sys)) sys = s === 'WDW' ? 'WDW' : 'PATH'; if (sys !== was) settled(was); }
   function settled(was) {
     if (placeOf(was) !== placeOf(sys)) { if (plat) unstand(); if (far() && scene.underground()) dive(false); around = null; if (mono) { if (far()) { trips.near = [from, to]; [from, to] = trips.far; } else { trips.far = [from, to]; [from, to] = trips.near || ['HOB', 'WTC']; } } }
-    $('under').hidden = far(); ranking(); refresh();
+    $('under').hidden = far(); ranking(); refresh(); if (far()) quitRadio();
   }
   const badge = l => `<u class="rt" style="background:${LINES[l].colors[0]};color:${LINES[l].on}">${LINES[l].badge}</u>`;
   // a station list, filled in by fillLists: with every railroad it runs to 580 names
@@ -207,6 +208,11 @@ async function start() {
   const types = ride => `<section class="${ride ? '' : 'card '}types"><h2>PATH train types</h2><div class="kinds" role="group" aria-label="PATH train type">${TYPES.map(([k, n, y]) => `<button data-look="${k}" data-k="look${k}" aria-pressed="${look === k}"><span class="${k === 'MIX' ? 'four' : ''}">${(k === 'MIX' ? TYPES.slice(0, 4).map(x => x[0]) : [k]).map(x => `<img src="${face(x)}" alt="">`).join('')}</span><b>${n}</b><small>${y}</small></button>`).join('')}</div><p class="note">${TYPES.find(x => x[0] === look)[3]}${look === 'PA5' ? '' : ' Just for fun: the real trains today are all PA-5.'}</p>${ride ? '' : '<button class="act" data-ride data-k="ride">See one up close</button>'}</section>`;
   const LINK = location.protocol === 'https:' && !globalThis.Capacitor && self === globalThis.top ? location.origin + location.pathname + '?stream' : ''; // an address a streaming program can open
   const tell = () => `<section class="card tell"><h2>What’s happening</h2><button class="act" data-tell data-k="tell">${FACE}<span><b>${telling ? 'Hudson is talking' : 'Ask Hudson'}</b><small>${telling ? 'Tap to stop' : 'Hear about the trains right now, out loud'}</small></span></button><p class="note">Outfit</p><div class="wear" role="group" aria-label="Hudson’s outfit">${[['auto', 'By season'], ...OUTFITS].map(([k, n]) => `<button data-wear="${k}" data-k="w${k}" aria-pressed="${outfit === k}">${n}</button>`).join('')}</div></section>`;
+  const airwaves = t => {
+    const on = radio.on(), items = on ? radio.items() : [], when = c => `<small>${esc(c.who)}, ${clock(c.t)}</small>`;
+    return `<section class="card airwaves"><h2>AI radio<em>AI voices</em></h2><p class="note">Computer voices call in the trains and report trouble. Hudson listens, and tells you when something is reported.</p><div class="wear" role="group" aria-label="Channel">${[['both', 'Both'], ['PATH', 'PATH'], ['SUB', 'Subway']].map(([k, n]) => `<button data-tune="${k}" data-k="tune${k}" aria-pressed="${radio.channel() === k}">${n}</button>`).join('')}</div>
+      <button class="act${on ? '' : ' red'}" data-radio data-k="radio">${on ? 'Turn off' : 'Turn on the AI radio'}</button>${on ? `<p class="state${items.length ? ' hot' : ''}">${items.length ? `${items.length} thing${items.length === 1 ? '' : 's'} reported right now` : radio.reached() ? 'Nothing reported right now' : 'Alerts can’t be loaded here, so only the trains call in'}</p><div class="calls">${radio.log.slice(-6).reverse().map(c => `<div class="call${c.hot ? ' hot' : ''}">${when(c)}<p>${esc(c.text)}</p>${c.more ? `<p class="more">${esc(c.more)}</p><button class="link" data-go="${c.go}">See ${c.go === 'alerts' ? 'the alerts' : 'the reports'}</button>` : c.train && future.some(x => x.id === c.train) && /train$/.test(c.who) ? `<button class="link" data-train="${c.train}">Show this train</button>` : ''}</div>`).join('')}</div>` : ''}<p class="note">Made from ${live.length ? 'live' : 'estimated'} train times, service alerts and rider reports. This isn’t the railroads’ own radio.</p></section>`;
+  };
   const models = () => `<section class="card models"><h2>PATH stations in 3D</h2><button class="act red onair" data-plat="next" data-k="platnext"><i></i>Live view at a platform</button><p class="note">See the next train come in, or pick a station to fly around it.</p><div class="wear">${PATHS.map(k => `<button data-stop="${k}" data-k="d${k}">${ST[k].name}</button>`).join('')}</div></section>`;
   const fact = t => `<section class="card fact"><h2>Fun fact</h2><p>${textOf(factAt(slot(t), far()))}</p><p class="note">A new one every 10 minutes.</p></section>`;
   const goLive = () => `<section class="card golive"><h2>Go live</h2><p class="note">A full-screen view made for streaming. It moves between ${far() ? 'monorails' : 'trains and stations'} by itself, and Hudson calls the stops.</p><button class="act red" data-live data-k="live">Start stream view</button>${LINK ? `<p class="note">Streaming from a computer? Add this address to OBS or TikTok LIVE Studio as a browser or link source:</p><p class="copy"><code>${esc(LINK + (far() ? '=monorail' : ''))}</code><button data-copy data-k="copy">Copy</button></p>` : ''}</section>`;
@@ -236,7 +242,7 @@ async function start() {
       }
       return (phone.matches ? headline(running.filter(x => (x.sys === 'WDW') === far()).length, far() ? 'monorail' : 'train') : '') + `<section class="card"><h2>Lines</h2>${tabs()}${sys === 'PATH' ? pathNow(running, t) : ''}` +
         (!net3(sys) ? `<p class="note">${({ MN: mnState, SUB: subState, WDW: monoState })[sys] === 'failed' ? `The ${NAME[sys]} map could not load. Reload the page to try again.` : `Loading the ${NAME[sys]} map…`}</p>` : sys === 'SUB' ? board(running) : of.filter(k => sysOf(k) === sys && (k !== 'JSQ_33_HOB' || running.some(x => x.line === k))).map(k => lineRow(k, running)).join('')) +
-        `${far() && mono ? `<p class="note">${EST}</p>` : ''}</section>${seenCard()}${far() ? (mono ? tell() + monorails(t) + fact(t) + goLive() : '') : sys === 'PATH' ? tell() + starting(t) + models() + fact(t) + goLive() + types() : sys === 'SUB' ? scanner() : mn ? fact(t) + fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${far() && !mono ? '' : tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${sys === 'SUB' || far() ? '' : scanner()}`;
+        `${far() && mono ? `<p class="note">${EST}</p>` : ''}</section>${seenCard()}${far() ? (mono ? tell() + monorails(t) + fact(t) + goLive() : '') : sys === 'PATH' ? tell() + airwaves(t) + starting(t) + models() + fact(t) + goLive() + types() : sys === 'SUB' ? airwaves(t) + scanner() : mn ? fact(t) + fleet(t) : ''}<section class="card navy"><h2>Plan a trip</h2>${far() && !mono ? '' : tripForm()}<button class="act red" data-go="trip" data-k="plan">See trains</button></section>${sys === 'SUB' || far() ? '' : scanner()}`;
     },
     reports() {
       const l = riders.all().filter(here2); return `<div class="bar">${back}</div><h2>Rider reports</h2>` + (riders.state() !== 'ready' ? `<p class="note">${riders.state() === 'off' ? 'Reports can’t be loaded here at the moment.' : 'Loading reports…'}</p>` : `<button class="act red" data-say data-k="say">Report something</button><div class="reps">${l.map(r => reportRow(r, true)).join('') || '<p class="note">Nothing reported right now.</p>'}</div><p class="note">These come from riders, not from the railroads, and nobody checks them. They disappear by themselves after a while.</p>`);
@@ -312,6 +318,7 @@ async function start() {
         ${far() ? '' : disney}
         <h3>Rider reports</h3><p class="note">Anyone using Pathwaze can report what they see, picked from a list. Nobody checks the reports. They run out by themselves, or sooner when two people say it’s gone.</p>
         <h3>Platforms</h3><p class="note">Live view puts you on a PATH platform. Trains arrive and leave by the live times. The people are drawn by your device. How many there are is a guess from the hour and the time to the next train.</p>
+        <h3>AI radio</h3><p class="note">Every voice on it is computer-made, and nobody from PATH or the MTA is speaking. Trains call in from where this map has them. Trouble is only reported from official alerts, or when more than one rider has seen it. “Copy that” is just for show.</p>
         <h3>Sound</h3><p class="note">Hudson and the station announcements are computer-made voices, and the train sounds are made on the page. None of it is a PATH recording.</p>
         <p class="note">Inspired by <a href="https://subwaze.io/">Subwaze</a>. The 3D stations are simplified models, not exact copies. Tunnel depths are approximate and drawn seven times deeper than life. Not affiliated with the Port Authority, PATH, the MTA, the NYPD, Broadcastify or Disney. Map data © OpenStreetMap contributors, Overture Maps Foundation. <a href="privacy.html">Privacy</a></p>`;
     },
@@ -418,7 +425,7 @@ async function start() {
     else if (d.look) wear(d.look);
     else if (d.plat) toPlatform(d.plat === 'next' ? soonest() : d.plat, d.side); else if ('unplat' in d) leavePlatform();
     else if (d.circle) circle(d.circle); else if ('dive' in d) dive(!scene.underground());
-    else if ('live' in d) goStream(); else if ('tell' in d) askHudson(); else if (d.wear) { dress(d.wear); if (!telling) bot.show(), bot.say('look').then(() => telling || stream.on() || setTimeout(() => bot.busy() || telling || stream.on() || bot.hide(), 1500)); }
+    else if ('live' in d) goStream(); else if ('tell' in d) askHudson(); else if ('radio' in d) toggleRadio(); else if (d.tune) { radio.tune(d.tune); render(true); } else if (d.wear) { dress(d.wear); if (!telling) bot.show(), bot.say('look').then(() => telling || radio.on() || stream.on() || setTimeout(() => bot.busy() || telling || radio.on() || stream.on() || bot.hide(), 1500)); }
     else if ('copy' in d) navigator.clipboard.writeText(LINK + (far() ? '=monorail' : '')).then(() => (b.textContent = 'Copied'), () => getSelection().selectAllChildren(b.previousSibling));
     else if ('ride' in d) { const t = now(), out = trains.filter(x => !x.sys && visible(x, t)), x = out.find(x => !locate(x, t).stopped) || out[0]; x ? toTrain(x.id) : hint('No PATH trains are running right now', 5000); }
     else if ('scan' in d) open(SCANNER, '_blank', `popup,noopener,width=480,height=760,left=${Math.max(0, screenX + outerWidth - 500)},top=${Math.max(0, screenY + 60)}`);
@@ -459,10 +466,10 @@ async function start() {
   /* ---------- sound, and the stream view ---------- */
   let snap = 0; // frames left in which the camera jumps instead of gliding
   const sound = createSound(), ears = () => $('snd').setAttribute('aria-pressed', sound.on());
-  $('snd').onclick = async () => { await sound.set(!sound.on()); ears(); hint(!sound.on() ? '' : far() || tracked && !done(tracked) ? 'Sound is on' : 'Sound is on. Tap a PATH train to ride along', 4000); };
+  $('snd').onclick = async () => { if (radio.on() && sound.on()) { radioWas = false; return quitRadio(); } await sound.set(!sound.on()); ears(); hint(!sound.on() ? '' : far() || tracked && !done(tracked) ? 'Sound is on' : 'Sound is on. Tap a PATH train to ride along', 4000); };
   let telling = false;
   const bot = createBot({ sound, still: () => calm.matches, place(el) { if (stream.on()) return void (el.style = ''); const r = $('stage').getBoundingClientRect(), p = $('panel').getBoundingClientRect(); el.style = `left:${Math.round(r.left + 8)}px;bottom:${Math.round(innerHeight - (phone.matches ? p.top : r.bottom) + 8)}px`; } });
-  addEventListener('resize', () => bot.shown() && setTimeout(() => stream.on() || host.on() && $('bot').removeAttribute('style')));
+  addEventListener('resize', () => bot.shown() && setTimeout(() => stream.on() || (host.on() || radio.on()) && $('bot').removeAttribute('style')));
   let outfit = 'auto'; try { const k = localStorage.getItem('pathwaze-outfit'); if (OUTFITS.some(x => x[0] === k)) outfit = k; } catch {}
   const wearing = () => outfit === 'auto' ? today(now() * 1000) : outfit, dress = k => { outfit = k; bot.wear(worn = wearing()); try { localStorage.setItem('pathwaze-outfit', k); } catch {} render(true); };
   const season = () => { const k = wearing(), { md } = newYork(now() * 1000); return k === 'santa' && (md === 1224 || md === 1225) ? 'xmas' : k; };
@@ -477,18 +484,28 @@ async function start() {
   const subAlerts = () => subNotices && subNotices.map(a => ({ ...a, title: plain(a.title), text: plain(a.text) }));
   // reports more than one person has made, for Hudson and the stream: the clips that say it, and the words for it
   const seenToSay = () => { const o = stream.only(); return riders.all().filter(r => r.ok).map(r => [r, spotOf(r)]).filter(([, p]) => p && (o === 'both' ? p.sys !== 'WDW' : p.sys === o)).map(([r, p]) => { const clip = p.stop ? 'near-' + p.stop : 'on-' + p.line; return { id: r.id, kind: r.kind, icon: icon(r.kind), text: `${SEEN[r.kind].name}, ${p.name}`, say: SAID[clip] ? [['rep-' + r.kind], [clip]] : [['rep-' + r.kind, { show: `${p.stop ? 'At' : 'On the'} ${p.name}.` }]] }; }); };
-  const host = createHost({
+  const host = createHost({ radioing: () => radio.waiting(),
     now, live: () => !!live.length, running: () => { const t = now(); return trains.filter(x => !x.sys && visible(x, t)); }, starting: () => { const t = now(); return waiting(t).filter(x => x.dep[0] - t <= SOON); },
     metro: metroOut, mono: monoOut, far: () => far(), metroSoon, subs: subOut, subAlerts, name: k => ST[k].name, metroLive: mnLive, only: () => stream.only(), alerts: () => notices, metroAlerts: () => mnNotices, seq: tr => seqs[tr.path], ride: aboard, riders: seenToSay, season, holiday: () => [1224, 1225, 101].includes(newYork(now() * 1000).md), talking: () => sound.talking(),
     room() { const r = sound.on() && riding(); if (!r) return 99; const t = now(), l = locate(r, t), end = seqs[r.path].length - 1; return l.stopped ? (l.next === end ? 99 : r.dep[l.next] - 6 - t) : r.arr[l.next] - 14 - t; }, // seconds until the next announcement
   }, bot);
   async function askHudson() {
-    const over = () => { if (!telling) return; telling = false; sound.host = false; if (!was) sound.set(false).then(ears); render(true); }; if (telling) { host.stop(); return askHudson.over(); }
+    const over = () => { if (!telling) return; telling = false; sound.host = false; if (radio.on()) bot.show(); if (!was && !radio.on()) sound.set(false).then(ears); render(true); }; if (telling) { host.stop(); return askHudson.over(); }
     const was = sound.on(); askHudson.over = over; telling = true; sound.host = true; if (phone.matches) $('panel').classList.remove('big', 'min'); render(true); await sound.set(true); if (telling) host.brief(over);
   }
+  // the AI radio, with Hudson listening
+  const radio = createRadio({
+    now, alerts: s => s === 'PATH' ? notices : subAlerts(), seq: tr => seqs[tr.path], name: k => ST[k].name, all: () => future, trains: s => { const t = now(); return trains.filter(x => (x.sys || 'PATH') === s && visible(x, t)); },
+    riders: () => riders.all().filter(r => r.ok).map(r => { const p = spotOf(r); return p && { id: r.id, kind: r.kind, urgent: !!SEEN[r.kind].urgent, sys: p.sys, stop: p.stop, line: p.line, name: p.name, text: `${SEEN[r.kind].name}, ${p.name}` }; }).filter(Boolean),
+    tuned: s => (s === 'PATH' || !!sub) && !far() && (!stream.on() || stream.only() === 'both' || stream.only() === s), free: () => !telling && !host.pending() && (!stream.on() || stream.radioOk()), pace: () => stream.on() ? 32 + Math.random() * 16 : 8 + Math.random() * 6,
+    room() { const r = sound.on() && riding(); if (!r) return 99; const t = now(), l = locate(r, t), end = seqs[r.path].length - 1; return l.stopped ? (l.next === end ? 99 : r.dep[l.next] - 6 - t) : r.arr[l.next] - 14 - t; }, changed: () => render(),
+  }, bot, sound);
+  let radioWas = false; // the sound was already on
+  async function toggleRadio() { if (radio.on()) return quitRadio(); if (telling) askHudson(); radioWas = sound.on(); if (phone.matches) $('panel').classList.remove('big', 'min'); await sound.set(true); ears(); radio.start(); render(true); }
+  function quitRadio() { if (!radio.on()) return; radio.stop(); if (!stream.on()) { bot.hide(); if (!radioWas) sound.set(false).then(ears); } render(true); }
   const view0 = () => { land('PATH'); go('home'); const w = map.clientWidth / map.clientHeight; Object.assign(goal, homes.PATH, { dist: Math.min(21000, Math.max(7600, 7300 / (.66 * w))) }); pitch(w < 1 ? .55 : .8); if (w < 1) { goal.yaw = 0; goal.y += goal.dist * .028; } else goal.dist *= 1.22; };
   const stream = createStream({
-    host, bot, riders: seenToSay, alerts: () => notices, metroAlerts: () => mnNotices, nextOutfit() { const k = OUTFITS[(OUTFITS.findIndex(x => x[0] === wearing()) + 1) % OUTFITS.length][0]; dress(k === today(now() * 1000) ? 'auto' : k); },
+    host, bot, radio, riders: seenToSay, alerts: () => notices, metroAlerts: () => mnNotices, nextOutfit() { const k = OUTFITS[(OUTFITS.findIndex(x => x[0] === wearing()) + 1) % OUTFITS.length][0]; dress(k === today(now() * 1000) ? 'auto' : k); },
     lineName: k => LINES[k].name, tint(c) { document.querySelector('meta[name=theme-color]').content = c || (ROOT.dataset.theme === 'dark' ? '#0c0e14' : '#f4f3ef'); },
     where(id) { const x = shown.find(o => o.id === id); if (!x) return; const q = scene.at(x.path, x.s); return scene.project(q.x, q.h, q.z); },
     spot(s, line) { view0(); land(s); if (s !== 'PATH') { Object.assign(goal, homes[s]); pitch(homes[s].pitch); } scene.highlight(line); }, // look at one line
