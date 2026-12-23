@@ -4,7 +4,7 @@
 export const SITE = 'https://pathwaze.mkhakanson.workers.dev';
 // The YouTube channel on the Live page: its channel ID, which starts with UC. Empty: the page plays the stream straight from the map.
 export const CHANNEL = 'https://www.youtube.com/@Themikemichael'; // where every YouTube Live button goes
-export const YOUTUBE = '';
+export const YOUTUBE = 'UCXCf1wRIx53qP7kHBNGAhpw';
 export const FEEDS = {
   '/api/ridepath': 'https://www.panynj.gov/bin/portauthority/ridepath.json',
   '/api/alerts': 'https://www.panynj.gov/bin/portauthority/everbridge/incidents?status=All&department=Path',

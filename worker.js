@@ -1,9 +1,10 @@
 // Cloudflare runs this for any address that isn't one of the site's files.
 // It relays the railroads' live feeds, which browsers can't read directly, reads service alerts aloud, and keeps riders' reports.
-import { BINARY, FEEDS, gather } from './js/feeds.js';
+import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { Board, device, network, scramble } from './js/reports.js';
 import { NjtRelay, ASK as NJT } from './relay.js';
 import { gatherWaits } from './js/waits.js';
+import { liveNow } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
 import { pathAlerts, metroAlerts, subwayAlerts, reading, spoken, nameOf } from './js/alerts.js';
 
@@ -48,6 +49,13 @@ async function waits() {
   return new Response(JSON.stringify(await waited.list), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' } });
 }
 
+// Whether the YouTube channel is live, asked once a minute at most
+let onAir = null;
+async function live() {
+  if (!onAir || Date.now() - onAir.at > 60000) onAir = { at: Date.now(), is: liveNow(YOUTUBE, async u => { const r = await fetch(u, { headers: { 'accept-language': 'en', 'user-agent': 'Mozilla/5.0 (compatible; live-check/1.0)' }, cf: { cacheTtl: 60, cacheEverything: true } }); if (!r.ok) throw new Error('answered ' + r.status); return r.text(); }) };
+  return new Response(JSON.stringify({ live: await onAir.is }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=30' } });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
@@ -56,6 +64,7 @@ export default {
       try { const a = await current(name); if (!a) return new Response('No such alert', { status: 404 }); return await env.VOICE.get(env.VOICE.idFromName('hudson')).fetch('https://voice/', { method: 'POST', body: JSON.stringify(a) }); }
       catch (e) { console.warn(e.message); return new Response('Voice unavailable', { status: 502 }); }
     }
+    if (pathname === '/api/live') return live();
     if (pathname === '/api/waits') try { return await waits(); } catch (e) { console.warn(e.message); return new Response('Wait times unavailable', { status: 502 }); }
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(pathname)?.[1];
