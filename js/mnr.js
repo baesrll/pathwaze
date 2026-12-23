@@ -92,7 +92,7 @@ export function parseLive(bytes) {
 }
 
 // The same train with its times moved to the feed's predictions. Stops the feed no longer lists have been passed.
-export function applyLive(tr, r, seq, byStop, now) {
+export function applyLive(tr, r, seq, byStop, now, left = now) { // left: when it was first seen to have left the stop behind it
   const n = seq.length, { sa, sd } = tr, at = {}; for (const id in r.stops) { const i = seq.indexOf(byStop[id]); if (i >= 0) at[i] = r.stops[id]; }
   const known = Object.keys(at).map(Number).filter(i => at[i].arr || at[i].dep).sort((a, b) => a - b); if (!known.length) return tr;
   const arr = [], dep = [], j = known[0], time = i => at[i] && (at[i].arr || at[i].dep);
@@ -101,7 +101,7 @@ export function applyLive(tr, r, seq, byStop, now) {
     dep[i] = Math.max((at[i] && at[i].dep) || arr[i] + (i ? sd[i] - sa[i] : 0), arr[i]);
   }
   for (let i = j - 1; i >= 0; i--) { // already behind it
-    dep[i] = Math.min(sd[i] + Math.max(0, arr[j] - sa[j]), arr[i + 1] - 20, i === j - 1 ? now : Infinity); arr[i] = Math.min(dep[i], i ? dep[i] - (sd[i] - sa[i]) : dep[i]);
+    dep[i] = Math.min(sd[i] + Math.max(0, arr[j] - sa[j]), arr[i + 1] - 20, i === j - 1 ? Math.min(left, now) : Infinity); arr[i] = Math.min(dep[i], i ? dep[i] - (sd[i] - sa[i]) : dep[i]);
   }
   const k = arr.findIndex(a => a > now), q = k < 0 ? n - 1 : k;
   return { ...tr, arr, dep, live: true, late: Math.round((q ? arr[q] - sa[q] : dep[0] - sd[0])) };

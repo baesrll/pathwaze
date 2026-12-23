@@ -48,6 +48,7 @@ export function subway(net, { from, to, special, runs, trips }) {
   const timing = (r, n) => { const sa = [0], sd = [0], run = runs[r]; for (let i = 1; i < n; i++) { sd[i] = sd[i - 1] + run[i - 1] * 30; const stay = i < n - 1 ? Math.min(20, run[i - 1] * 9) : 0; sa[i] = sd[i] - stay; } return { sa, sd }; };
   const shift = (a, v) => a.map(x => x + v);
   const train = (w, v, r) => { const { sa, sd } = timing(r, w.seq.length), a = shift(sa, v), d = shift(sd, v); return { id: `${w.path.split(':')[1]}${w.line}-${Math.round(v / 30)}-${w.path.split(':')[0]}`, sys: 'SUB', path: w.path, line: w.line, v, sa: a, sd: d, arr: a, dep: d, live: false, cars: LINES[w.line].cars }; };
+  const gone = new Map(); // when each live train was first seen heading for its next stop. Without this, every update would put a late train back at the stop behind it
   const self = {
     stations, keys, seqs, info, spots, byStop, shapes: net.shapes, draw: net.draw, walks: net.walks.map(([a, b, t]) => ['s' + a, 's' + b, t]), from, to,
     // every train running, or due out, between t0 and t1
@@ -66,7 +67,9 @@ export function subway(net, { from, to, special, runs, trips }) {
     merge(sched, feed, now) {
       const live = new Set(PARTS.filter(ls => ls.some(l => feed.lines.has(l))).flat()), by = {}, taken = new Set(), out = [];
       for (const x of sched) (by[x.line + x.path.split(':')[1]] ||= []).push(x);
+      for (const [k, x] of gone) if (now - x.seen > 1800) gone.delete(k);
       for (const r of feed.trains) {
+        const h = gone.get(r.id); if (h?.id === r.stops[0].id && h.t <= now) h.seen = now; else gone.set(r.id, { id: r.stops[0].id, t: now, seen: now });
         const first = r.stops[0], dir = r.north ? 'NY' : 'NJ', key = r.line + dir, stops = r.stops.map(s => byStop[s.id]).filter((k, i, a) => k && k !== a[i - 1]); if (stops.length < 1 || !LINES[r.line]) continue;
         const day = Date.UTC(+r.start.slice(0, 4), +r.start.slice(4, 6) - 1, +r.start.slice(6)), when = first.arr || first.dep;
         const v = [-1, 0, 1].map(d => dayStart(day + d * 864e5) + r.origin * .6).filter(x => x < when + 900).at(-1) ?? when; // the feeds don't agree on which day a train after midnight belongs to
@@ -88,7 +91,7 @@ export function subway(net, { from, to, special, runs, trips }) {
           if (!run) { const sa = [0], sd = [0]; for (let i = 1; i < n; i++) { sa[i] = sd[i - 1] + 25 + w.legs[i - 1].reduce((t, e) => t + e.b - e.a, 0) / 11; sd[i] = sa[i] + (i < n - 1 ? 20 : 0); } run = { sa, sd }; }
           const start = j ? when - run.sa[j] : v; base = { sys: 'SUB', path: w.path, line: r.line, v: start, sa: shift(run.sa, start), sd: shift(run.sd, start), cars: LINES[r.line].cars };
         }
-        const x = applyLive(base, { stops: Object.fromEntries(r.stops.map(s => [s.id, s])) }, w.seq, byStop, now); if (!x.live) continue;
+        const x = applyLive(base, { stops: Object.fromEntries(r.stops.map(s => [s.id, s])) }, w.seq, byStop, now, gone.get(r.id).t); if (!x.live) continue;
         x.id = mate ? mate.id : `${key}-${Math.round(v / 30)}`; if (taken.has(x.id) && !mate) x.id += 'b'; taken.add(x.id); x.v = base.v; x.cars = LINES[r.line].cars;
         const wait = r.at && byStop[r.at] === w.seq[j] ? now + 8 : j === 0 && !r.set ? now + 60 : 0; // standing in a station, or no train has been put on this trip yet
         if (wait > x.dep[j]) { x.dep = [...x.dep]; x.arr = [...x.arr]; x.dep[j] = wait; for (let i = j + 1; i < n; i++) { if (x.arr[i] >= x.dep[i - 1] + 20) break; x.arr[i] = x.dep[i - 1] + 20; x.dep[i] = Math.max(x.dep[i], x.arr[i]); } }

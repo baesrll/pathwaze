@@ -1,7 +1,7 @@
 import { monorail, TRAINS, PLACE, inResort, fromGPS } from './monorail.js';
 import { createScene, along } from './scene.js';
 import { KINDS, portrait } from './cars.js';
-import { LINES, WALKS, scheduled, reconstruct, locate, visible, options, TINTS } from './trains.js';
+import { LINES, WALKS, scheduled, reconstruct, locate, glide, visible, options, TINTS } from './trains.js';
 import { metroNorth, mergeLive } from './mnr.js';
 import { subway } from './subway.js';
 import { createSound } from './sound.js';
@@ -515,7 +515,8 @@ async function start() {
     spot(s, line) { view0(); land(s); if (s !== 'PATH') { Object.assign(goal, homes[s]); pitch(homes[s].pitch); } scene.highlight(line); }, // look at one line
     face: FACE, busy: () => bot.busy(), botBox: () => bot.box(), esc, clock, now, sound, logo: $('brand').querySelector('svg').outerHTML, tracked: () => tracked, following: () => mode.name === 'train', live: () => !!live.length, layout: () => layout(),
     running: () => { const t = now(); return trains.filter(x => !x.sys && visible(x, t)); }, starting: () => { const t = now(); return waiting(t).filter(x => x.dep[0] - t <= SOON); },
-    seq: tr => seqs[tr.path], name: k => ST[k].name, dest, style, follow: toTrain, settle: () => (snap = 3),
+    // follow: the picture is dark for a moment, so the train can go straight to its place
+    seq: tr => seqs[tr.path], name: k => ST[k].name, dest, style, follow(id) { for (const k of pos.keys()) if (k.startsWith(id)) pos.delete(k); toTrain(id); }, settle: () => (snap = 3),
     overview(s) { view0(); land(s); if (s && s !== 'PATH') { Object.assign(goal, homes[s]); pitch(homes[s].pitch); } }, out: { MN: metroOut, SUB: subOut, WDW: monoOut }, far: () => far(), loadMonorail: () => loadMonorail(), ready: s => !!net3(s), monorailHours: () => { const h = +new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/New_York' }).format(now() * 1000); return h >= 9 && h < 22; }, subAlerts, timing: tr => timing(tr).replace(/^, /, ''),
     visit: toStation, stations: () => PATHS.filter(scene.models.ready), sunk: k => !scene.models.open(k), under: () => !!scene.underground(), dive, stand, comes() { if (!plat) return null; const t = now(), [a, b] = [plat.d, plat.d === 'NY' ? 'NJ' : 'NY'].map(d => dueAt(plat.k, d, true)[0]); return { d: plat.d, id: a?.[0].id, ends: a?.[2], secs: a ? a[1] - t : 1e6, across: b ? b[1] - t : 1e6 }; }, // the next train at this platform, and the one across the tracks
     soonest, about: k => SAID['at-' + k][0],
@@ -664,15 +665,14 @@ async function start() {
   const pos = new Map(); let shown = [], last = performance.now(), tick = 0;
   let slow = 0; const long = new Map();
   function frame(ms) {
-    requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000); last = ms;
+    requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000), gone = ms - last > 1500; last = ms; if (gone) pos.clear(); // back from another tab: everything goes straight to its place
     slow = dt > .034 ? slow + 1 : Math.max(0, slow - 2); if (slow > 45) { slow = -1e9; scene.lighter(); } // older phones: fewer pixels, smoother motion
     carryOn(); const t = calm.matches ? Math.floor(now() / 5) * 5 : now(), follow = tracked && !done(tracked) ? tracked.id : null;
     if (ms - tick > 1000) { tick = ms; refresh(); resolve(); render(); moveStrips(); setPins(); stream.tick(); }
     shown = []; const seen = new Set();
     for (const tr of trains) {
-      if ((tr.sys === 'WDW') !== far() || !visible(tr, t)) continue; const want = along(scene.paths[tr.path], tr, t); const id = tr.path[0] === 'D' ? tr.id + tr.path : tr.id; let s = pos.get(id);
-      if (s === undefined || Math.abs(want - s) > 900 || calm.matches) s = want; else if (want > s) s += (want - s) * Math.min(1, dt * 1.6); // never roll backwards when a prediction slips
-      pos.set(id, s); seen.add(id); shown.push({ id: tr.id, path: tr.path, line: tr.line, s, follow, ...(tr.sys === 'WDW' ? { sys: 'WDW', no: tr.no, tint: tr.tint } : {}), ...((l) => { const q = seqs[tr.path], n = q.length - 1; return { next: l.next, leg: l.leg, f: l.f, at: l.stopped ? q[l.next] : null, left: !l.stopped ? 0 : l.next === n ? tr.arr[n] + 40 - t : tr.dep[l.next] - t, been: !l.stopped ? 0 : l.next ? t - tr.arr[l.next] : 90 - (tr.dep[0] - t) }; })(locate(tr, t)), loco: tr.loco, cars: tr.cars, sub: tr.sys === 'SUB' });
+      if ((tr.sys === 'WDW') !== far() || !visible(tr, t)) continue; const want = along(scene.paths[tr.path], tr, t); const id = tr.path[0] === 'D' ? tr.id + tr.path : tr.id; const o = pos.get(id), g = !o || calm.matches ? { s: want, v: 0 } : glide(o, scene.paths[tr.path].at, tr, t, dt), s = g.s;
+      pos.set(id, g); seen.add(id); shown.push({ id: tr.id, path: tr.path, line: tr.line, s, follow, ...(tr.sys === 'WDW' ? { sys: 'WDW', no: tr.no, tint: tr.tint } : {}), ...((l) => { const q = seqs[tr.path], n = q.length - 1; return { next: l.next, leg: l.leg, f: l.f, at: l.stopped ? q[l.next] : null, left: !l.stopped ? 0 : l.next === n ? tr.arr[n] + 40 - t : tr.dep[l.next] - t, been: !l.stopped ? 0 : l.next ? t - tr.arr[l.next] : 90 - (tr.dep[0] - t) }; })(locate(tr, t)), loco: tr.loco, cars: tr.cars, sub: tr.sys === 'SUB' });
     }
     for (const id of pos.keys()) if (!seen.has(id)) pos.delete(id);
     const f = follow && shown.find(x => x.id === follow), q = f && (f.s = scene.fold(f, long.get(f.id) || 125), scene.at(f.path, f.s));

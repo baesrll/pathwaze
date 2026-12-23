@@ -102,6 +102,17 @@ export function locate(tr, t) {
   }
   return { leg: n - 2, f: 1, next: n - 1, stopped: true };
 }
+// Where to draw a train a moment later. o: { s, v }, the metres along its path and its speed as drawn; at: the metres to each stop.
+// New live times move a train's place. Behind it, the train hurries. Ahead of it, it never rolls back or waits:
+// it slows down just enough to reach the next stop on time.
+export function glide(o, at, tr, t, dt) {
+  const l = locate(tr, t), want = at[l.leg] + (at[l.leg + 1] - at[l.leg]) * l.f, gap = o.s - want;
+  if (Math.abs(gap) > 900) return { s: want, v: 0 }; // too far out to make up for
+  if (gap <= 0) { const step = Math.min(-gap * Math.min(1, dt * 1.6), 75 * dt); return { s: o.s + step, v: dt ? step / dt : o.v }; }
+  let k = l.next; while (k < at.length - 1 && at[k] < o.s - 8) k++; // the next stop from where it is drawn
+  const left = tr.arr[k] - t, room = at[k] - o.s; if (room <= 0 || left <= 0) return { s: o.s, v: 0 };
+  const v = o.v + (room / Math.max(left, 1) - o.v) * Math.min(1, dt * 1.2); return { s: o.s + Math.min(room, v * dt), v }; // eases into the slower speed
+}
 // Stations with a color of their own on the map and the line strips.
 export const TINTS = { GRV: '#8a3ffc' };
 // end: set for the monorail, whose trains carry on into the next lap at that moment
