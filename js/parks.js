@@ -1,10 +1,11 @@
-// The landmarks inside Walt Disney World's four parks, as simplified 3D shapes. They stand where the map has them and are about as tall as the real ones.
+// The landmarks inside Walt Disney World's four parks, as simplified 3D shapes, and the list of every place to visit there. The hotels are in hotels.js, the monorail's in resort.js. They stand where the map has them and are about as tall as the real ones.
 // Drawn from map data and public descriptions, with no Disney artwork, characters or logos.
 import * as THREE from '../vendor/three.module.min.js';
 
 const NEAR = 6000; // metres away from which they are drawn
-export const PARK = { M: 'Magic Kingdom', E: 'EPCOT', H: 'Hollywood Studios', A: 'Animal Kingdom' };
+export const PARK = { M: 'Magic Kingdom', E: 'EPCOT', H: 'Hollywood Studios', A: 'Animal Kingdom', R: 'Resort hotels', T: 'Monorail' };
 const see = (park, name, x, y, h, dist, yaw, pitch, say) => ({ park, at: PARK[park], name, x, y, h, dist, yaw, pitch, say, bus: park === 'H' || park === 'A' });
+const go = (park, name, x, y, h, dist, yaw, pitch, say, bus) => ({ ...see(park, name, x, y, h, dist, yaw, pitch, say), at: park === 'T' ? 'Disney Monorail' : 'Resort hotel', bus: !!bus }); // bus: stands on ground that only loads with the buses
 // Every landmark: where it is, in metres from the resort's middle, how high to look and from how far, and what to say
 export const SIGHTS = {
   castle: see('M', 'Cinderella Castle', 11, 1553, 26, 185, -.5, 1.2, '189 feet tall.'),
@@ -55,10 +56,47 @@ export const SIGHTS = {
   savanna: see('A', 'Kilimanjaro Safaris', -1262, -4870, 6, 125, 0.4, 1.02, 'Giraffes, elephants and lions, seen from a truck.'),
   temple: see('A', 'Maharajah Jungle Trek', -739, -5118, 8, 100, .6, 1.08, 'Tigers live around these ruins.'),
   theater: see('A', 'Theater in the Wild', -576, -5347, 8, 145, -.6, 1.02, 'A musical about a little lost fish plays here.'),
+  // the monorail: where it lives, and its stations
+  barn: go('T', 'Where the monorails sleep', 257, 2238, 7, 165, .55, 1.0, 'The monorail shop behind the Magic Kingdom: monorails upstairs, steam trains downstairs. Eleven tracks lead in.'),
+  stationttc: go('T', 'Ticket Center station', 174, 17, 8, 175, .95, 1.08, 'The hub: all three monorail lines meet here.'),
+  stationmk: go('T', 'Magic Kingdom station', -91, 1157, 8, 150, .35, 1.08, 'The way to the front gate, with long ramps up to the trains.'),
+  stationcr: go('T', 'Contemporary station', 662, 1030, 20, 235, .12, 1.12, 'A station inside a hotel, on the fourth floor.'),
+  stationpoly: go('T', 'Polynesian station', -384, -54, 8, 130, .35, 1.05, 'A longhouse roof beside the hotel’s front door.'),
+  stationgf: go('T', 'Grand Floridian station', -674, 597, 8, 135, -1.3, 1.08, 'White rails and a red roof, like the hotel next door.'),
+  stationep: go('T', 'EPCOT station', 3101, -3174, 8, 165, -.6, 1.06, 'The end of the line that loops through EPCOT.'),
+  // the resort hotels
+  contemporary: go('R', 'Contemporary Resort', 715, 1085, 22, 470, .75, 1.08, 'Open since 1971. Monorails run right through it. Bay Lake Tower next door has 16 floors.'),
+  polynesian: go('R', 'Polynesian Village Resort', -370, 70, 8, 460, .5, .98, 'Longhouses under palm trees since 1971, and bungalows out on the water.'),
+  floridian: go('R', 'Grand Floridian Resort', -600, 640, 10, 400, .8, 1.02, 'Red roofs and white balconies, like a beach hotel of long ago.'),
+  wilderness: go('R', 'Wilderness Lodge', 880, 410, 12, 350, .9, 1.05, 'A log lodge like the ones in America’s national parks.'),
+  fortwild: go('R', 'Fort Wilderness', 2118, -230, 5, 260, .4, .98, 'Tents, trailers and cabins in the woods, with ponies too.'),
+  yachtclub: go('R', 'Yacht Club Resort', 2215, -3860, 10, 330, .7, 1.05, 'A gray New England seaside hotel, with a little lighthouse on its pier.'),
+  beachclub: go('R', 'Beach Club Resort', 2480, -3800, 10, 330, .3, 1.05, 'The Yacht Club’s sky-blue neighbor, a short walk from EPCOT.'),
+  boardwalk: go('R', 'BoardWalk Inn', 2470, -4310, 10, 380, -2.6, 1.02, 'An old seaside boardwalk by the lake, all lit up at night.'),
+  swanhotel: go('R', 'Swan', 2205, -4405, 26, 300, -2.2, 1.12, 'Two giant swans sit on the roof, each 47 feet tall. Run by Marriott.', 0),
+  dolphinhotel: go('R', 'Dolphin', 2030, -4235, 30, 390, .85, 1.12, 'A pyramid with a big fish at each end. Run by Marriott.', 0),
+  swanreserve: go('R', 'Swan Reserve', 1905, -4540, 20, 190, .8, 1.12, 'The newest of the Swan and Dolphin’s three hotels. Run by Marriott.', 0),
+  riviera: go('R', 'Riviera Resort', 3810, -4400, 14, 300, .3, 1.08, 'Like a grand hotel on Europe’s seaside, with its own Skyliner stop.'),
+  caribbean: go('R', 'Caribbean Beach Resort', 3720, -4800, 5, 520, .3, .9, 'Bright little villages around a lake, each named for an island.'),
+  coronado: go('R', 'Coronado Springs Resort', 860, -4660, 20, 430, .9, 1.08, 'Spanish and Mexican style, with a tall tower by the lake.'),
+  riverside: go('R', 'Port Orleans Riverside', 4400, -2050, 6, 440, .6, .95, 'White river mansions on one side, cabins in the woods on the other.'),
+  frenchquarter: go('R', 'Port Orleans French Quarter', 4430, -2710, 7, 290, .7, 1.0, 'Seven pastel buildings with iron balconies, like old New Orleans.'),
+  oldkeywest: go('R', 'Old Key West Resort', 4620, -3330, 6, 400, .5, .95, 'Pastel houses under metal roofs. It was the first Disney Vacation Club resort.'),
+  saratoga: go('R', 'Saratoga Springs Resort', 5840, -3150, 8, 470, .5, .95, 'Named for a town in New York known for horse races and healing springs.', 1),
+  treehouses: go('R', 'Treehouse Villas', 5080, -3040, 5, 300, .4, .95, 'Sixty little houses on stilts, up among the trees.', 1),
+  animallodge: go('R', 'Animal Kingdom Lodge', -2110, -5830, 12, 430, -.5, 1.02, 'Wake up to giraffes and zebras outside the window.', 1),
+  kidani: go('R', 'Kidani Village', -2400, -5640, 10, 420, .8, 1.0, 'The Lodge’s curvy neighbor, wrapped around its own savanna.', 1),
+  popcentury: go('R', 'Pop Century Resort', 3690, -6100, 8, 520, -.6, .92, 'Giant toys and gadgets from the 1950s to the 1990s.', 1),
+  artanimation: go('R', 'Art of Animation Resort', 3300, -6060, 8, 500, .6, .92, 'Big, bright and colorful, like stepping into a cartoon.', 1),
+  allmovies: go('R', 'All-Star Movies Resort', 790, -7660, 8, 460, .5, .92, 'Film reels and popcorn as big as a building.', 1),
+  allmusic: go('R', 'All-Star Music Resort', 610, -7310, 8, 440, .5, .92, 'Drums, guitars and cowboy boots three stories tall.', 1),
+  allsports: go('R', 'All-Star Sports Resort', 530, -6950, 8, 440, .5, .92, 'Giant footballs, bats and surfboards.', 1),
+  shades: go('R', 'Shades of Green', -1010, -400, 8, 380, .5, 1.0, 'A hotel just for people in the military and their families.', 0),
+  fourseasons: go('R', 'Four Seasons', 3480, -360, 26, 320, .8, 1.1, 'The tall tower northeast of EPCOT. Not one of Disney’s own hotels.', 0),
 };
 
 // Places kept free of plain buildings, so nothing hides these: x, y and how far around
-const CLEAR = [[3357, -4137, 42], [2768, -4090, 46], [3235, -4170, 32], [2872, -4125, 34], [3022, -4170, 34], [3400, -3932, 44], [3368, -3862, 30], [3345, -3752, 32], [3324, -3765, 26], [3134, -4218, 24], [2100, -5325, 44], [2885, -3862, 34], [2903, -3745, 30], [236, 1664, 30], [151, 1606, 20], [-336, 1660, 48], [-392, 1514, 32], [119, 1672, 36], [-70, 1640, 26], [2130, -5310, 34], [2182, -5375, 26], [2075, -5086, 14], [1972, -5678, 38], [-1044, -5556, 34], [213, 1431, 17], [2944, -3618, 30], [-170, 1415, 14]];
+const CLEAR = [[3357, -4137, 42], [2768, -4090, 46], [3235, -4170, 32], [2872, -4125, 34], [3022, -4170, 34], [3400, -3932, 44], [3368, -3862, 30], [3345, -3752, 32], [3324, -3765, 26], [3134, -4218, 24], [2100, -5325, 44], [2885, -3862, 34], [2903, -3745, 30], [236, 1664, 30], [151, 1606, 20], [-336, 1660, 48], [-392, 1514, 32], [119, 1672, 36], [-70, 1640, 26], [2130, -5310, 34], [2182, -5375, 26], [2075, -5086, 14], [1972, -5678, 38], [-1044, -5556, 34], [213, 1431, 17], [2944, -3618, 30], [-170, 1415, 14], [258, 2250, 10], [241, 2200, 8]];
 // Shapes put together from flat pieces. at: turns map metres into a point. Each piece has a colour, and a glow for windows at night
 export function shaper(C, at) {
   const S = { pos: [], nor: [], col: [], lit: [], at }, tint = {}, rgb = h => tint[h] ||= C(h);
@@ -336,3 +374,4 @@ export async function createParks({ fog, uniforms, C, tracks }, { x, y }, rest =
   }
   return { group, corners, covers: (x, y) => under.has(cell(x, y)), clear: (x, y) => CLEAR.some(c => Math.hypot(x - c[0], y - c[1]) < c[2]), frame({ dist, night, wide }) { group.visible = dist < NEAR; mat.uniforms.uNight.value = night; for (const m of group.children) m.visible = !m.userData.bus || wide; } };
 }
+export const clipOf = k => (SIGHTS[k].park === 'R' || SIGHTS[k].park === 'T' ? 'stay-' : 'sight-') + k; // what Hudson says there

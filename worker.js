@@ -4,6 +4,7 @@ import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { Board, device, network, scramble } from './js/reports.js';
 import { NjtRelay, ASK as NJT } from './relay.js';
 import { gatherWaits } from './js/waits.js';
+import { RideDay, florida } from './js/rides.js';
 import { channel } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
 import { pathAlerts, metroAlerts, subwayAlerts, reading, spoken, nameOf } from './js/alerts.js';
@@ -39,12 +40,14 @@ async function njt(kind, env) {
   njtKept[kind] = { at: Date.now(), answer }; answer.catch(() => delete njtKept[kind]); return (await answer).clone();
 }
 
-// Ride wait times at Walt Disney World. The source changes every five minutes, so one answer is shared for that long.
+// Ride wait times at Walt Disney World. The source changes every five minutes, so one answer is shared for that long. Rides (below) keeps
+// the day's diary of what stopped when; without it the plain waits are still passed on.
+const lines = () => gatherWaits(async u => { const r = await fetch(u, { headers: { accept: 'application/json', 'user-agent': 'wait-times-relay/1.0' }, cf: { cacheTtl: 240, cacheEverything: true } }); if (!r.ok) throw new Error('answered ' + r.status); return r.json(); });
 let waited = null;
-async function waits() {
-  if (!waited || Date.now() - waited.at > 240000) {
-    const list = gatherWaits(async u => { const r = await fetch(u, { headers: { accept: 'application/json', 'user-agent': 'wait-times-relay/1.0' }, cf: { cacheTtl: 240, cacheEverything: true } }); if (!r.ok) throw new Error('answered ' + r.status); return r.json(); });
-    waited = { at: Date.now(), list }; list.catch(() => { if (waited?.list === list) waited.at -= 200000; }); // after a failure, ask again in 40 seconds
+async function waits(env) {
+  if (!waited || Date.now() - waited.at > (waited.diary ? 60000 : 240000)) {
+    const w = { at: Date.now(), diary: !!env.RIDES }; w.list = env.RIDES ? env.RIDES.get(env.RIDES.idFromName('day')).fetch('https://rides/').then(r => { if (!r.ok) throw new Error('the diary answered ' + r.status); return r.json(); }).catch(e => { console.warn(e.message); w.diary = false; return lines(); }) : lines();
+    waited = w; w.list.catch(() => { if (waited === w) w.at -= w.diary ? 20000 : 200000; }); // after a failure, ask again in 40 seconds
   }
   return new Response(JSON.stringify(await waited.list), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' } });
 }
@@ -62,7 +65,7 @@ export default {
       catch (e) { console.warn(e.message); return new Response('Voice unavailable', { status: 502 }); }
     }
     if (pathname === '/api/live') return live();
-    if (pathname === '/api/waits') try { return await waits(); } catch (e) { console.warn(e.message); return new Response('Wait times unavailable', { status: 502 }); }
+    if (pathname === '/api/waits') try { return await waits(env); } catch (e) { console.warn(e.message); return new Response('Wait times unavailable', { status: 502 }); }
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(pathname)?.[1];
     if (nj) { if (!env.NJT || !Object.hasOwn(NJT, nj)) return new Response('Not found', { status: 404 }); try { return await njt(nj, env); } catch (e) { console.warn(e.message); return new Response('Feed unavailable', { status: 502 }); } }
@@ -130,5 +133,24 @@ export class NjTransit {
   async fetch(request) {
     const { status, body } = await this.relay.get(new URL(request.url).pathname.slice(1)), raw = body instanceof Uint8Array;
     return new Response(raw ? body : JSON.stringify(body), { status, headers: { 'content-type': raw ? 'application/x-protobuf' : 'application/json', 'cache-control': 'no-store' } });
+  }
+}
+
+// The diary of the rides: it looks at the waits every five minutes while the parks are open, so it knows when a ride stopped even if nobody
+// was watching the page. It rests at night, and when nobody has opened a Disney page for a day and a half.
+export class Rides {
+  constructor(ctx) {
+    this.store = ctx.storage; this.last = null; this.busy = null;
+    ctx.blockConcurrencyWhile(async () => { this.day = new RideDay(await this.store.get('day')); this.last = await this.store.get('last') || null; this.asked = await this.store.get('asked') || 0; });
+  }
+  look() { return this.busy ||= (async () => { const { parks } = await lines(), t = Date.now() / 1000; this.last = { t, parks: { ...this.last?.parks, ...parks } }; this.day.note(parks, t); await this.store.put({ day: this.day.d, last: this.last }); })().finally(() => (this.busy = null)); }
+  async fetch() {
+    const t = Date.now() / 1000; if (t - this.asked > 3600) { this.asked = t; await this.store.put('asked', t); } if (!await this.store.getAlarm()) await this.store.setAlarm(Date.now() + 3e5);
+    if (!this.last || t - this.last.t > 290) try { await this.look(); } catch (e) { if (!this.last) return new Response('no waits', { status: 502 }); console.warn(e.message); }
+    return Response.json({ parks: this.day.add(this.last.parks) });
+  }
+  async alarm() {
+    const t = Date.now() / 1000, { hour } = florida(t); if (t - this.asked > 129600) return; const open = hour > 6.8 && hour < 26;
+    await this.store.setAlarm(Date.now() + (open ? 3e5 : 18e5)); if (open) try { await this.look(); } catch (e) { console.warn(e.message); }
   }
 }

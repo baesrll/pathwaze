@@ -1,8 +1,9 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { LINES, TINTS, locate } from './trains.js';
 import { createStations, LOOKS } from './stations.js';
-import { createResort } from './resort.js';
+import { createResort, SHOP } from './resort.js';
 import { createParks } from './parks.js';
+import { createHotels } from './hotels.js';
 import { createPeople } from './people.js';
 import { createFleet, material } from './njcars.js';
 import { createCrews } from './street.js';
@@ -220,13 +221,13 @@ export function createScene(canvas, net, city) {
   }
   let resort = null; const florida = new THREE.Group(); over.add(florida); florida.visible = false; // the monorail's own corner of the map, drawn only while the camera is there
   const PLACE = { x: -420000, y: -380000 }, land3 = b => addBuildings(b, 1, p => { // the resort's plain buildings, less those where a landmark stands
-    const xs = p.map(q => q.x), ys = p.map(q => q.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let all = 0, hit = 0; if (parks.clear(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true;
+    const xs = p.map(q => q.x), ys = p.map(q => q.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let all = 0, hit = 0; if (hotels.has(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (parks.clear(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true;
     for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const x = x0 + w * (i + .5) / 9, y = y0 + h * (j + .5) / 9; if (!inside([x, y], p)) continue; all++; if (parks.covers(b.at[0] + x / 2 - PLACE.x, b.at[1] + y / 2 - PLACE.y)) hit++; } return hit > all * .24;
   }, florida);
-  let parks = null;
-  async function addResort(R, { ground, streets }, buildings, tracks) {
+  let parks = null, hotels = null, asleep = [], peeking = false;
+  async function addResort(R, { ground, streets }, buildings, tracks, stay) {
     const own = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.street), 3, true), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; await rest();
-    parks = await createParks({ fog: FOG, uniforms: U, C, tracks }, PLACE, rest); florida.add(parks.group); for (const b of buildings) land3(b); await rest();
+    parks = await createParks({ fog: FOG, uniforms: U, C, tracks }, PLACE, rest); florida.add(parks.group); hotels = await createHotels({ fog: FOG, uniforms: U, C }, stay, PLACE, rest); florida.add(hotels.group); for (const b of buildings) land3(b); await rest();
     const made = createResort(R, { fog: FOG, uniforms: U, C, undelta }); florida.add(made.mesh); resort = { ...made, x: R.stations.w3.x, y: R.stations.w3.y - 1500, own };
   }
 
@@ -346,6 +347,7 @@ export function createScene(canvas, net, city) {
       const base = Math.max(75, view.dist * .032), k = q.t % 2 / 2; for (const m of [halo, glow]) m.position.set(q.x, q.h, q.z);
       glow.scale.setScalar(base); halo.scale.setScalar(base * (q.t ? 1 + k * .9 : 1)); halo.material.opacity = q.t ? 1 - k : 1;
     },
+    park(l) { asleep = l; }, peek(v) { peeking = v; }, // the monorails in the shop, and whether its roof is off
     crews(l) { if (l.length) crews ||= createCrews({ over, material, street: berth }); crews?.set(l); }, crewAt: id => crews?.at(id),
     you(p) { you.visible = !!p; if (p) you.position.set(p.x, 0, -p.y); },
     pick(px, py) { nd.set(px / W * 2 - 1, 1 - py / H * 2); ray.setFromCamera(nd, cam); const p = ray.ray.intersectPlane(ground, V); return p && p.distanceTo(cam.position) < view.dist * 8 ? { x: p.x, y: -p.z } : null; },
@@ -389,7 +391,7 @@ export function createScene(canvas, net, city) {
       crews?.frame({ dist: view.dist, t: still ? 0 : performance.now() / 1000, night, show: s => !eye && !there && drawn(s) });
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = seen1 = { w, z, plain, dist: view.dist, view, cam };
-      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > 900 : !there); if (resort) { resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id) }); parks.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); } poolMat.depthTest = !!eye;
+      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > 900 : !there); if (resort) { resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id), peek: peeking }); parks.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); hotels.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); } poolMat.depthTest = !!eye;
       { // who has to move over for whom
         const follow = trains[0]?.follow, time = performance.now() / 1000, reach = view.dist * 1.5 + 900, list = [];
         if (look.dist < 60000 && !eye) for (const t of trains) {
@@ -424,6 +426,10 @@ export function createScene(canvas, net, city) {
         }
       }
       nj?.end({ plain, night: carMat.uniforms.uNight.value, body: carMat.uniforms.uBody.value });
+      if (there && asleep.length && Math.hypot(view.x - PLACE.x - SHOP.x, view.y - PLACE.y - SHOP.y1) < 2500 + view.dist && view.dist < 3000) for (const t of asleep) for (let c = 0; c < 6; c++) { // the monorails that sleep in the shop, life size
+        const f = fleet[SHAPES[KINDS.MONO][c === 0 || c === 5 ? 1 : 0]], k = C(t.tint); if (f.n >= MAX) break; E.set(0, c === 5 ? -Math.PI / 2 : Math.PI / 2, 0, 'YXZ'); V.set(PLACE.x + SHOP.beams[t.beam], 6.5 - 3.7 * .27, -(PLACE.y + SHOP.y1 - 4 - 10.4 * (c + .5))); S.set(10.45, 3.7, 2.7);
+        f.m.setMatrixAt(f.n, M.compose(V, Q.setFromEuler(E), S)); f.look.setXYZW(f.n, k.r, k.g, k.b, KINDS.MONO); f.part.setXYZ(f.n, c === 0 ? 1 : c === 5 ? -1 : 0, 0, 0); f.open.setX(f.n++, 0);
+      }
       for (const f of fleet) { f.m.count = f.n; f.m.visible = f.n > 0; if (f.n) for (const b of [f.m.instanceMatrix, f.look, f.part, f.open]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } pool.count = np; pool.instanceMatrix.needsUpdate = pk.needsUpdate = true;
       if (yard) for (const d in yard) if (yard[d].dock) { const { t, mid } = yard[d].dock, n = t.cars || LINES[t.line].cars, kind = pathKind(t.id); yard[d].doors = people.doors(kind === KINDS.PA1 ? 'PA1' : kind === KINDS.TUBES ? 'TUBES' : '', mid(), t.len / n, n); }
       people.frame({ station: spotk ? { k: spotk, ...models.where(spotk), sides: models.sides(spotk) } : null, infos: yard, dt, still, night, live: eye ? 1 : 0, deep: U.uEx.value, eye, reset: anew }); anew = false;

@@ -1,0 +1,73 @@
+// Digging into the rides: which are down, since when, and how crowded each park is. Everything comes from the waits Queue-Times.com posts.
+// Nobody publishes why a ride is closed or when it will be back, so neither is ever guessed. How crowded a park is, is our own estimate:
+// the posted waits now, next to the same rides' average for the year.
+import { PARKS, STALE, rideOf } from './waits.js';
+import { USUAL } from './usual.js';
+export const LEVELS = ['Very quiet', 'Quiet', 'About usual', 'Busy', 'Very busy'];
+const EDGE = [.6, .9, 1.25, 1.7], EARLY = { 'kilimanjaro-safaris': 17 }, LATER = { 'gran-fiesta-tour-starring-the-three-caballeros': 11 }; // the safari stops when it gets dark, and Mexico at EPCOT opens at 11
+const local = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export function florida(t) { const p = Object.fromEntries(local.formatToParts(new Date((t - 4 * 3600) * 1000)).map(x => [x.type, x.value])); return { date: `${p.year}${p.month}${p.day}`, hour: +p.hour + 4 + p.minute / 60 }; } // a day at the parks ends at 4 am, so 25.5 is half past one
+const isRide = (k, s) => Object.hasOwn(USUAL[k] || {}, s), big = (k, p) => p.rides.map(([n, w]) => [n, w, rideOf(n)]).filter(r => isRide(k, r[2]));
+const running = l => l.length > 2 && l.filter(r => r[1] !== null).length > l.length * .4; // with most rides shut the park itself is closed
+
+// How the waits compare with the year's average: 1.5 is half as long again. Nothing when too few rides have a line
+export function crowd(k, p) {
+  let now = 0, usual = 0, n = 0; for (const [, w, s] of big(k, p)) { const u = USUAL[k][s]; if (w > 0 && u >= 15) { now += Math.min(w, u * 3); usual += u; n++; } }
+  return n > 2 ? now / usual : null;
+}
+export const levelOf = r => r == null ? null : EDGE.filter(e => r > e).length;
+
+// The relay's diary: it looks every five minutes and remembers when each ride stopped, how often, and which never opened. A new one each day
+export class RideDay {
+  constructor(o) { this.d = o?.parks ? o : { date: '', parks: {}, seen: {}, began: '' }; }
+  note(parks, t) {
+    const { date } = florida(t), d = this.d; if (d.date !== date) { d.date = date; d.parks = {}; } d.began ||= date;
+    for (const k in parks) {
+      const p = parks[k], l = PARKS[k] ? big(k, p) : [], o = d.parks[k] ||= { from: p.at, at: 0, up: false, r: {}, crowd: [] }; if (!l.length || p.at <= o.at || florida(p.at).date !== date) continue;
+      const was = o.up; o.up = running(l); o.at = p.at; const off = l.filter(r => r[1] === null && o.r[r[2]]?.[0]), all = !o.up || off.length > 4 && off.length > l.length * .3; // so many at once is the park closing, or a storm
+      for (const [, w, s] of l) {
+        const r = o.r[s] ||= [null, 0, 0, 0], on = w !== null; // open?, stopped at, times stopped, seconds stopped before
+        if (on) { if (r[0] === false && r[1]) { r[3] += p.at - r[1]; r[1] = 0; } r[0] = true; d.seen[s] = date; } else if (r[0]) { r[0] = false; r[1] = p.at; if (was && !all) r[2]++; }
+      }
+      const c = crowd(k, p); if (c !== null && o.up && p.at - (o.crowd.at(-1)?.[0] || 0) > 840) { o.crowd.push([p.at, Math.round(c * 100)]); if (o.crowd.length > 80) o.crowd.shift(); }
+    }
+    return this;
+  }
+  // what goes to the page with a park's waits
+  of(k) {
+    const o = this.d.parks[k]; if (!o) return; const r = Object.entries(o.r), days = s => { const n = x => Date.UTC(+x.slice(0, 4), x.slice(4, 6) - 1, +x.slice(6)) / 864e5; return Math.round(n(this.d.date) - n(this.d.seen[s] || this.d.began)) + (this.d.seen[s] ? 0 : 1); };
+    return { from: o.from, since: Object.fromEntries(r.filter(([, x]) => x[0] === false && x[1]).map(([s, x]) => [s, x[1]])), times: Object.fromEntries(r.filter(([, x]) => x[2]).map(([s, x]) => [s, x[2]])), away: Object.fromEntries(r.filter(([s, x]) => x[0] === null && days(s) > 2).map(([s]) => [s, days(s)])), crowd: o.crowd };
+  }
+  add(parks) { return Object.fromEntries(Object.entries(parks).map(([k, p]) => { const day = this.of(k); return [k, day ? { ...p, day } : p]; })); }
+}
+
+// A park in short: { state, ratio, level, trend, up, rides, down, late, long }. `hours` is [opens, closes] as in monorail.js
+//   down: stopped today and hasn't come back, or closed since before anyone looked. late: hasn't opened today. long: closed for days
+export function dig(k, p, t, hours) {
+  if (!p || t - p.at > STALE) return null; const l = big(k, p), { hour } = florida(t), D = p.day, out = { k, at: p.at, rides: l.length, up: l.filter(r => r[1] !== null).length, down: [], late: [], long: [], early: [], ratio: null, level: null, trend: 0 };
+  out.state = running(l) ? hours && hour >= hours[1] ? 'closing' : 'open' : 'closed'; if (out.state === 'closed') return out;
+  out.ratio = crowd(k, p); out.level = levelOf(out.ratio); const before = D?.crowd.filter(c => t - c[0] > 2700 && t - c[0] < 7200).at(-1); if (before && out.ratio !== null) out.trend = Math.abs(out.ratio * 100 - before[1]) < 12 ? 0 : Math.sign(out.ratio * 100 - before[1]);
+  if (out.state === 'closing') return out; // rides stop one by one then, and that is nothing special
+  for (const [name, w, s] of l) {
+    if (w !== null) continue; const since = D?.since[s] || 0, x = { name, s, since, times: D?.times[s] || 0, days: D?.away[s] || 0 };
+    if (!since && hours && hour < (LATER[s] || hours[0]) + .75) continue; // rides open one by one in the first minutes
+    if (hour >= EARLY[s]) out.early.push(x); else if (x.days) out.long.push(x); else if (!since && hours && D && florida(D.from).hour < hours[0] + .5) out.late.push(x); else out.down.push(x);
+  }
+  const by = (a, b) => b.since - a.since || (USUAL[k][b.s] - USUAL[k][a.s]); out.down.sort(by); out.late.sort(by); return out;
+}
+export const digAll = (parks, t, hours) => Object.fromEntries(Object.keys(PARKS).map(k => [k, dig(k, parks?.[k], t, hours?.[k])]).filter(x => x[1]));
+export const ago = s => s < 5400 ? `${Math.max(5, Math.round(s / 300) * 5)} minutes` : `${Math.round(s / 1800) / 2} hours`;
+
+// What Hudson says about a park, as clips: how crowded, what is down and for how long, and where it is quieter
+export function digWords(k, all, t, said, short) {
+  const d = all[k]; if (!d) return [['dig-none']]; if (d.state === 'closed') return [['dig-shut-' + k]]; const out = [];
+  if (d.level !== null) out.push(['crowd-' + k + '-' + d.level], ...(d.trend && !short ? [[d.trend > 0 ? 'crowd-up' : 'crowd-off']] : []));
+  if (d.state === 'open') {
+    const n = d.down.length + d.late.length, list = [...d.down, ...d.late].filter(x => said['wdown-' + x.s]).slice(0, short ? 2 : 3);
+    out.push([n ? 'down-' + Math.min(n, 6) : d.long.length ? 'down-long' : 'down-none']);
+    for (const x of list) { const m = x.since ? (t - x.since) / 60 : 0; out.push(['wdown-' + x.s]); if (d.late.includes(x)) out.push(['down-late']); else if (m) out.push(['downfor-' + (m < 20 ? 15 : m < 45 ? 30 : m < 90 ? 60 : m < 180 ? 120 : 180)]); if (x.times > 1) out.push(['down-again']); }
+    if (n && !short) out.push(['down-tip']);
+  }
+  const quiet = Object.values(all).filter(x => x.state === 'open' && x.level !== null).sort((a, b) => a.ratio - b.ratio)[0]; if (quiet && quiet.k !== k && d.ratio - quiet.ratio > .25 && !short) out.push(['crowd-least-' + quiet.k]);
+  return out;
+}

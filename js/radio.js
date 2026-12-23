@@ -68,7 +68,8 @@ export function parkNews({ sys, waits, changes = [], t }) {
 // The big rides that closed or opened between two looks at the waits. When many change at once it is a park opening or closing for the day, not news
 export function rideChanges(was, now, t) {
   const out = []; for (const k in PARKS) {
-    const a = was?.[k], b = now?.[k]; if (!a || !b || b.at <= a.at || t - b.at > STALE) continue; const old = new Map(a.rides), l = b.rides.filter(([n, w]) => old.has(n) && (old.get(n) === null) !== (w === null) && SAID['wdshut-' + rideOf(n)]).map(([ride, w]) => ({ park: k, ride, open: w !== null, t }));
+    const a = was?.[k], b = now?.[k]; if (!a && b?.day && t - b.at < STALE) { const l = b.rides.filter(([n, w]) => w === null && t - b.day.since[rideOf(n)] < KEEP && b.day.times[rideOf(n)] && SAID['wdshut-' + rideOf(n)]); if (l.length < 4) out.push(...l.map(([ride]) => ({ park: k, ride, open: false, t: b.day.since[rideOf(ride)] }))); } // the first look: what the diary says has just stopped
+    if (!a || !b || b.at <= a.at || t - b.at > STALE) continue; const old = new Map(a.rides), l = b.rides.filter(([n, w]) => old.has(n) && (old.get(n) === null) !== (w === null) && SAID['wdshut-' + rideOf(n)]).map(([ride, w]) => ({ park: k, ride, open: w !== null, t }));
     if (l.length < 4 && b.rides.filter(r => r[1] > 0).length > 5) out.push(...l);
   } return out;
 }

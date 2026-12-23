@@ -93,7 +93,7 @@ On a tall screen the bottom part stays clear for a chat. Move the mouse or tap t
 - **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
 - **NJ buses only:** Hudson rides NJ Transit's buses, a different route each time, and prefers streets with 3D buildings. He says the route, counts the buses and calls the big terminals and malls. Buses follow the timetable and say "Scheduled" unless live positions are coming in.
-- **Disney only:** Hudson rides the monorails and the buses, stops at the 47 landmarks in the four parks, and reads out the longest and shortest ride waits. Add `?stream=disney` to the address to start there.
+- **Disney only:** Hudson rides the monorails and the buses, stops at the hotels, the monorail's stations and shop and the 48 landmarks in the parks, and goes through the rides: how crowded a park is, the longest waits, what is down and for how long, and the shortest waits. Add `?stream=disney` to the address to start there.
 - **Stations:** between trains, the stream visits a PATH station: first the street, then the platforms.
 - **Fun facts:** a new one every ten minutes, at 1:00, 1:10, 1:20 and so on. The normal page shows the same one.
 
@@ -106,7 +106,9 @@ The Monorail tab shows Walt Disney World's monorail in Florida: the Resort, Expr
 - **See one today?** lets people at the resort tap the color of each train they see. One tap for each device counts. A train seen today is always on the map, and one seen in the last week is likelier in the prediction. The log keeps eight days and sits with the rider reports (`REPORTS`).
 - Each train wears one of the real trains' twelve colors. Which train is on which line is a guess.
 - The resort sits at its own spot on the map plane, far from New York (`PLACE` in `js/monorail.js`), not where Florida really is.
-- **Landmarks in 3D:** 47 of them, across Magic Kingdom, EPCOT, Hollywood Studios and Animal Kingdom. Pick one on either Disney page to fly around it. They are simplified shapes, not exact copies.
+- **Landmarks in 3D:** 48 of them, across Magic Kingdom, EPCOT, Hollywood Studios and Animal Kingdom. Pick one on either Disney page to fly around it. They are simplified shapes, not exact copies.
+- **Hotels in 3D:** every resort hotel, on its real outline. `tools/wdw_hotels.py` builds `data/wdw-hotels.json` from Overture Maps footprints, and `js/hotels.js` dresses them. Colors, windows, roofs and trees are our own drawing.
+- **Where the monorails sleep:** the two-story shop behind the Magic Kingdom, with monorails upstairs and steam trains downstairs. Its roof fades when you look inside. The building and its eleven beams are on the map; which trains are parked there is a guess (`asleep` in `js/monorail.js`).
 - `js/resort.js` draws the beams and stations, and `js/parks.js` the landmarks. `tools/wdw_parks.py` builds `data/wdw-parks.json`, the real coaster and train tracks. No Disney logos, characters or artwork are used, and Pathwaze is not affiliated with Disney.
 - `tools/wdw.py` builds `data/wdw.json` and `data/wdw-buildings.json` from Overture Maps extracts (release 2026-12-16.0, which includes OpenStreetMap data, ODbL).
 
@@ -135,10 +137,14 @@ The Taxis tab shows yellow cabs between 38 well-known places, with about what th
 - **Fares are about right, not exact.** They use the city's published rates: $3 to start, 70¢ for each fifth of a mile or minute, the surcharges, and $70 between Manhattan and JFK. Tolls and tip are left out. The rates are in `quote` in `js/cab.js`.
 - `tools/taxis.py` builds `data/cab.json` from the streets in [Overture Maps](https://overturemaps.org), which include OpenStreetMap.
 
-## Ride wait times
+## Rides and crowds
 
 Both Disney pages show how long the lines are. The waits are [powered by Queue-Times.com](https://queue-times.com), and that credit has to stay next to them.
 The relay asks for all four parks at most once every four minutes and shares the answer with everyone (`/api/waits`, `js/waits.js`). Waits older than 45 minutes are marked as old, and the stream leaves them out.
+
+- **What is down:** the relay looks every five minutes while the parks are open and keeps a diary of the day (`RIDES` on Cloudflare, `RideDay` in `js/rides.js`): when each ride stopped, how many times, and which haven't opened. It rests when nobody has opened a Disney page for a day and a half. Only real rides count, not shows or characters. Rides that shut together when a park closes don't count as down.
+- **How crowded it is** is our own estimate: the posted waits now, next to the same rides' average for the year. The averages are in `js/usual.js`; `tools/usual_waits.py` writes it from Queue-Times.com's statistics pages.
+- Nobody publishes why a ride is closed or when it will be back, so the page and Hudson never say.
 
 ## Hudson
 
@@ -193,7 +199,7 @@ The audio isn't played inside Pathwaze.
 - `js/reports.js` what riders can report and the rules for keeping it, `js/riders.js` sending and showing reports
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
 - `js/pages.js` the pages and their addresses
-- `js/monorail.js` and `js/disbus.js` Disney's monorails and buses, `js/busart.js` the eight bus themes, `js/waits.js` the ride waits
+- `js/monorail.js` and `js/disbus.js` Disney's monorails and buses, `js/busart.js` the eight bus themes, `js/waits.js` the ride waits, `js/rides.js` what is down and how crowded it is, `js/hotels.js` the hotels
 - `js/njt.js` NJ Transit's trains and light rail, `js/bus.js` its buses, `js/njcars.js` what the trains and buses look like, `js/lightrail.js` the light rail cars, `relay.js` the login for its live feeds
 - `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay and the reports, on Cloudflare and on Node

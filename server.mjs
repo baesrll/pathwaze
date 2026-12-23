@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { NjtRelay, ASK } from './relay.js';
 import { gatherWaits } from './js/waits.js';
+import { RideDay } from './js/rides.js';
 import { channel } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
 import { Board, device, network, scramble } from './js/reports.js';
@@ -25,9 +26,9 @@ function relay(path) {
   return body;
 }
 // Ride wait times at Walt Disney World, asked for every four minutes at most
-let waited = null;
+let waited = null; const diary = new RideDay(); // when each ride stopped today, kept in memory until the server stops
 function waits() {
-  if (!waited || Date.now() - waited.at > 240000) { const list = gatherWaits(async u => { const r = await fetch(u, { headers: { accept: 'application/json', 'user-agent': 'wait-times-relay/1.0' }, signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('answered ' + r.status); return r.json(); }); waited = { at: Date.now(), list }; list.catch(() => { if (waited?.list === list) waited.at -= 200000; }); }
+  if (!waited || Date.now() - waited.at > 240000) { const list = gatherWaits(async u => { const r = await fetch(u, { headers: { accept: 'application/json', 'user-agent': 'wait-times-relay/1.0' }, signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('answered ' + r.status); return r.json(); }); waited = { at: Date.now(), list: list.then(({ parks }) => ({ parks: diary.note(parks, Date.now() / 1000).add(parks) })) }; waited.list.catch(() => {}); list.catch(() => { if (waited) waited.at -= 200000; }); }
   return waited.list;
 }
 // Riders' reports, kept in memory until the server stops

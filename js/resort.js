@@ -1,10 +1,14 @@
-// The monorail's world in 3D: the beams on their columns, the six stations, and the hotel the trains run through. The parks' landmarks are in parks.js.
+// The monorail's world in 3D: the beams on their columns, the six stations, and the hotel the trains run through. It also has the shop where they are kept. The parks' landmarks are in parks.js, the hotels in hotels.js.
 // Drawn from map data and public descriptions, with no Disney artwork, characters or logos.
 import * as THREE from '../vendor/three.module.min.js';
 import { solidMaterial } from './parks.js';
+import { PLACE } from './monorail.js';
+
+export const SHOP = { x: 257.6, y0: 2210, y1: 2281, wide: 64, beams: [228, 232, 237, 242, 247, 252, 263, 268, 273, 278, 283] }; // where the monorails are kept, in metres from the resort's middle, and the beams inside
 
 const NEAR = 6000; // metres away from which it is drawn
 const TOPS = ['#e8edf2', '#7a5638', '#b8433a', '#3f6fb0', null, '#c9d2da']; // station roofs, in the order of the stations
+const TILT = [[1.9, '#f7f6f1'], [4.6, '#c9a878'], [3.4, '#fbfaf5', 1], [2.4, '#f7f4ea', 1], null, [1.5, '#eef1f3']]; // how high each station's roof rises, the colour of its edges, and whether it has a little tower
 const BEAM = 1.5; // how tall the beam is
 
 export function createResort({ stations, draw, spurs, info, shapes }, { fog, uniforms, C, undelta }) {
@@ -38,7 +42,10 @@ export function createResort({ stations, draw, spurs, info, shapes }, { fog, uni
     const p = (i, out, h) => { const j = (mid + i + t.q.length - 1) % (t.q.length - 1), [ax, ay] = t.way(j); return at(t.q[j].x + ay * out * g, t.q[j].y - ax * out * g, h); }, top = e - .1, n = 5;
     for (let i = -n; i < n; i++) { const F = (a, b, h, c, l) => g > 0 ? quad(p(i, a, h), p(i, b, h), p(i + 1, b, h), p(i + 1, a, h), c, l) : quad(p(i, b, h), p(i, a, h), p(i + 1, a, h), p(i + 1, b, h), c, l), W = (a, h, u, c, l = 0) => quad(p(i, a, h), p(i + 1, a, h), p(i + 1, a, u), p(i, a, u), c, l);
       F(1.95, 1.95 + wide, top, '#cdbfa6'); F(1.95, 2.45, top + .03, '#efe9dc'); W(1.95, top - .7, top, '#a99d88'); W(1.95 + wide, top - .7, top, '#a99d88'); W(1.95 + wide, top, top + 1.1, '#8d99a5');
-      if (roof) { const kept = [pos, nor, col, lit]; [pos, nor, col, lit] = cover; F(2.1, 2.3 + wide, top + 4.4, roof); W(2.1, top + 3.9, top + 4.4, roof); W(2.3 + wide, top + 3.9, top + 4.4, roof); F(3, 1.2 + wide, top + 3.85, '#fff1cf', 1); [pos, nor, col, lit] = kept; }
+      if (roof) { const kept = [pos, nor, col, lit]; [pos, nor, col, lit] = cover; const [rise, wall] = TILT[+k.slice(1)], A = -2.3, Z = 2.5 + wide, M = (A + Z) / 2, low = top + 4.4, high = low + rise; // a roof over the train and its platform, ending in a gable
+        const slope = (a, h, b, u) => quad(p(i, a, h), p(i + 1, a, h), p(i + 1, b, u), p(i, b, u), roof); slope(A, low, M, high); slope(Z, low, M, high); W(A, low - .5, low, wall); W(Z, low - .5, low, wall); F(3, 1.2 + wide, low - .15, '#fff1cf', 1); for (const j of i === -n ? [i] : i === n - 1 ? [i + 1] : []) { tri(p(j, A, low), p(j, Z, low), p(j, M, high - .1), wall); quad(p(j, A, low - .5), p(j, Z, low - .5), p(j, Z, low), p(j, A, low), wall); }
+        if (i === 0 && TILT[+k.slice(1)][2]) { const c = p(0, M, 0), X = c[0] + O.x, Y = O.y - c[2]; block(X, Y, hx, hy, 3.4, 3.4, high - 1.6, high + 2.4, wall); block(X, Y, hx, hy, 4.2, 4.2, high + 2.4, high + 2.8, '#ffffff'); lathe(X, Y, [[2.7, high + 2.8], [1.3, high + 5], [.1, high + 7.6]], 8, roof); lathe(X, Y, [[.12, high + 7.4], [.05, high + 9]], 4, '#e2c23f'); }
+        [pos, nor, col, lit] = kept; }
       if (i % 2) { const q = p(i, 1.4 + wide, 0), b = p(i, 1.4 + wide, 0); block(q[0] + O.x, -b[2] + O.y, hx, hy, .4, .4, 0, roof ? top + 4.4 : top, '#d8dce0'); } }
   }
 
@@ -50,9 +57,19 @@ export function createResort({ stations, draw, spurs, info, shapes }, { fog, uni
     for (let i = -6; i <= 6; i++) for (const g of [-1, 1]) block(cx + hx * i * 11 + hy * g * 19, cy + hy * i * 11 - hx * g * 19, hx, hy, 1.2, 1.2, 5.6, 7.4, '#5f7f52'); // planters
   }
 
+  /* the monorail shop: beams upstairs, steam trains downstairs. The outline and the eleven beams are the map's; walls and doors are made up */
+  const shed = [[], [], [], []]; {
+    const X0 = PLACE.x + SHOP.x - SHOP.wide / 2, Y0 = PLACE.y + SHOP.y0, Y1 = PLACE.y + SHOP.y1, X1 = X0 + SHOP.wide, X = (X0 + X1) / 2, Y = (Y0 + Y1) / 2, LONG = Y1 - Y0, W = SHOP.wide, tan = '#d9d2c2', dark = '#6f7a80', deck = 4.6, top = 13.2;
+    block(X, Y, 0, 1, LONG, W, deck - .5, deck, '#b9b3a6'); block(X, Y1 - .4, 1, 0, W, .8, 0, top, tan); for (const x of [X0 + .3, X1 - .3]) { block(x, Y, 0, 1, LONG, .6, 0, deck, tan); block(x, Y, 0, 1, LONG, .6, deck, deck + 1.2, tan); }
+    for (let i = 0; i <= 12; i++) block(X0 + W * i / 12, Y0 + .4, 1, 0, .8, .8, 0, deck, tan); for (let i = 1; i < 12; i++) for (let j = 1; j < 5; j++) block(X0 + W * i / 12, Y0 + LONG * j / 5, 1, 0, .5, .5, 0, deck, '#a8a295');
+    for (let i = 0; i < 4; i++) { const x = X0 + W * (i * 2 + 1.5) / 12, y = Y0 - 1 + i % 2 * 3, c = ['#a5382f', '#2f6b4a', '#a5382f', '#3a5f8f'][i]; for (const g of [-.5, .5]) block(x + g, Y0 + 14, 0, 1, 50, .12, 0, .16, '#8a8f94'); block(x, y + 4.6, 0, 1, 8, 1.7, .7, 1.2, '#24272b'); for (let k = 0; k < 3; k++) for (const g of [-.75, .75]) lathe(x + g, y + 2.6 + k * 1.7, [[.6, .2], [.6, 1.3]], 8, c); block(x, y + 3.2, 0, 1, 5.4, 1.4, 1.2, 2.6, '#24272b', .96); block(x, y + 7.2, 0, 1, 2.6, 2.1, 1.2, 3.5, c); block(x, y + 7.2, 0, 1, 3.2, 2.5, 3.5, 3.8, '#24272b'); lathe(x, y + 1.2, [[.28, 2.5], [.55, 3.9]], 8, '#24272b'); lathe(x, y + 3.2, [[.42, 2.5], [.1, 3.3]], 8, '#d6ab4a'); block(x, y + 11, 0, 1, 3.6, 1.8, .7, 2.4, c); } // the four steam engines, each with its tender
+    const kept = [pos, nor, col, lit]; [pos, nor, col, lit] = shed; for (const x of [X0 + .3, X1 - .3]) { block(x, Y, 0, 1, LONG, .6, deck + 3.6, top, tan); for (let j = 0; j < 9; j++) block(x, Y0 + LONG * (j + .5) / 9, 0, 1, LONG / 9 - 1, .3, deck + 1.2, deck + 3.6, '#8fa5b3', 1, .7); } block(X, Y, 0, 1, LONG + 1, W + 1, top, top + .7, dark); for (let j = 0; j < 5; j++) block(X, Y0 + LONG * (j + .5) / 5, 1, 0, W - 8, 3, top + .7, top + 1.9, '#b9c7cf', .8, .6); block(X, Y0 + .3, 1, 0, W, .6, top - 1.7, top, tan); [pos, nor, col, lit] = kept;
+  }
+
   const solid = (pos, nor, col, lit) => { const g = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', pos, 3], ['normal', nor, 3], ['aC', col, 3], ['aL', lit, 1]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); return g; };
   const mat = solidMaterial({ uniforms, fog });
   const glass = mat.clone(); for (const k in uniforms) glass.uniforms[k] = uniforms[k]; glass.transparent = true; // station roofs turn to glass while a train is followed, or they would hide it
-  const mesh = new THREE.Group(), roofs = new THREE.Mesh(solid(...cover), glass); mesh.add(new THREE.Mesh(solid(pos, nor, col, lit), mat), roofs); roofs.renderOrder = 9; for (const m of mesh.children) m.frustumCulled = false; mesh.position.set(O.x, 0, -O.y); mesh.visible = false;
-  return { mesh, frame({ dist, night, riding }) { mesh.visible = dist < NEAR; mat.uniforms.uNight.value = glass.uniforms.uNight.value = night; glass.uniforms.uA.value = riding ? .28 : 1; glass.depthWrite = !riding; } };
+  const mesh = new THREE.Group(), roofs = new THREE.Mesh(solid(...cover), glass), lid = mat.clone(), lids = new THREE.Mesh(solid(...shed), lid); for (const k in uniforms) lid.uniforms[k] = uniforms[k]; lid.transparent = true; mesh.add(new THREE.Mesh(solid(pos, nor, col, lit), mat), roofs, lids); roofs.renderOrder = lids.renderOrder = 9; for (const m of mesh.children) m.frustumCulled = false; mesh.position.set(O.x, 0, -O.y); mesh.visible = false;
+  return { mesh, frame({ dist, night, riding, peek }) { mesh.visible = dist < NEAR; mat.uniforms.uNight.value = glass.uniforms.uNight.value = lid.uniforms.uNight.value = night; lid.uniforms.uA.value += ((peek ? .1 : 1) - lid.uniforms.uA.value) * .08; lid.depthWrite = !peek; // the shop's roof fades while you look inside
+     glass.uniforms.uA.value = riding ? .28 : 1; glass.depthWrite = !riding; } };
 }

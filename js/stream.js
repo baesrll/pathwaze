@@ -6,7 +6,8 @@ import { reading } from './alerts.js';
 import { aside, details, rows } from './why.js';
 import { LINES as SAID } from './lines.js';
 import { slot, factAt, textOf } from './facts.js';
-import { SIGHTS } from './parks.js';
+import { SIGHTS, clipOf } from './parks.js';
+import { LEVELS, ago } from './rides.js';
 import { ACTIVE, onScene } from './active.js';
 import { PARKS as RIDES, CREDIT, STALE, rideOf, sorted } from './waits.js';
 
@@ -115,12 +116,12 @@ export function createStream(app) { // see main.js for what it is given
   const sightsNow = () => Object.keys(SIGHTS).filter(k => !SIGHTS[k].bus || app.ready('DIB'));
   function sight() {
     if (!app.ready('WDW')) return false; if (!sights.length) sights = sightsNow().map(k => [Math.random(), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]); const k = sights.shift(), came = !app.far();
-    clear(); show = { kind: 'sight', k, from: now() }; cut(() => { setWide(false); app.sight(k); app.layout(); }); app.host.hold(true); app.host.tell([...(came ? [['tour-WDW']] : []), ['sight-' + k]]); if (came) app.bot.cheer(); return true;
+    clear(); show = { kind: 'sight', k, from: now() }; cut(() => { setWide(false); app.sight(k); app.layout(); }); app.host.hold(true); app.host.tell([...(came ? [['tour-WDW']] : []), [clipOf(k)]]); if (came) app.bot.cheer(); return true;
   }
   const lined = k => { const p = app.waits()?.[k]; if (!p || now() - p.at > STALE) return null; const l = sorted(p).open.filter(r => r[1] > 0); return l.length > 3 ? l : null; };
   function waits() {
     app.freshWaits(); const can = Object.keys(AT).filter(k => lined(k) && sightsNow().includes(AT[k])); if (!app.ready('WDW') || !can.length) return false; parks = parks.filter(k => can.includes(k)); if (!parks.length) parks = can; const k = parks[0]; parks = parks.slice(1);
-    clear(); show = { kind: 'waits', k, from: now() }; cut(() => { setWide(false); app.sight(AT[k]); app.layout(); }); app.host.hold(true); const top = lined(k).find(r => SAID['wdlong-' + rideOf(r[0])]); app.host.tell([['wait-' + k], ...(top && top === lined(k)[0] ? [['wdlong-' + rideOf(top[0])], ...(SAID['wdmin-' + top[1]] ? [['wdmin-' + top[1]]] : [])] : [])]); return true;
+    clear(); show = { kind: 'waits', k, from: now() }; cut(() => { setWide(false); app.sight(AT[k]); app.layout(); }); app.host.hold(true); const top = lined(k).find(r => SAID['wdlong-' + rideOf(r[0])]); app.host.tell([['wait-' + k], ...(app.dug()[k]?.level != null ? [app.dig(k, true)[0]] : []), ...(top && top === lined(k)[0] ? [['wdlong-' + rideOf(top[0])], ...(SAID['wdmin-' + top[1]] ? [['wdmin-' + top[1]]] : [])] : [])]); return true;
   }
   /* Platform live: stay down there, move across for the train that comes first, and on to another station now and then. */
   function platform(k) {
@@ -217,8 +218,11 @@ export function createStream(app) { // see main.js for what it is given
         const S = SIGHTS[show.k]; put(card, `<div class="air-station"><p class="air-kind">Walt Disney World</p><b>${esc(S.name)}</b><p class="air-about">${esc(S.at)}. ${esc(S.say)}</p></div>${only === 'both' ? route : ''}`); if (auto && t - show.from > SIGHT && quiet()) next(); return;
       }
       if (show?.kind === 'waits') {
-        const l = lined(show.k), late = show.half; if (!l) return next(); if (!late && t - show.from > LINES1 && quiet()) { show.half = t; app.host.tell([['wait-short']]); }
-        const best = show.half ? l.slice().reverse() : l; put(card, `<div class="air-station air-waits"><p class="air-kind">${show.half ? 'Shortest' : 'Longest'} waits now</p><b>${esc(RIDES[show.k].name)}</b>${best.slice(0, innerHeight > innerWidth ? 4 : 5).map(([n, m]) => `<p class="air-row"><span>${esc(n)}</span><b>${m} min</b></p>`).join('')}<p class="air-about">Updated ${clock(app.waits()[show.k].at)}. ${CREDIT}</p></div>`);
+        const l = lined(show.k), late = show.half; if (!l) return next(); if (!late && t - show.from > LINES1 && quiet()) { // the longest, then what is down, then the shortest
+          const d = app.dug()[show.k]; if (!show.down && d?.state === 'open') { show.down = t; show.from = t; app.host.tell([...app.dig(show.k, true).filter(x => !x[0].startsWith('crowd-')), ...(d.down.length + d.late.length ? [['down-tip']] : [])]); } else { show.down = 0; show.half = t; app.host.tell([['wait-short']]); }
+        }
+        if (show.down) { const d = app.dug()[show.k] || { down: [], late: [], long: [] }, l = [...d.down.map(x => [x.name, x.since ? `${ago(t - x.since)}` : 'Down']), ...d.late.map(x => [x.name, 'Not opened'])]; put(card, `<div class="air-station air-waits"><p class="air-kind">Rides down now${d.down.some(x => x.since) ? ', and for how long' : ''}</p><b>${esc(RIDES[show.k].name)}</b>${l.slice(0, 5).map(([n, s]) => `<p class="air-row"><span>${esc(n)}</span><b>${s}</b></p>`).join('') || '<p class="air-hint">Every big ride that should be open is open</p>'}<p class="air-about">Updated ${clock(app.waits()[show.k].at)}. ${CREDIT}</p></div>`); return; }
+        const best = show.half ? l.slice().reverse() : l; put(card, `<div class="air-station air-waits"><p class="air-kind">${show.half ? 'Shortest' : 'Longest'} waits now</p><b>${esc(RIDES[show.k].name)}</b>${(d => d?.level != null ? `<p class="air-crowd l${d.level}">Crowds: <b>${LEVELS[d.level]}</b></p>` : '')(app.dug()[show.k])}${best.slice(0, innerHeight > innerWidth ? 4 : 5).map(([n, m]) => `<p class="air-row"><span>${esc(n)}</span><b>${m} min</b></p>`).join('')}<p class="air-about">Updated ${clock(app.waits()[show.k].at)}. ${CREDIT}</p></div>`);
         if (auto && show.half && t - show.half > LINES1 && quiet()) next(); return;
       }
       if (show?.kind === 'fact') {

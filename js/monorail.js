@@ -50,6 +50,12 @@ export function monorail(net) {
   }
   return {
     know(l) { if (JSON.stringify(l) === JSON.stringify(log)) return false; log = l; cache.clear(); return true; }, // what people have spotted: { date: { color: how many } }
+    // the trains in the shop at a moment, each with its beam: the three that rest that day, and the others once their day is over. There are eleven beams, one of them for the work tractors,
+    // and twelve trains, so two spend the night at a station. Which train stands where is a guess
+    asleep(t) {
+      const date = serviceDay(t), nine = picks(date), rest = TRAINS.map((_, i) => i).filter(i => !nine.includes(i)), out = new Set(this.between(t, t + 1).map(x => x.no));
+      return [...rest, ...nine].map((i, k) => ({ no: TRAINS[i][0], tint: TRAINS[i][1], beam: k, spare: k < 3 })).filter(x => x.beam < 10 && !out.has(x.no));
+    },
     picks, parks: parkHours, line: u => LINE[Math.floor(u / 3)],
     stations, keys, seqs, info, spots, shapes: net.shapes, draw: net.draw, spurs: net.spurs, laps,
     between(t0, t1) { const out = [], p = nyParts(t0); for (let u = Date.UTC(p.year, p.month - 1, p.day) - 864e5; u / 1000 < t1 + 864e2; u += 864e5) for (const tr of day(u)) if (tr.v < t1 && tr.end > t0) out.push(tr); return out; },

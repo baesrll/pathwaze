@@ -16,7 +16,7 @@ try {
   const send = (method, params = {}) => new Promise(r => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const run = async expression => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   const until = async (expression, s) => { for (let i = 0; i < s * 2; i++) { if (await run(expression)) return true; await wait(500); } return false; };
-  ok(await until(`document.querySelectorAll('.railroads a').length === 7 || !!document.querySelector('.strip, .routes')`, 40), 'the map and the list of railroads load');
+  ok(await until(`document.querySelectorAll('.railroads a').length >= 7 || !!document.querySelector('.strip, .routes')`, 40), 'the map and the list of railroads load');
   ok(await until(`!!document.querySelector('optgroup[label="Metro-North"]')`, 40), 'Metro-North loads');
   ok(await until(`!!document.querySelector('optgroup[label="Subway"]')`, 40), 'the subway loads');
   for (const f of ['ridepath', 'alerts', 'mnr', 'mnr-alerts', 'subway', 'subway-alerts']) { const r = await run(`fetch('api/${f}').then(async r => [r.status, (await r.arrayBuffer()).byteLength])`); ok(r[0] === 200 && r[1] > 20, `live feed ${f}: ${r}`); }
