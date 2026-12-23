@@ -196,11 +196,14 @@ export function createScene(canvas, net, city) {
     if (sys === 'DIB') { // the roads they use, at their real width: what a bus drives on close up
       const v = [], ix = []; for (const d of R.draw) { const p = unpack(d, K); for (let i = 0; i < p.x.length; i++) { const a = v.length / 3; for (const e of [-6, 6]) v.push(p.x[i] + p.hy[i] * e, 0, -p.y[i] + p.hx[i] * e); if (i) ix.push(a - 2, a - 1, a, a - 1, a + 1, a); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); const m = flat('major', g, 4); m.visible = florida.visible; resort?.own.push(m);
+      const pad = [], line = [], put = (path, a, b, c, d, to) => { const p = paths[path], L = p.s.at(-1), at = (s, o) => { let i = 1; while (i < p.s.length - 1 && p.s[i] < s) i++; const f = (s - p.s[i - 1]) / (p.s[i] - p.s[i - 1] || 1), l = q => q[i - 1] + (q[i] - q[i - 1]) * f; return [l(p.x) + l(p.hy) * o, 0, -l(p.y) + l(p.hx) * o]; }, n = Math.ceil((b - a) / 6); for (let i = 0; i < n; i++) { const [s0, s1] = [i, i + 1].map(k => Math.min(L, Math.max(0, a + (b - a) * k / n))), [A, B, C1, D] = [at(s0, c), at(s0, d), at(s1, c), at(s1, d)]; to.push(...A, ...B, ...C1, ...C1, ...B, ...D); } }, seen = new Set();
+      for (const p of Object.values(R.info)) for (const s of p.at) { const q = api.at(p.path, s), k = [q.x, q.z, Math.atan2(q.hy, q.hx) * 6].map(v => Math.round(v / 3)).join(); if (seen.has(k)) continue; seen.add(k); put(p.path, s - 9, s + 9, 3.2, 7.4, pad); for (const [c, d] of [[3.2, 3.4], [7.2, 7.4]]) put(p.path, s - 8, s + 8, c, d, line); for (const e of [-8, 7.8]) put(p.path, s + e, s + e + .2, 3.2, 7.4, line); } // the bays they wait in
+      for (const [list, key, order] of [[pad, 'major', 4], [line, 'rail', 4.1]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3)); const m = flat(key, g, order); m.visible = florida.visible; resort?.own.push(m); }
     }
     const ink = new THREE.InstancedMesh(disc, inkMat, R.keys.length), face = new THREE.InstancedMesh(disc, faceMat, R.keys.length); ink.renderOrder = K.order < 0 ? 2.4 : 4; face.renderOrder = ink.renderOrder + (K.order < 0 ? .1 : 1);
     for (const m of [ink, face]) { m.frustumCulled = false; over.add(m); }
     for (const k of R.keys) { const s = R.stations[k]; stops[k] = { x: s.x, z: -s.y, d: s.z, big: K.big(s), on: sys === 'BUS' && s.lines }; }
-    if (sys === 'BUS') roads.B_ = R; if (sys === 'DIB') roads.DB = R; systems.push({ sys, keys: R.keys, ink, face, K }); if (K.own) nj ||= createFleet({ over, C, at: api.at, fold: (t, len) => api.fold(t, len), end: p => paths[p].s.at(-1), shadow });
+    if (sys === 'BUS') roads.B_ = R; if (sys === 'DIB') roads.DB = R; systems.push({ sys, keys: R.keys, ink, face, K }); if (K.own) nj ||= createFleet({ over, C, at: api.at, fold: (t, len) => api.fold(t, len), end: p => paths[p].s.at(-1), stops: p => paths[p].at, shadow });
   }
   let resort = null; const florida = new THREE.Group(); over.add(florida); florida.visible = false; // the monorail's own corner of the map, drawn only while the camera is there
   const PLACE = { x: -420000, y: -380000 }, land3 = b => addBuildings(b, 1, p => { // the resort's plain buildings, less those where a landmark stands
@@ -331,7 +334,7 @@ export function createScene(canvas, net, city) {
     at(path, s, to) { // to: slide over to the platform's track while standing on it
       const p = paths[path]; s = Math.max(0, Math.min(p.s.at(-1), s));
       let a = 0, b = p.s.length - 1; while (b - a > 1) { const m = (a + b) >> 1; p.s[m] <= s ? a = m : b = m; }
-      const f = (s - p.s[a]) / (p.s[b] - p.s[a] || 1), L = q => q[a] + (q[b] - q[a]) * f, hx = L(p.hx), hy = L(p.hy), own = L(p.lane), near = to ? to.w * (1 - THREE.MathUtils.smoothstep(Math.abs(s - to.stop), 105, 190)) : 0, o = (own + ((to ? to.lane : 0) - own) * near + .56) * Math.max(0, U.uW.value - (p.snug || 0)) * 1.1;
+      const f = (s - p.s[a]) / (p.s[b] - p.s[a] || 1), L = q => q[a] + (q[b] - q[a]) * f, hx = L(p.hx), hy = L(p.hy), own = L(p.lane), near = to ? to.w * (1 - THREE.MathUtils.smoothstep(Math.abs(s - to.stop), 105, 190)) : 0, o = (own + ((to ? to.lane : 0) - own) * near + .56) * Math.max(0, U.uW.value - (p.snug || 0)) * 1.1 + (to?.over || 0) * U.uW.value; // over: in a bay at the curb
       return { x: L(p.x) + hy * o, z: -L(p.y) + hx * o, h: L(p.z) * U.uEx.value + (p.e ? L(p.e) : 0), hx, hy, slope: p.e ? (p.e[b] - p.e[a]) / (p.s[b] - p.s[a] || 1) : (p.z[b] - p.z[a]) / (p.s[b] - p.s[a] || 1) * U.uEx.value };
     },
     frame(dt, trains, focus, still) {

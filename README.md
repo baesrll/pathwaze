@@ -82,7 +82,7 @@ A strip on the card shows where the tour is. Disney is left out at night, when i
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **YouTube, by itself:** the Windows app can send the stream straight to a YouTube channel and connect again when it drops. See [apps/README.md](apps/README.md#live-on-youtube).
-- **The Live page:** `/live` on the website plays the YouTube stream. Put the channel's ID (it starts with `UC`; find it in YouTube under Settings, Advanced settings) in `YOUTUBE` in `js/feeds.js`. Until then the page plays the same show straight from the map. Nothing is asked of YouTube before a visitor presses play. The ID is public; the stream key is not and never belongs here.
+- **The Live page:** `/live` on the website plays the show. The **YouTube Live** buttons open the channel in `CHANNEL` in `js/feeds.js`. To play the YouTube stream inside the page as well, put the channel's ID (it starts with `UC`; find it in YouTube under Settings, Advanced settings) in `YOUTUBE` in `js/feeds.js`. Until then the page plays the same show straight from the map. Nothing is asked of YouTube before a visitor presses play. The ID is public; the stream key is not and never belongs here.
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920. `?stream=path`, `subway`, `njt`, `buses`, `metronorth`, `disney` or `all` picks what to show, and `&radio=on` turns the AI radio on.
 - **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
 - **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
@@ -110,7 +110,7 @@ The Monorail tab shows Walt Disney World's monorail in Florida: the Resort, Expr
 `/disney-buses` shows the free buses between the hotels, the four parks and Disney Springs.
 
 - **Every bus is an estimate.** Disney publishes no positions and no timetable. `js/disbus.js` sends one about every 20 minutes during park hours, on the quickest roads. Which hotels share a bus, and which use the Skyliner, boats or a walk instead, follows public descriptions and can change.
-- The stops and roads are real. `tools/wdw_buses.py` builds `data/wdb*.json` from Overture Maps extracts.
+- The stops and roads are real. `tools/wdw_buses.py` builds `data/wdb*.json` from Overture Maps extracts. Run `node tools/wdw_bays.mjs` after it: it gives every route a bay at each stop and a minute to leave, so no two buses stand or drive in the same place.
 
 ## Ride wait times
 
@@ -170,7 +170,7 @@ The audio isn't played inside Pathwaze.
 - `js/reports.js` what riders can report and the rules for keeping it, `js/riders.js` sending and showing reports
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
 - `js/pages.js` the pages and their addresses
-- `js/monorail.js` and `js/disbus.js` Disney's monorails and buses, `js/waits.js` the ride waits
+- `js/monorail.js` and `js/disbus.js` Disney's monorails and buses, `js/busart.js` the eight bus themes, `js/waits.js` the ride waits
 - `js/njt.js` NJ Transit's trains and light rail, `js/bus.js` its buses, `js/njcars.js` what the trains and buses look like, `js/lightrail.js` the light rail cars, `relay.js` the login for its live feeds
 - `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay and the reports, on Cloudflare and on Node

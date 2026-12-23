@@ -3,6 +3,7 @@
 // The website's address, where riders' reports are kept. The apps show and send reports there; leave it empty to switch that off.
 export const SITE = 'https://pathwaze.mkhakanson.workers.dev';
 // The YouTube channel on the Live page: its channel ID, which starts with UC. Empty: the page plays the stream straight from the map.
+export const CHANNEL = 'https://www.youtube.com/@Themikemichael'; // where every YouTube Live button goes
 export const YOUTUBE = '';
 export const FEEDS = {
   '/api/ridepath': 'https://www.panynj.gov/bin/portauthority/ridepath.json',

@@ -5,9 +5,11 @@ import { LINES } from './trains.js';
 import { builder } from './models.js';
 import { LIGHT_RAIL, lightRailArt } from './lightrail.js';
 import { GLOSS } from './cars.js';
+import { BUSES, DBUS, busArt } from './busart.js';
+import { aside } from './disbus.js';
 
-const SW = 1800, SH = 300, FW = 340, W = SW + FW * 2, KIND = ['ALP', 'GP', 'MULTI', 'COMET', 'ARROW', 'BUS', 'DBUS'], H = SH * KIND.length + 12; // each kind: a side on the left, then its front and its back
-const DIM = { ALP: [19.5, 3], GP: [18.5, 3.1], MULTI: [25.9, 3.05, 4.45], COMET: [25.9, 3.2, 4], ARROW: [25.9, 3.15, 4], TRAM: [27.4, 2.65, 3.6], RIVER: [31, 3, 3.9], BUS: [12.2, 2.6, 3.2], DBUS: [12.2, 2.6, 3.2] }; // length, width and height in metres
+const SW = 1800, SH = 300, FW = 340, W = SW + FW * 2, KIND = ['ALP', 'GP', 'MULTI', 'COMET', 'ARROW', 'BUS'], H = SH * KIND.length + 12; // each kind: a side on the left, then its front and its back
+const DIM = { ALP: [19.5, 3], GP: [18.5, 3.1], MULTI: [25.9, 3.05, 4.45], COMET: [25.9, 3.2, 4], ARROW: [25.9, 3.15, 4], TRAM: [27.4, 2.65, 3.6], RIVER: [31, 3, 3.9], BUS: [12.2, 2.6, 3.2], ...Object.fromEntries(Object.keys(BUSES).map(k => [k, DBUS])) }; // length, width and height in metres
 const sideAt = (k, x, y) => { const i = KIND.indexOf(k); return [(2 + Math.min(1, Math.max(0, x)) * (SW - 4)) / W, 1 - (i * SH + 2 + (1 - y) * (SH - 4)) / H]; };
 const frontAt = (k, x, y) => { const i = KIND.indexOf(k); return [(SW + (i % 2) * FW + 2 + x * (FW - 4)) / W, 1 - (i * SH + 2 + (1 - y) * (SH - 4)) / H]; };
 const backAt = (k, x, y) => { const i = KIND.indexOf(k); return [(SW + ((i + 1) % 2) * FW + 2 + x * (FW - 4)) / W, 1 - (i * SH + 2 + (1 - y) * (SH - 4)) / H]; };
@@ -40,7 +42,6 @@ const SHAPE = {
   MULTI: front => shell('MULTI', TALL, front && curve([[.03, .485], [.16, .5], [.55, .5], [.9, .484], [1, .475]]), .98), COMET: front => shell('COMET', ROUND, front && curve([[.03, .49], [.2, .5], [.8, .5], [1, .49]]), .97),
   ARROW(front) { const b = shell('ARROW', ROUND, front && curve([[.03, .49], [.2, .5], [.8, .5], [1, .488]]), .97); if (front) wire(b, 'ARROW', -.1); return b; },
   BUS() { const b = shell('BUS', SQUARE, curve([[.05, .49], [.3, .5], [.6, .496], [1, .478]]), .97); block(b, 'BUS', [-.44, -.2, .97, 1.06, .34]); return b; },
-  DBUS() { const b = shell('DBUS', SQUARE, curve([[.05, .49], [.3, .5], [.6, .496], [1, .478]]), .97); block(b, 'DBUS', [-.44, -.2, .97, 1.06, .34]); return b; },
 };
 
 /* ---------- drawings ---------- */
@@ -68,7 +69,6 @@ function paint() {
     COMET() { metal(SW, '#e2e4e6', '#c6cbd0'); roof(34); g.fillStyle = '#d3d6da'; g.fillRect(0, 88, SW, 74); for (let i = 0; i < 5; i++) { pane(120 + i * 82, 96, 72, 58); pane(700 + i * 82, 96, 72, 58); pane(1270 + i * 82, 96, 72, 58); } for (const x of [560, 1140]) leaves(x, 74, 112, 176); for (const x of [16, 1716]) door(x, 74, 68, 176); g.fillStyle = BLUE; g.fillRect(0, 196, SW, 12); g.fillStyle = PURPLE; g.fillRect(0, 208, SW, 6); g.fillStyle = ORANGE; g.fillRect(0, 214, SW, 6); for (const x of [560, 1140]) { g.fillStyle = '#c9cdd2'; g.fillRect(x + 4, 194, 104, 28); } wheels(230, 1570); },
     ARROW() { metal(SW, '#d5d7d8', '#b7bbbf', '#9a9fa5'); roof(30); ribs(38, 86, 7); ribs(166, 246, 7); g.fillStyle = '#c4c8cb'; g.fillRect(0, 88, SW, 76); for (let i = 0; i < 6; i++) { pane(176 + i * 84, 98, 72, 52); pane(1130 + i * 84, 98, 72, 52); } leaves(836, 70, 128, 180); for (const x of [66, 1664]) door(x, 70, 70, 180); for (const x of [744, 980]) { g.fillStyle = '#c4c8cb'; g.fillRect(x, 96, 76, 60); fade(x + 4, 104, 68, 40, false); } wheels(230, 1570); },
     BUS() { g.fillStyle = '#eef0f1'; g.fillRect(0, 0, SW, SH); g.fillStyle = '#d4d8db'; g.fillRect(0, 0, SW, 16); g.fillStyle = '#12161c'; g.fillRect(90, 50, 1690, 96); for (const [x, n] of [[100, 5], [1000, 3]]) for (let i = 0; i < n; i++) pane(x + i * 150, 54, 142, 88, 6, '#2b313a'); for (const x of [860, 1600]) { box(x, 42, 130, 222, 5, '#22272e', '#8c939b'); for (const o of [6, 68]) pane(x + o, 52, 56, 198, 6); } fade(110, 176, 720, 44); fade(1010, 176, 560, 44); g.fillStyle = '#b9bec3'; g.fillRect(0, 236, SW, 5); g.fillStyle = '#2a2e35'; g.fillRect(0, 266, SW, 34); for (const x of [420, 1410]) { g.fillStyle = '#1a1d22'; g.beginPath(); g.arc(x, 262, 78, Math.PI, 0); g.fill(); for (const [r, c] of [[64, '#101215'], [38, '#a7adb4'], [15, '#5b616a']]) { g.fillStyle = c; g.beginPath(); g.arc(x, 252, r * .72, 0, 7); g.fill(); } } g.fillStyle = '#b01e1e'; g.fillRect(4, 190, 16, 36); },
-    DBUS() { g.fillStyle = '#f4f2ec'; g.fillRect(0, 0, SW, SH); for (const [a, b] of [[0, 860], [990, 1600], [1730, SW]]) own(a, 158, b - a, 108); wave(SW); l.fillStyle = '#000'; for (const x of [420, 1410]) { l.beginPath(); l.arc(x, 262, 80, Math.PI, 0); l.fill(); } l.fillRect(0, 186, 24, 44); g.fillStyle = '#d4d8db'; g.fillRect(0, 0, SW, 16); g.fillStyle = '#12161c'; g.fillRect(90, 50, 1690, 96); for (const [x, n] of [[100, 5], [1000, 3]]) for (let i = 0; i < n; i++) pane(x + i * 150, 54, 142, 88, 6, '#2b313a'); for (const x of [860, 1600]) { box(x, 42, 130, 222, 5, '#22272e', '#8c939b'); for (const o of [6, 68]) pane(x + o, 52, 56, 198, 6); } g.fillStyle = '#b9bec3'; g.fillRect(0, 236, SW, 5); g.fillStyle = '#2a2e35'; g.fillRect(0, 266, SW, 34); for (const x of [420, 1410]) { g.fillStyle = '#1a1d22'; g.beginPath(); g.arc(x, 262, 78, Math.PI, 0); g.fill(); for (const [r, c] of [[64, '#101215'], [38, '#a7adb4'], [15, '#5b616a']]) { g.fillStyle = c; g.beginPath(); g.arc(x, 252, r * .72, 0, 7); g.fill(); } } g.fillStyle = '#b01e1e'; g.fillRect(4, 190, 16, 36); },
   };
   const FRONT = {
     ALP() { metal(FW, '#dfe2e5', '#c9cdd2'); g.fillStyle = '#16191e'; g.beginPath(); g.moveTo(14, 158); g.lineTo(34, 30); g.lineTo(306, 30); g.lineTo(326, 158); g.closePath(); g.fill(); pane(46, 46, 118, 100, 8); pane(176, 46, 118, 100, 8); box(136, 8, 68, 22, 4, '#0c0e11'); fade(64, 176, 212, 16, false); mirror(() => { lamp(58, 214, 11); lamp(84, 214, 9); }); lamp(158, 20, 7); lamp(182, 20, 7); g.fillStyle = '#ef6a32'; g.fillRect(0, 238, FW, 7); g.fillStyle = '#1b1f25'; g.fillRect(0, 245, FW, 55); tail(262, 40); },
@@ -77,11 +77,10 @@ function paint() {
     COMET() { metal(FW, '#e3e5e7', '#c9ced3'); mirror(() => { pane(28, 100, 70, 62, 8, '#f0f1f2'); lamp(58, 218, 13); g.fillStyle = '#9da3aa'; g.beginPath(); g.arc(58, 56, 13, 0, 7); g.fill(); }); box(112, 72, 116, 184, 16, '#3b4048'); box(126, 84, 88, 172, 5, '#d5d8dc', '#7d848c'); pane(142, 98, 56, 62, 6); lamp(156, 46, 8); lamp(184, 46, 8); fade(238, 176, 74, 14, false); fade(28, 176, 74, 14, false); g.fillStyle = '#23272e'; g.fillRect(0, 256, FW, 44); },
     ARROW() { metal(FW, '#cfd2d4', '#b9bdc1', '#a3a8ad'); mirror(() => { pane(34, 90, 70, 72, 12, '#8c9299'); lamp(66, 222, 13); g.fillStyle = '#a02222'; g.beginPath(); g.arc(32, 72, 9, 0, 7); g.fill(); }); box(118, 78, 104, 178, 4, '#c3c7cb', '#5d636b', 4); pane(142, 92, 56, 66, 12); box(44, 36, 74, 24, 6, '#15181d'); box(222, 36, 74, 24, 6, '#15181d'); box(130, 32, 80, 32, 8, '#22262d'); lamp(148, 48, 9); lamp(192, 48, 9); g.strokeStyle = '#30353d'; g.lineWidth = 4; for (const y of [176, 200, 224]) { g.beginPath(); g.moveTo(120, y); g.quadraticCurveTo(170, y + 20, 220, y); g.stroke(); } g.fillStyle = '#2a2e35'; g.fillRect(0, 256, FW, 44); },
     BUS() { g.fillStyle = '#eef0f1'; g.fillRect(0, 0, FW, SH); box(14, 14, 312, 164, 18, '#0f1319'); pane(24, 60, 292, 112, 14, '#2b313a'); box(54, 20, 232, 34, 5, '#0a0c10'); g.fillStyle = '#ffb43a'; g.fillRect(80, 30, 180, 13); l.fillStyle = '#0f0'; l.fillRect(80, 30, 180, 13); fade(60, 192, 220, 16, false); mirror(() => { lamp(42, 226, 14); lamp(76, 228, 9); }); g.fillStyle = '#2a2e35'; g.fillRect(0, 258, FW, 42); },
-    DBUS() { g.fillStyle = '#f4f2ec'; g.fillRect(0, 0, FW, SH); own(0, 184, FW, 74); l.fillStyle = '#000'; for (const x of [59, FW - 59]) l.fillRect(x - 36, 206, 72, 40); box(14, 14, 312, 164, 18, '#0f1319'); pane(24, 60, 292, 112, 14, '#2b313a'); box(54, 20, 232, 34, 5, '#0a0c10'); g.fillStyle = '#ffb43a'; g.fillRect(80, 30, 180, 13); l.fillStyle = '#0f0'; l.fillRect(80, 30, 180, 13); mirror(() => { lamp(42, 226, 14); lamp(76, 228, 9); }); g.fillStyle = '#2a2e35'; g.fillRect(0, 258, FW, 42); },
   };
   // the back: a rubber gangway to the next car, or the rear of a bus
-  const back = k => () => { if (k !== 'BUS' && k !== 'DBUS') { metal(FW, '#c3c7cb', '#a9aeb4', '#989ea5'); if (k !== 'ALP' && k !== 'GP') { box(104, 66, 132, 190, 14, '#2c3138'); box(122, 82, 96, 174, 4, '#8d939a', '#5d636b'); pane(140, 96, 60, 60, 6); } g.fillStyle = DARK; g.fillRect(0, 254, FW, 46); return; }
-    g.fillStyle = '#eef0f1'; g.fillRect(0, 0, FW, SH); box(34, 36, 272, 74, 10, '#0f1319'); box(120, 44, 100, 22, 4, '#0a0c10'); g.fillStyle = '#ffb43a'; g.fillRect(144, 49, 52, 12); grille(60, 150, 220, 66); if (k === 'BUS') fade(60, 124, 220, 14, false); else own(60, 122, 220, 18); mirror(() => { for (const y of [142, 176, 210]) { g.fillStyle = '#c4261f'; l.fillStyle = '#0f0'; for (const c of [g, l]) { c.beginPath(); c.arc(32, y, 11, 0, 7); c.fill(); } } }); g.fillStyle = '#2a2e35'; g.fillRect(0, 252, FW, 48); };
+  const back = k => () => { if (k !== 'BUS') { metal(FW, '#c3c7cb', '#a9aeb4', '#989ea5'); if (k !== 'ALP' && k !== 'GP') { box(104, 66, 132, 190, 14, '#2c3138'); box(122, 82, 96, 174, 4, '#8d939a', '#5d636b'); pane(140, 96, 60, 60, 6); } g.fillStyle = DARK; g.fillRect(0, 254, FW, 46); return; }
+    g.fillStyle = '#eef0f1'; g.fillRect(0, 0, FW, SH); box(34, 36, 272, 74, 10, '#0f1319'); box(120, 44, 100, 22, 4, '#0a0c10'); g.fillStyle = '#ffb43a'; g.fillRect(144, 49, 52, 12); grille(60, 150, 220, 66); fade(60, 124, 220, 14, false); mirror(() => { for (const y of [142, 176, 210]) { g.fillStyle = '#c4261f'; l.fillStyle = '#0f0'; for (const c of [g, l]) { c.beginPath(); c.arc(32, y, 11, 0, 7); c.fill(); } } }); g.fillStyle = '#2a2e35'; g.fillRect(0, 252, FW, 48); };
   KIND.forEach((k, i) => { for (const [f, x, w] of [[SIDE[k], 0, SW], [FRONT[k], SW + (i % 2) * FW, FW], [back(k), SW + ((i + 1) % 2) * FW, FW]]) { for (const c of [g, l]) { c.save(); c.beginPath(); c.rect(x, i * SH, w, SH); c.clip(); c.translate(x, i * SH); } f(); for (const c of [g, l]) c.restore(); } });
   const tex = c => { const t = new THREE.CanvasTexture(c.canvas); t.anisotropy = 8; return t; }; return [tex(g), tex(l)];
 }
@@ -104,19 +103,19 @@ const material = (paint, shiny) => { const [art, lights] = paint(); return new T
 
 const MAX = 1500;
 // ctx: { over, at(path, s), fold(t, len), end(path), shadow(q, turn, len, wide, first, grow) }
-export function createFleet({ over, C, at, fold, end, shadow }) {
-  const mat = material(paint), sets = {}; let fine; let used = 0;
+export function createFleet({ over, C, at, fold, end, stops, shadow }) {
+  const mat = material(paint), sets = {}; let fine, wrap, used = 0;
   const get = (k, front) => sets[k + (front ? '!' : '')] ||= (() => {
-    const own = LIGHT_RAIL[k], geo = own ? own() : SHAPE[k](front).done(), tone = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), tip = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); geo.setAttribute('aTone', tone); geo.setAttribute('aEnd', tip);
-    const m = new THREE.InstancedMesh(geo, own ? fine ||= material(lightRailArt, true) : mat, MAX); m.frustumCulled = false; m.renderOrder = 8; over.add(m); return { m, tone, tip, n: 0 };
+    const own = LIGHT_RAIL[k] || BUSES[k], geo = own ? own() : SHAPE[k](front).done(), tone = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), tip = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); geo.setAttribute('aTone', tone); geo.setAttribute('aEnd', tip);
+    const m = new THREE.InstancedMesh(geo, BUSES[k] ? wrap ||= material(busArt, true) : own ? fine ||= material(lightRailArt, true) : mat, MAX); m.frustumCulled = false; m.renderOrder = 8; over.add(m); return { m, tone, tip, n: 0 };
   })();
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), P = new THREE.Vector3();
   return {
     // one train: t is as main.js shows it, with the engine and coaches from njt.js
     draw(t, { w, z, plain, dist, view, cam }) {
-      const near = 1 - THREE.MathUtils.smoothstep(dist, 1500, 6000), L = LINES[t.line], [own, base, high = 4.2] = DIM[t.car], bus = t.car === 'BUS' || t.car === 'DBUS', tram = !!LIGHT_RAIL[t.car], wide = Math.max(base, w * (bus ? .9 + z * .3 : tram ? 1.15 + z * 1.1 : 1.5 + plain * .4 + z * 1.1)), grow = Math.min(bus ? 2 : 1.5, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
+      const near = 1 - THREE.MathUtils.smoothstep(dist, 1500, 6000), L = LINES[t.line], [own, base, high = 4.2] = DIM[t.car], disney = !!BUSES[t.car], bus = t.car === 'BUS' || disney, tram = !!LIGHT_RAIL[t.car], wide = Math.max(base, w * (bus ? .9 + z * .3 : tram ? 1.15 + z * 1.1 : 1.5 + plain * .4 + z * 1.1)), grow = Math.min(bus ? 2 : 1.5, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
       const cars = dist > 9000 ? Math.min(3, all) : all, short = t.eng && cars === all ? DIM[t.eng][0] / own : 1, units = cars - 1 + short, len = Math.max(all * own * grow, wide * (bus ? 2.1 : 2.6)) / (cars === all ? units : cars); t.len = len * units;
-      const spot = s => at(t.path, s, { lane: (bus ? .5 : tram ? .62 : .8) / 1.1 - .56, w: near, stop: s }); // up close the lines on one stretch of track share two tracks, one each way
+      const halts = disney && stops(t.path), spot = s => at(t.path, s, { lane: (bus ? .5 : tram ? .62 : .8) / 1.1 - .56, w: near, stop: s, over: halts ? aside(s, halts) : 0 }); // up close the lines on one stretch of track share two tracks, one each way
       const q = spot(t.s), d = Math.hypot(q.x - view.x, -q.z - view.y); if (d > dist * 1.2 + 400) { P.set(q.x, q.h, q.z).project(cam); if (Math.abs(P.x) > 1.3 || Math.abs(P.y) > 1.3 || P.z > 1) return; }
       const lift = t.id === t.follow ? 1.12 : 1, tall = Math.min(wide * 1.3, high * (wide / base) ** .8) * (1 - plain * .6), stop = end(t.path), tone = C(L.colors[0]), lead = t.path.endsWith('NY'); t.s = fold(t, t.len); let edge = t.s + t.len / 2;
       for (let c = 0; c < cars; c++) {
@@ -127,6 +126,6 @@ export function createFleet({ over, C, at, fold, end, shadow }) {
       }
     },
     begin() { for (const k in sets) sets[k].n = 0; },
-    end({ plain, night, body }) { for (const { uniforms: u } of fine ? [mat, fine] : [mat]) { u.uPlain.value = plain; u.uNight.value = night; u.uBody.value.copy(body); } used = 0; for (const k in sets) { const f = sets[k]; f.m.count = f.n; f.m.visible = f.n > 0; used += f.n; if (f.n) for (const b of [f.m.instanceMatrix, f.tone, f.tip]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } return used; },
+    end({ plain, night, body }) { for (const { uniforms: u } of [mat, fine, wrap].filter(Boolean)) { u.uPlain.value = plain; u.uNight.value = night; u.uBody.value.copy(body); } used = 0; for (const k in sets) { const f = sets[k]; f.m.count = f.n; f.m.visible = f.n > 0; used += f.n; if (f.n) for (const b of [f.m.instanceMatrix, f.tone, f.tip]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } return used; },
   };
 }

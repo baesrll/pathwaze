@@ -1,6 +1,6 @@
 // The Live page: the YouTube stream, or the same show straight from the map. Nothing is asked of YouTube until someone presses play.
-import { YOUTUBE } from './feeds.js';
-import { SHOWS, embed, watch } from './tube.js';
+import { CHANNEL, YOUTUBE } from './feeds.js';
+import { SHOWS, embed } from './tube.js';
 
 const $ = id => document.getElementById(id), player = $('player'), cover = $('cover'), label = $('play'), on = !!embed(YOUTUBE);
 let from = on ? 'youtube' : 'map', show = SHOWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'all', playing = false;
@@ -9,8 +9,8 @@ if (location.hash && from === 'youtube' && show !== 'all') from = 'map';
 function draw() {
   player.classList.toggle('tall', from === 'map'); $('source').hidden = !on; for (const b of $('source').children) b.setAttribute('aria-pressed', b.dataset.from === from);
   for (const b of $('shows').children) b.setAttribute('aria-pressed', from === 'map' && b.dataset.show === show);
-  $('tube').hidden = !on; if (on) $('tube').href = watch(YOUTUBE); $('full').hidden = !playing; label.textContent = from === 'youtube' ? 'Watch on YouTube, right here' : 'Watch now';
-  $('word').textContent = from === 'youtube' ? 'If YouTube says the video isn’t available, nobody is streaming right now. You can still watch it straight from the map.' : on ? 'This is the same show, made on your device. It needs a bit more power than a video.' : 'The YouTube stream isn’t connected yet. Until then, this is the same show straight from the map.';
+  $('tube').href = CHANNEL; $('full').hidden = !playing; label.textContent = from === 'youtube' ? 'Watch on YouTube, right here' : 'Watch now';
+  $('word').textContent = from === 'youtube' ? 'If YouTube says the video isn’t available, nobody is streaming right now. You can still watch it straight from the map.' : on ? 'This is the same show, made on your device. It needs a bit more power than a video.' : 'Watch now plays the show right here, straight from the map. YouTube Live opens the channel, @Themikemichael.';
 }
 function play() {
   const f = document.createElement('iframe'); f.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture; screen-wake-lock'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; // YouTube won't play without knowing the site
