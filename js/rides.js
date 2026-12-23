@@ -4,7 +4,7 @@
 import { PARKS, STALE, rideOf } from './waits.js';
 import { USUAL } from './usual.js';
 export const LEVELS = ['Very quiet', 'Quiet', 'About usual', 'Busy', 'Very busy'];
-const EDGE = [.6, .9, 1.25, 1.7], EARLY = { 'kilimanjaro-safaris': 17 }, LATER = { 'gran-fiesta-tour-starring-the-three-caballeros': 11 }; // the safari stops when it gets dark, and Mexico at EPCOT opens at 11
+const EDGE = [.6, .9, 1.25, 1.7], EARLY = { 'kilimanjaro-safaris': 17, 'kali-river-rapids': 17.5 }, LATER = { 'gran-fiesta-tour-starring-the-three-caballeros': 11 }; // these two can stop hours before the park does, and Mexico at EPCOT opens at 11
 const local = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 export function florida(t) { const p = Object.fromEntries(local.formatToParts(new Date((t - 4 * 3600) * 1000)).map(x => [x.type, x.value])); return { date: `${p.year}${p.month}${p.day}`, hour: +p.hour + 4 + p.minute / 60 }; } // a day at the parks ends at 4 am, so 25.5 is half past one
 const isRide = (k, s) => Object.hasOwn(USUAL[k] || {}, s), big = (k, p) => p.rides.map(([n, w]) => [n, w, rideOf(n)]).filter(r => isRide(k, r[2]));
