@@ -59,7 +59,8 @@ Nobody checks the reports, and they don't reach the railroads or the police.
 
 ## Streaming
 
-**Start stream view** opens a full-screen view for going live. It follows one train at a time, PATH, subway or Metro-North, moves on about every 45 seconds, visits PATH stations, and shows the whole map now and then.
+**Start stream view** opens a full-screen view for going live. Hudson tours every railroad: PATH, the subway, Metro-North and the Disney Monorail, then round again. Each stop is one train, for about 45 seconds, and always on the line that has waited longest for a visit. PATH stations and the whole map come in between.
+A strip on the card shows where the tour is. The monorail is left out at night, when it doesn't run. To stay with one railroad, press `M`.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920.

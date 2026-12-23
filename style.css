@@ -285,3 +285,7 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 .airwaves .state{margin:14px 0 4px;font-weight:600}.airwaves .state.hot{color:var(--red)}
 .call{padding:10px 0;border-top:1px solid var(--line)}.call p{margin:2px 0 0;font-weight:600}.call small{color:var(--dim)}.call .more{font-weight:400}.call.hot small{color:var(--red);font-weight:600}
 #bot p small{display:block;margin-bottom:3px;font-size:.78em;font-weight:600;color:#ffb35c}#bot p small:empty{display:none}#bot p.radio{box-shadow:inset 0 0 0 2px #ffb35c}
+
+/* where the stream's tour is */
+.air-tour{display:flex;flex-wrap:wrap;align-items:center;gap:.3em .4em;padding:.55em 1.2em .7em;border-top:1px solid var(--line);font-size:.88em;font-weight:600;color:var(--dim)}.air-tour small{margin-right:.3em}.air-tour span{padding:.15em .6em;border-radius:99px}.air-tour .on{background:var(--ink);color:var(--card)}.air-tour b{display:none;margin-left:.4em}
+.air-tour:has(+.air-rider){display:none}@media(orientation:portrait){.air-tally:has(+.air-tour){display:none}.air-tour{border-top:0;padding:.6em 1em .65em}.air-tour b{display:inline}}@media(orientation:landscape){.air-tour{gap:0;padding:.55em .7em;justify-content:space-between;flex-wrap:nowrap;white-space:nowrap}.air-tour span{padding:.15em .5em}.air-tour small{display:none}}@media(orientation:landscape) and (max-height:600px){.air-tour{padding:.35em .5em}.air-tally:has(+.air-tour+.air-rider){display:none}}

@@ -11,7 +11,7 @@ export const words = a => cut(a.title || a.text);
 
 export function createHost(app, bot) { // see main.js for what it is given
   const turn = { alert: 0, metroAlert: 0, subAlert: 0, rider: 0 }, heard = new Set(), pick = (k, a) => reading(a[turn[k] % a.length]); // one alert at a time, each in its turn
-  let on = false, queue = [], last = {}, held = false, ride = null, wide = false, live = null, quietAt = 0, ending = null;
+  let on = false, queue = [], last = {}, held = false, ride = null, wide = false, live = null, quietAt = 0, ending = null, opening = null;
   const { now } = app;
 
   const last1 = x => app.name(app.seq(x).at(-1)), busiest = list => { const n = {}; for (const x of list) n[x.line] = (n[x.line] || 0) + 1; const [a, b] = Object.entries(n).sort((p, q) => q[1] - p[1]); return a && a[1] > 1 && a[1] > (b?.[1] || 0) && a[0]; };
@@ -54,6 +54,7 @@ export function createHost(app, bot) { // see main.js for what it is given
   async function step() {
     if (!on || document.hidden || bot.busy() || app.radioing?.()) return; const t = now();
     if (app.talking()) return void (quietAt = t); if (t - quietAt < (queue.length ? 0 : ending ? .2 : 3)) return;
+    if (!queue.length && opening) { const f = opening; opening = null; queue = held ? [] : real(f()) || []; }
     if (!queue.length) { if (ending) { const f = ending; ending = null; return f(); } queue = next(t) || []; if (!queue.length) return; }
     if (length([queue[0]]) > app.room()) return; // the station announcement comes first
     const [k, note] = queue.shift(); await bot.say(k, note); quietAt = now();
@@ -70,9 +71,10 @@ export function createHost(app, bot) { // see main.js for what it is given
       last = { hi: t }; for (const [k, s] of Object.entries({ count: 14, go: 30, alert: 44, soon: 62, metro: 84, mgo: 104, busy: 122, mbusy: 142, sub: 52, subAlert: 185, mono: 12, monoEst: 26, rider: 72, away: 40, metroAlert: 160, season: 90 })) last[k] = t + s - EVERY[k]; // the first time round
       queue.push(...holiday());
     },
-    stop() { on = false; queue = []; ending = null; bot.hide(); },
+    stop() { on = false; opening = null; queue = []; ending = null; bot.hide(); },
     wide(v, silent) { wide = v; if (v) { ride = null; if (on && !silent && !queue.length) queue = [['wide']]; } },
     hold(v) { held = v; }, pending: () => queue.length > 0, // during a game or breaking news he only says what he is told to
+    greet(f) { opening = f; }, // something to add to the hello, decided when it is time to say it
     tell(list, subject) { if (!on) return; queue = real(list) || []; if (subject) last[subject] = now(); },
     skip() { queue = []; bot.quiet(); quietAt = now() - 2.4; }, // the picture changed: drop what he was saying
     brief(done) { // one round of news, then he leaves

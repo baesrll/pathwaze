@@ -523,4 +523,8 @@ export const LINES = {
   "heard-PATH": ["I heard that! There’s a service alert on PATH.", 2.11],
   "heard-SUB": ["I heard that! There’s trouble on the subway.", 1.84],
   "heard-rider": ["I heard that too. It came from riders, so it isn’t official.", 2.93],
+  "tour-all": ["I’m visiting every railroad: PATH, the subway, Metro-North and the Disney Monorail. Come along!", 5.42],
+  "tour-three": ["I’m visiting every railroad: PATH, the subway and Metro-North. Come along!", 3.9],
+  "tour-WDW": ["Off to Florida! Let’s ride the Disney Monorail.", 2.51],
+  "tour-NY": ["And we’re back from Florida!", 1.17],
 };

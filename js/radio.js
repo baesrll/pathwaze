@@ -77,7 +77,7 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
     log: [], on: () => on, channel: () => ch, items: () => channels().flatMap(news), reached: () => channels().every(s => app.alerts(s)),
     tune(k) { ch = k; turn++; used = []; if (on) { bot.quiet(); next = now() + 1; } try { localStorage.setItem('pathwaze-channel', k); } catch {} },
     skip(id) { known.add(id); told.set(id, now()); }, // Hudson has just told everyone about it himself
-    async start() { if (on) return; on = true; working = false; turn++; const t = now(); since = t; next = t + 3; clear = t - CLEAR + 25; first = t + 2; quiet = t; told.clear(); known.clear(); used = []; bot.show(); bot.headset(true); for (const s of channels()) sound.tuneIn(s); if (!bot.busy()) { working = true; try { await bot.say('radio-on'); } finally { working = false; } } },
+    async start() { if (on) return; on = true; working = false; turn++; const t = now(); since = t; next = t + 3; clear = t - CLEAR + 25; first = t + 2; quiet = t; told.clear(); known.clear(); used = []; bot.show(); bot.headset(true); for (const s of channels()) sound.tuneIn(s); const mine = turn; working = true; try { for (let i = 0; bot.busy() && turn === mine && i < 50; i++) await new Promise(r => setTimeout(r, 200)); if (turn === mine && !bot.busy()) await bot.say('radio-on'); } finally { if (turn === mine) working = false; } }, // after what he was saying
     stop() { if (!on) return; on = false; turn++; working = false; bot.quiet(); bot.mood(false); bot.headset(false); app.changed(); },
   };
   return api;
