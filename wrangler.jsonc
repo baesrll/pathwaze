@@ -4,7 +4,7 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "assets": { "directory": "./" },
+  "assets": { "directory": "./", "binding": "ASSETS" }, // the binding lets worker.js send the same page for /subway, /path and the rest
   // Hudson reading alerts aloud: Cloudflare's speech model, and a place to keep the day's recordings. Riders' reports have a place of their own
   "ai": { "binding": "AI" },
   "durable_objects": { "bindings": [{ "name": "VOICE", "class_name": "Voice" }, { "name": "REPORTS", "class_name": "Reports" }, { "name": "NJT", "class_name": "NjTransit" }] },

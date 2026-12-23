@@ -6,6 +6,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BINARY, FEEDS, gather } from './js/feeds.js';
 import { NjtRelay, ASK } from './relay.js';
+import { find, meant, head } from './js/pages.js';
 import { Board, device, network, scramble } from './js/reports.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url)), PORT = process.env.PORT || 8000;
@@ -40,7 +41,8 @@ http.createServer(async (req, res) => {
     if (path === '/api/reports') { const a = await reports(req); return send(a.status, 'application/json', JSON.stringify(a)); }
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(path)?.[1]; if (nj && Object.hasOwn(ASK, nj)) { const { status, body } = await njt.get(nj), raw = body instanceof Uint8Array; return send(status, raw ? 'application/x-protobuf' : 'application/json', raw ? body : JSON.stringify(body)); }
     if (FEEDS[path]) return send(200, BINARY.has(path) ? 'application/x-protobuf' : 'application/json', await relay(path));
-    const file = path === '/' ? '/index.html' : path;
+    const p = find(path), to = !p && meant(path); if (p) return send(200, TYPES['.html'], head(await readFile(join(ROOT, 'index.html'), 'utf8'), p)); if (to) { res.writeHead(302, { location: to + new URL(req.url, 'http://x').search }); return res.end(); }
+    const file = path;
     if (!PUBLIC.test(file)) return send(404, 'text/plain', 'Not found');
     send(200, TYPES[extname(file)] || 'application/octet-stream', await readFile(join(ROOT, normalize(file))));
   } catch (e) { send(req.url.startsWith('/api/') ? 502 : 404, 'text/plain', req.url.startsWith('/api/') ? 'Feed unavailable' : 'Not found'); }

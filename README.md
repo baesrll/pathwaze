@@ -24,6 +24,12 @@ If nothing answers, it shows "Estimated" and follows a typical timetable. Subway
 
 `apps/` holds a Windows app and an iPhone and iPad app made from the same files. See [apps/README.md](apps/README.md).
 
+## Pages
+
+`/` shows every train. Each railroad has a page of its own, with only its trains on the map: `/path`, `/subway`, `/nj-transit`, `/buses`, `/metro-north` and `/monorail`.
+Alerts, rider reports, the trip planner and the about page work the same way: `/alerts` for everything, `/subway-alerts` for one railroad. Stations and lines can be
+linked to as well, such as `/nj-transit?station=secaucus-junction` or `/subway?line=a`. The list is in `js/pages.js`, which the servers use too. The apps have the same pages without addresses.
+
 ## How trains are placed
 
 PATH publishes arrival times, not train positions or train numbers. `reconstruct()` in `js/trains.js` chains arrivals
@@ -141,6 +147,7 @@ The audio isn't played inside Pathwaze.
 - `js/bot.js` Hudson himself, `js/outfits.js` what he wears, `js/host.js` what he decides to say, `js/lines.js` and `voice/` everything he can say. `tools/packs.py` puts clips that go together into one file
 - `js/reports.js` what riders can report and the rules for keeping it, `js/riders.js` sending and showing reports
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
+- `js/pages.js` the pages and their addresses
 - `js/njt.js` NJ Transit's trains and light rail, `js/bus.js` its buses, `js/njcars.js` what they look like, `relay.js` the login for its live feeds
 - `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay and the reports, on Cloudflare and on Node

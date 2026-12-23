@@ -3,6 +3,7 @@
 import { BINARY, FEEDS, gather } from './js/feeds.js';
 import { Board, device, network, scramble } from './js/reports.js';
 import { NjtRelay, ASK as NJT } from './relay.js';
+import { find, meant, head } from './js/pages.js';
 import { pathAlerts, metroAlerts, subwayAlerts, reading, spoken, nameOf } from './js/alerts.js';
 
 const get = async url => { const r = await fetch(url, { cf: { cacheTtl: 10, cacheEverything: true } }); if (!r.ok) throw new Error('feed answered ' + r.status); return r; };
@@ -47,6 +48,11 @@ export default {
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(pathname)?.[1];
     if (nj) { if (!env.NJT || !Object.hasOwn(NJT, nj)) return new Response('Not found', { status: 404 }); try { return await njt(nj, env); } catch (e) { console.warn(e.message); return new Response('Feed unavailable', { status: 502 }); } }
+    if (env.ASSETS && !pathname.startsWith('/api/') && (request.method === 'GET' || request.method === 'HEAD')) { // the pages: one app, each address with its own title
+      const url = new URL(request.url), p = find(pathname), to = !p && meant(pathname);
+      if (p) { const r = await env.ASSETS.fetch(new URL('/', url)); if (!r.ok) return r; return new Response(head(await r.text(), p), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=0, must-revalidate' } }); }
+      if (to) return Response.redirect(url.origin + to + url.search, 302);
+    }
     if (!Object.hasOwn(FEEDS, pathname)) return new Response('Not found', { status: 404 });
     try {
       const r = await relay(pathname);
