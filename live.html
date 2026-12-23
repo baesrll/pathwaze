@@ -22,6 +22,7 @@
     <a href="subway" data-sys="SUB">Subway</a>
     <a href="nj-transit" data-sys="NJT">NJ Transit</a>
     <a href="buses" data-sys="BUS">Buses</a>
+    <a href="taxis" data-sys="TAXI">Taxis</a>
     <a href="metro-north" data-sys="MN">Metro-North</a>
     <a href="monorail" data-sys="WDW">Monorail</a>
     <a href="disney-buses" data-sys="DIB">Disney Buses</a>
@@ -33,7 +34,7 @@
 </header>
 <main>
   <h1>Pathwaze Live</h1>
-  <p class="lede">Hudson rides PATH, the subway, NJ Transit, Metro-North and Disney’s monorails and buses, and tells you what’s going on.</p>
+  <p class="lede">Hudson rides PATH, the subway, NJ Transit, taxis, Metro-North and Disney’s monorails and buses, and tells you what’s going on.</p>
   <div id="player">
     <button id="cover"><img src="live.jpg" alt="" width="1600" height="900"><span><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M7 4.500v15l13-7.500z"/></svg><b id="play">Watch now</b></span></button>
   </div>
@@ -43,11 +44,12 @@
     <a class="act red" id="tube" href="https://www.youtube.com/@Themikemichael" target="_blank" rel="noopener">YouTube Live</a>
   </div>
   <p class="note" id="word" role="status"></p>
+  <section id="next" class="card" hidden><h2>Next live on YouTube</h2><p><b id="nextwhen"></b><span id="nexttitle"></span></p><a class="act" id="nextlink" target="_blank" rel="noopener">Set a reminder on YouTube</a></section>
   <section id="picks">
     <h2>Pick what to watch</h2>
-    <div class="wear" id="shows" role="group" aria-label="What to watch"><button data-show="all">Everything</button><button data-show="path">PATH</button><button data-show="subway">Subway</button><button data-show="njt">NJ Transit trains</button><button data-show="buses">NJ Transit buses</button><button data-show="metronorth">Metro-North</button><button data-show="disney">Disney</button></div>
+    <div class="wear" id="shows" role="group" aria-label="What to watch"><button data-show="all">Everything</button><button data-show="path">PATH</button><button data-show="subway">Subway</button><button data-show="njt">NJ Transit trains</button><button data-show="buses">NJ Transit buses</button><button data-show="taxis">Taxis</button><button data-show="metronorth">Metro-North</button><button data-show="disney">Disney</button></div>
   </section>
-  <p class="note foot">Train times are live where the railroads share them, and timetable or estimated times otherwise. Hudson and the radio voices are made by a computer. Pathwaze isn’t affiliated with any railroad, Disney or YouTube. <a href="./">Open the map</a> · <a href="privacy.html">Privacy</a></p>
+  <p class="note foot">Train times are live where the railroads share them, and timetable or estimated times otherwise. Hudson and the radio voices are made by a computer. Pathwaze isn’t affiliated with any railroad, Disney or YouTube. <a href="./">Open the map</a> · <a href="privacy.html">Privacy</a> · Channel owner: <a id="studio" href="https://studio.youtube.com" target="_blank" rel="noopener">Schedule a stream</a></p>
 </main>
 <script type="module" src="js/live.js"></script>
 </body>

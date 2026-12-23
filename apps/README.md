@@ -23,6 +23,7 @@ Open **Live**, then **Go live on YouTube**, or press `Ctrl+L`. Paste the stream 
 - It shows everything or one railroad, wide or tall, in 720p or 1080p, with or without the AI radio.
 - When the internet or YouTube drops the stream, it connects again: after 3 seconds, then a little later each time, up to once a minute. It never gives up until you stop it.
 - **Go live whenever Pathwaze opens** and **Also start with Windows** make it run without anyone there. The PC is kept awake while live.
+- **Go live at the times I schedule on YouTube** follows the schedule in [YouTube Studio](https://studio.youtube.com/channel/UCXCf1wRIx53qP7kHBNGAhpw/livestreaming). The stream has to be public, use the same stream key, and have Auto-start on. The PC has to be on. Pathwaze waits by the clock, looks at the schedule every two minutes, keeps the PC awake for the last day before a stream, and joins up to half an hour late. **Stop by itself after** sets how long it lasts.
 - You can close the map and the Live window. The icon by the clock brings them back or stops the stream.
 - YouTube decides the title and who can watch. In YouTube Studio, turn on **Auto-start** so the broadcast begins when the video arrives. The first time, YouTube can take up to 24 hours to turn live streaming on for a channel.
 - The key is saved on that PC only, encrypted for that Windows account. It is never shown again or written to a log. Never put a key in this repository.

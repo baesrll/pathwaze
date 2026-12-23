@@ -4,7 +4,7 @@ import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { Board, device, network, scramble } from './js/reports.js';
 import { NjtRelay, ASK as NJT } from './relay.js';
 import { gatherWaits } from './js/waits.js';
-import { liveNow } from './js/tube.js';
+import { channel } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
 import { pathAlerts, metroAlerts, subwayAlerts, reading, spoken, nameOf } from './js/alerts.js';
 
@@ -49,12 +49,9 @@ async function waits() {
   return new Response(JSON.stringify(await waited.list), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' } });
 }
 
-// Whether the YouTube channel is live, asked once a minute at most
-let onAir = null;
-async function live() {
-  if (!onAir || Date.now() - onAir.at > 60000) onAir = { at: Date.now(), is: liveNow(YOUTUBE, async u => { const r = await fetch(u, { headers: { 'accept-language': 'en', 'user-agent': 'Mozilla/5.0 (compatible; live-check/1.0)' }, cf: { cacheTtl: 60, cacheEverything: true } }); if (!r.ok) throw new Error('answered ' + r.status); return r.text(); }) };
-  return new Response(JSON.stringify({ live: await onAir.is }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=30' } });
-}
+// Whether the YouTube channel is live, and its next scheduled stream. Asked once a minute at most
+const onAir = channel(YOUTUBE, async (u, more) => { const r = await fetch(u, { headers: { 'accept-language': 'en', 'user-agent': 'Mozilla/5.0 (compatible; live-check/1.0)', ...more }, cf: { cacheTtl: 60, cacheEverything: true } }); if (!r.ok) throw new Error('answered ' + r.status); return r.text(); });
+const live = async () => new Response(JSON.stringify(await onAir()), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=30' } });
 
 export default {
   async fetch(request, env) {

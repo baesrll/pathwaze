@@ -1,17 +1,20 @@
 // Goes live on YouTube by itself. A window nobody sees shows the stream view, the Live window records it, and FFmpeg sends it on.
 // Whatever breaks (the internet, YouTube, the page) is started again, waiting a little longer each time.
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, safeStorage, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerSaveBlocker, safeStorage, session, shell, Tray } from 'electron';
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
+import { SITE } from './site/js/feeds.js';
+import { when } from './site/js/tube.js';
 
 const FFMPEG = ffmpegPath.replace('app.asar', 'app.asar.unpacked'), YOUTUBE = 'rtmps://a.rtmps.youtube.com:443/live2/';
-export const SHOWS = ['all', 'path', 'subway', 'njt', 'buses', 'metronorth', 'disney'];
+export const SHOWS = ['all', 'path', 'subway', 'njt', 'buses', 'taxis', 'metronorth', 'disney'];
 const PAGE = { wide: [1280, 720], tall: [540, 960] }, OUT = { 720: { wide: [1280, 720], tall: [720, 1280], rate: 4000 }, 1080: { wide: [1920, 1080], tall: [1080, 1920], rate: 10000 } };
-const FRESH = { show: 'all', shape: 'wide', quality: 720, radio: true, auto: false, boot: false };
+const FRESH = { show: 'all', shape: 'wide', quality: 720, radio: true, auto: false, boot: false, follow: false, hours: 0, done: '' }, HOURS = [0, 1, 2, 4, 8, 12];
 const STALL = 25e3, STEADY = 60e3, BEHIND = 48e6; // no new picture for this long: start again. Live for this long: the trouble is over. More than this waiting to be sent: the internet is too slow
 const given = process.argv.find(a => a.startsWith('--live-to='))?.slice(10); // where to send it instead of YouTube, for tests
+const PLAN = process.argv.find(a => a.startsWith('--live-plan='))?.slice(12) || SITE + '/api/live', EARLY = 20, MISSED = 1800; // the channel's schedule. Loading the map takes a moment, so begin a little early. A PC that was off joins up to half an hour late
 
 // The key as people copy it: with spaces, or with the address in front
 export const cleanKey = s => { const k = String(s || '').trim().replace(/^.*\/live2\//i, '').replace(/\s+/g, ''); return /^[\w-]{12,80}$/.test(k) ? k : null; };
@@ -31,12 +34,13 @@ export function createLive({ serve, icon, openMap }) {
     const s = JSON.parse(readFileSync(file)); for (const k in FRESH) if (typeof s[k] === typeof FRESH[k]) set[k] = s[k];
     if (s.key && canKeep()) { key = safeStorage.decryptString(Buffer.from(s.key, 'base64')); kept = true; }
   } catch { /* first run, or a key from another PC */ }
-  if (!SHOWS.includes(set.show)) set.show = 'all'; if (!PAGE[set.shape]) set.shape = 'wide'; if (!OUT[set.quality]) set.quality = 720;
+  if (!SHOWS.includes(set.show)) set.show = 'all'; if (!PAGE[set.shape]) set.shape = 'wide'; if (!OUT[set.quality]) set.quality = 720; if (!HOURS.includes(set.hours)) set.hours = 0;
   const save = () => { try { kept = !!key && canKeep(); writeFileSync(file, JSON.stringify({ ...set, ...(kept ? { key: safeStorage.encryptString(key).toString('base64') } : {}) })); } catch { kept = false; } };
 
-  let wanted = false, phase = 'off', note = '', since = 0, tries = 0, studio = null, stage = null, ff = null, tray = null, awake = null, timer = null, frames = 0, moved = 0, speed = 0, ready = null, quitting = false;
-  const state = () => ({ phase, note, since, frames, speed, hasKey: !!key || !!given, kept, canKeep: canKeep(), set });
-  const tell = () => { if (studio && !studio.isDestroyed()) studio.webContents.send('live-state', state()); if (tray) { tray.setToolTip(phase === 'live' ? 'Pathwaze: live on YouTube' : 'Pathwaze: connecting to YouTube'); } };
+  let wanted = false, phase = 'off', note = '', since = 0, tries = 0, studio = null, stage = null, ff = null, tray = null, awake = null, timer = null, frames = 0, moved = 0, speed = 0, ready = null, quitting = false, next = null, until = 0, looked = 0, plan = 'none';
+  const waiting = () => set.follow && (!!key || !!given), secs = () => Date.now() / 1000;
+  const state = () => ({ phase, note, since, frames, speed, hasKey: !!key || !!given, kept, canKeep: canKeep(), set, next: waiting() ? next && { title: next.title, when: when(next.at) } : null, plan, until: until * 1000 });
+  const tell = () => { if (studio && !studio.isDestroyed()) studio.webContents.send('live-state', state()); if (tray) { tray.setToolTip(phase === 'live' ? 'Pathwaze: live on YouTube' : wanted ? 'Pathwaze: connecting to YouTube' : next ? 'Pathwaze: next stream ' + when(next.at) : 'Pathwaze: waiting for your schedule'); } };
   const to = p => { phase = p; tell(); };
 
   /* The Live window: the key, the choices and a preview. It also does the recording, so it stays open out of sight while live. */
@@ -49,10 +53,10 @@ export function createLive({ serve, icon, openMap }) {
     studio.webContents.on('will-navigate', e => e.preventDefault());
     studio.webContents.on('render-process-gone', () => { const w = studio; studio = null; w.destroy(); if (wanted) again('The recorder stopped'); });
     studio.on('close', e => { if (wanted && !quitting) { e.preventDefault(); studio.hide(); hint(); } });
-    studio.on('closed', () => { studio = null; if (!BrowserWindow.getAllWindows().some(w => w.isVisible()) && !wanted) app.quit(); });
+    studio.on('closed', () => { studio = null; if (!waiting() && !BrowserWindow.getAllWindows().some(w => w.isVisible()) && !wanted) app.quit(); });
     return (ready = studio.loadFile(join(import.meta.dirname, 'live/studio.html')).then(tell));
   }
-  let hinted = false; const hint = () => { if (!hinted && tray && process.platform === 'win32') { hinted = true; tray.displayBalloon({ title: 'Still live on YouTube', content: 'Use the Pathwaze icon by the clock to stop.' }); } };
+  let hinted = false; const hint = () => { if (!hinted && tray && process.platform === 'win32') { hinted = true; tray.displayBalloon(wanted ? { title: 'Still live on YouTube', content: 'Use the Pathwaze icon by the clock to stop.' } : { title: 'Waiting for your scheduled streams', content: 'Use the Pathwaze icon by the clock to quit.' }); } };
 
   /* The stream view, in a window of an exact size that is never shown */
   async function openStage() {
@@ -95,17 +99,35 @@ export function createLive({ serve, icon, openMap }) {
     to('again'); timer = setTimeout(begin, wait(tries) * 1000);
   }
   const watch = setInterval(() => { if (!wanted || !ff) return; if (Date.now() - moved > STALL) { if (!frames && tries % 3 === 2) closeStage(); again('The picture stopped'); } }, 5000); watch.unref();
+  // the icon by the clock, while live or waiting for a scheduled stream. Only a stream that is coming up keeps the PC awake
+  function corner() {
+    const up = wanted || waiting() && next && next.at - secs() < 86400; if (up && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension'); if (!up && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
+    if (!wanted && !waiting()) { tray?.destroy(); tray = null; return; }
+    try { if (!tray) { tray = new Tray(icon); tray.on('click', () => openStudio()); } tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Live stream', click: () => openStudio() }, { label: 'Open the map', click: openMap }, { type: 'separator' }, ...(wanted ? [{ label: 'Stop the live stream', click: stop }, { label: 'Stop and quit', click: () => app.quit() }] : [{ label: 'Quit', click: () => app.quit() }])])); } catch { tray = null; }
+  }
+  /* The channel's schedule in YouTube Studio, as the website reads it */
+  async function follow() {
+    if (!waiting()) { next = null; plan = 'none'; corner(); tell(); return; } looked = Date.now();
+    try { const r = await net.fetch(PLAN, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('answered ' + r.status); const n = (await r.json()).next; plan = 'read'; if (n && /^[\w-]{11}$/.test(n.id) && n.at > 0) next = { id: n.id, at: +n.at, title: String(n.title || '').slice(0, 120) }; else if (!next || next.at - secs() > 120) next = null; } catch { plan = 'failed'; }
+    due(); corner(); tell();
+  }
+  function due() {
+    const t = secs(); if (wanted && until && t > until) { stop(); return; }
+    if (!waiting() || !next || t < next.at - EARLY) return; if (t > next.at + MISSED) { next = null; return tell(); }
+    if (next.id + next.at === set.done) return; set.done = next.id + next.at; save(); // each one once, so that stopping it means stopping
+    if (!wanted) { until = set.hours ? next.at + set.hours * 3600 : 0; start(); }
+  }
+  setInterval(() => { due(); if (waiting() && Date.now() - looked > 12e4) follow(); }, 5000).unref();
   function start() {
     if (wanted) return; if (!key && !given) { openStudio(); return; }
-    wanted = true; tries = 0; note = ''; since = 0; awake = powerSaveBlocker.start('prevent-app-suspension');
-    try { tray = new Tray(icon); tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Live stream', click: () => openStudio() }, { label: 'Open the map', click: openMap }, { type: 'separator' }, { label: 'Stop the live stream', click: stop }, { label: 'Stop and quit', click: () => app.quit() }])); tray.on('click', () => openStudio()); } catch { tray = null; }
+    wanted = true; tries = 0; note = ''; since = 0; corner();
     begin();
   }
   function stop() {
-    wanted = false; clearTimeout(timer); halt(); closeStage(); if (awake !== null) powerSaveBlocker.stop(awake); awake = null; tray?.destroy(); tray = null; note = ''; to('off');
+    wanted = false; until = 0; clearTimeout(timer); halt(); closeStage(); corner(); note = ''; to('off');
     if (studio && !studio.isDestroyed() && !studio.isVisible()) studio.destroy();
   }
-  const boot = () => { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: set.auto && set.boot, args: ['--live'] }); };
+  const boot = () => { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: (set.auto || set.follow) && set.boot, args: ['--live'] }); };
 
   const mine = e => studio && !studio.isDestroyed() && e.sender === studio.webContents;
   ipcMain.on('live-video', (e, bytes) => { if (!mine(e) || !ff) return; ff.stdin.write(Buffer.from(bytes)); if (ff.stdin.writableLength > BEHIND) again('Your internet or PC is too slow for this quality'); });
@@ -113,17 +135,17 @@ export function createLive({ serve, icon, openMap }) {
   ipcMain.handle('live-ask', (e, what, v) => {
     if (!mine(e)) return null;
     if (what === 'start') start(); if (what === 'stop') stop();
-    if (what === 'key') { const k = v === null ? null : cleanKey(v); if (v !== null && !k) return { ...state(), bad: true }; if (wanted && k === null) stop(); key = k; save(); }
+    if (what === 'key') { const k = v === null ? null : cleanKey(v); if (v !== null && !k) return { ...state(), bad: true }; if (wanted && k === null) stop(); key = k; save(); follow(); }
     if (what === 'set' && v && typeof v === 'object') {
-      const { show, shape, quality, radio, auto, boot: b } = v; if (!wanted) { if (SHOWS.includes(show)) set.show = show; if (Object.hasOwn(PAGE, shape)) set.shape = shape; if (Object.hasOwn(OUT, quality)) set.quality = +quality; if (typeof radio === 'boolean') set.radio = radio; }
-      if (typeof auto === 'boolean') set.auto = auto; if (typeof b === 'boolean') set.boot = b; save(); boot();
+      const { show, shape, quality, radio, auto, boot: b, follow: f, hours } = v; if (!wanted) { if (SHOWS.includes(show)) set.show = show; if (Object.hasOwn(PAGE, shape)) set.shape = shape; if (Object.hasOwn(OUT, quality)) set.quality = +quality; if (typeof radio === 'boolean') set.radio = radio; }
+      if (typeof auto === 'boolean') set.auto = auto; if (typeof b === 'boolean') set.boot = b; if (HOURS.includes(hours)) { if (until && hours !== set.hours) until = hours ? until + (hours - set.hours) * 3600 : 0; set.hours = hours; } const turned = typeof f === 'boolean' && f !== set.follow; if (turned) set.follow = f; save(); boot(); if (turned) follow();
     }
     return state();
   });
   app.on('before-quit', () => { quitting = true; if (wanted) stop(); });
 
   return {
-    open: () => openStudio(), start, stop, live: () => wanted, auto: () => set.auto && !!key, hint,
+    open: () => openStudio(), start, stop, live: () => wanted, auto: () => set.auto && !!key, waiting, follow, hint,
     // before the map closes for good
     async sure(win) { const { response } = await dialog.showMessageBox(win, { type: 'question', message: 'You’re live on YouTube', detail: 'Keep the live stream going after the map closes?', buttons: ['Keep streaming', 'Stop the stream', 'Cancel'], defaultId: 0, cancelId: 2, noLink: true }); return ['keep', 'stop', 'cancel'][response]; },
   };

@@ -27,11 +27,24 @@
   </section>
   <form id="set">
     <h2>What to show</h2>
-    <label>Railroads<select name="show"><option value="all">Everything</option><option value="path">PATH</option><option value="subway">NYC subway</option><option value="njt">NJ Transit trains</option><option value="buses">NJ Transit buses</option><option value="metronorth">Metro-North</option><option value="disney">Walt Disney World</option></select></label>
+    <label>Railroads<select name="show"><option value="all">Everything</option><option value="path">PATH</option><option value="subway">NYC subway</option><option value="njt">NJ Transit trains</option><option value="buses">NJ Transit buses</option><option value="taxis">NYC taxis</option><option value="metronorth">Metro-North</option><option value="disney">Walt Disney World</option></select></label>
     <label>Shape<select name="shape"><option value="wide">Wide, for computers and TVs</option><option value="tall">Tall, for phones</option></select></label>
     <label>Quality<select name="quality"><option value="720">720p, for most PCs</option><option value="1080">1080p, for fast PCs and internet</option></select></label>
     <label class="tick"><input type="checkbox" name="radio">AI radio, with Hudson listening in</label>
     <p id="fixed" hidden>Stop the stream to change these.</p>
+    <h2>On a schedule</h2>
+    <label class="tick"><input type="checkbox" name="follow">Go live at the times I schedule on YouTube</label>
+    <p id="plan" role="status"></p>
+    <label>Stop by itself after<select name="hours"><option value="0">Never, I stop it</option><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option><option value="12">12 hours</option></select></label>
+    <p><a href="https://studio.youtube.com/channel/UCXCf1wRIx53qP7kHBNGAhpw/livestreaming" target="_blank">Schedule a stream in YouTube Studio</a></p>
+    <details><summary>What to set in YouTube Studio</summary>
+      <ol>
+        <li>Choose Schedule stream, and pick the title, date and time.</li>
+        <li>Set who can watch to Public. Pathwaze can’t see the times of unlisted or private streams.</li>
+        <li>Use the same stream key as above, and turn on Auto-start and Auto-stop.</li>
+        <li>Keep this PC on. Pathwaze waits by the clock, even with its windows closed.</li>
+      </ol>
+    </details>
     <h2>By itself</h2>
     <label class="tick"><input type="checkbox" name="auto">Go live whenever Pathwaze opens</label>
     <label class="tick"><input type="checkbox" name="boot">Also start with Windows</label>

@@ -7,9 +7,11 @@ import { LIGHT_RAIL, lightRailArt } from './lightrail.js';
 import { GLOSS } from './cars.js';
 import { BUSES, DBUS, busArt } from './busart.js';
 import { aside } from './disbus.js';
+import { across } from './cab.js';
+import { STREET, SIZE, streetArt } from './street.js';
 
 const SW = 1800, SH = 300, FW = 340, W = SW + FW * 2, KIND = ['ALP', 'GP', 'MULTI', 'COMET', 'ARROW', 'BUS'], H = SH * KIND.length + 12; // each kind: a side on the left, then its front and its back
-const DIM = { ALP: [19.5, 3], GP: [18.5, 3.1], MULTI: [25.9, 3.05, 4.45], COMET: [25.9, 3.2, 4], ARROW: [25.9, 3.15, 4], TRAM: [27.4, 2.65, 3.6], RIVER: [31, 3, 3.9], BUS: [12.2, 2.6, 3.2], ...Object.fromEntries(Object.keys(BUSES).map(k => [k, DBUS])) }; // length, width and height in metres
+const DIM = { ALP: [19.5, 3], GP: [18.5, 3.1], MULTI: [25.9, 3.05, 4.45], COMET: [25.9, 3.2, 4], ARROW: [25.9, 3.15, 4], TRAM: [27.4, 2.65, 3.6], RIVER: [31, 3, 3.9], BUS: [12.2, 2.6, 3.2], ...SIZE, ...Object.fromEntries(Object.keys(BUSES).map(k => [k, DBUS])) }; // length, width and height in metres
 const sideAt = (k, x, y) => { const i = KIND.indexOf(k); return [(2 + Math.min(1, Math.max(0, x)) * (SW - 4)) / W, 1 - (i * SH + 2 + (1 - y) * (SH - 4)) / H]; };
 const frontAt = (k, x, y) => { const i = KIND.indexOf(k); return [(SW + (i % 2) * FW + 2 + x * (FW - 4)) / W, 1 - (i * SH + 2 + (1 - y) * (SH - 4)) / H]; };
 const backAt = (k, x, y) => { const i = KIND.indexOf(k); return [(SW + ((i + 1) % 2) * FW + 2 + x * (FW - 4)) / W, 1 - (i * SH + 2 + (1 - y) * (SH - 4)) / H]; };
@@ -85,7 +87,7 @@ function paint() {
   const tex = c => { const t = new THREE.CanvasTexture(c.canvas); t.anisotropy = 8; return t; }; return [tex(g), tex(l)];
 }
 
-const material = (paint, shiny) => { const [art, lights] = paint(); return new THREE.ShaderMaterial({
+export const material = (paint, shiny) => { const [art, lights] = paint(); return new THREE.ShaderMaterial({
   uniforms: { uPlain: { value: 0 }, uNight: { value: 0 }, uBody: { value: new THREE.Color() }, uArt: { value: art }, uLights: { value: lights } }, transparent: true, side: THREE.DoubleSide,
   vertexShader: `attribute vec3 aTone, aArt; attribute float aEnd; varying vec3 vP,vN,vW,vC,vV,vA; varying float vE;
     void main(){ vP=position; vN=normal; vC=aTone; vE=aEnd; vA=aArt; vV=cameraPosition-(instanceMatrix*vec4(position,1.)).xyz; mat3 m=mat3(instanceMatrix); vec3 s=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])); vW=normalize(m*(normal/s)); gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
@@ -103,29 +105,37 @@ const material = (paint, shiny) => { const [art, lights] = paint(); return new T
 
 const MAX = 1500;
 // ctx: { over, at(path, s), fold(t, len), end(path), shadow(q, turn, len, wide, first, grow) }
-export function createFleet({ over, C, at, fold, end, stops, shadow }) {
-  const mat = material(paint), sets = {}; let fine, wrap, used = 0;
+export function createFleet({ over, C, at, fold, end, stops, shadow, apart }) {
+  const mat = material(paint), sets = {}; let fine, wrap, street, used = 0;
   const get = (k, front) => sets[k + (front ? '!' : '')] ||= (() => {
-    const own = LIGHT_RAIL[k] || BUSES[k], geo = own ? own() : SHAPE[k](front).done(), tone = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), tip = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); geo.setAttribute('aTone', tone); geo.setAttribute('aEnd', tip);
-    const m = new THREE.InstancedMesh(geo, BUSES[k] ? wrap ||= material(busArt, true) : own ? fine ||= material(lightRailArt, true) : mat, MAX); m.frustumCulled = false; m.renderOrder = 8; over.add(m); return { m, tone, tip, n: 0 };
+    const own = LIGHT_RAIL[k] || BUSES[k] || STREET[k], geo = own ? own() : SHAPE[k](front).done(), tone = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), tip = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); geo.setAttribute('aTone', tone); geo.setAttribute('aEnd', tip);
+    const m = new THREE.InstancedMesh(geo, STREET[k] ? street ||= material(streetArt, true) : BUSES[k] ? wrap ||= material(busArt, true) : own ? fine ||= material(lightRailArt, true) : mat, MAX); m.frustumCulled = false; m.renderOrder = 8; over.add(m); return { m, tone, tip, n: 0 };
   })();
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), P = new THREE.Vector3();
+  // how big one is drawn, in metres. car: one car, len: all of them
+  function size(t, { w, z, plain, dist }) {
+    const L = LINES[t.line], [own, base, high = 4.2] = DIM[t.car], disney = !!BUSES[t.car], bus = t.car === 'BUS' || disney, tram = !!LIGHT_RAIL[t.car], cab = !!STREET[t.car], wide = Math.max(base, w * (cab ? .56 + z * .5 : bus ? .9 + z * .3 : tram ? 1.15 + z * 1.1 : 1.5 + plain * .4 + z * 1.1)), grow = Math.min(bus || cab ? 2 : 1.5, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
+    const cars = dist > 9000 ? Math.min(3, all) : all, short = t.eng && cars === all ? DIM[t.eng][0] / own : 1, units = cars - 1 + short, car = Math.max(all * own * grow, wide * (bus || cab ? 2.1 : 2.6)) / (cars === all ? units : cars);
+    return { L, bus, tram, disney, wide, grow, cars, units, short, car, len: car * units, tall: Math.min(wide * 1.3, high * (wide / base) ** .8) * (1 - plain * .6) };
+  }
+  const spot = (t, look, s, by = 0) => { // up close the lines on one stretch of track share two tracks, one each way
+    if (STREET[t.car]) return at(t.path, s, { lane: 0, stop: 0, w: 0, by: by + across(t.id, s, stops(t.path)) * Math.max(1, look.w / 5) }); const near = 1 - THREE.MathUtils.smoothstep(look.dist, 1500, 6000), disney = !!BUSES[t.car], halts = disney && stops(t.path); return at(t.path, s, { lane: (disney || t.car === 'BUS' ? .5 : LIGHT_RAIL[t.car] ? .62 : .8) / 1.1 - .56, w: near, stop: s, over: halts ? aside(s, halts) : 0, by });
+  };
   return {
     // one train: t is as main.js shows it, with the engine and coaches from njt.js
-    draw(t, { w, z, plain, dist, view, cam }) {
-      const near = 1 - THREE.MathUtils.smoothstep(dist, 1500, 6000), L = LINES[t.line], [own, base, high = 4.2] = DIM[t.car], disney = !!BUSES[t.car], bus = t.car === 'BUS' || disney, tram = !!LIGHT_RAIL[t.car], wide = Math.max(base, w * (bus ? .9 + z * .3 : tram ? 1.15 + z * 1.1 : 1.5 + plain * .4 + z * 1.1)), grow = Math.min(bus ? 2 : 1.5, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
-      const cars = dist > 9000 ? Math.min(3, all) : all, short = t.eng && cars === all ? DIM[t.eng][0] / own : 1, units = cars - 1 + short, len = Math.max(all * own * grow, wide * (bus ? 2.1 : 2.6)) / (cars === all ? units : cars); t.len = len * units;
-      const halts = disney && stops(t.path), spot = s => at(t.path, s, { lane: (bus ? .5 : tram ? .62 : .8) / 1.1 - .56, w: near, stop: s, over: halts ? aside(s, halts) : 0 }); // up close the lines on one stretch of track share two tracks, one each way
-      const q = spot(t.s), d = Math.hypot(q.x - view.x, -q.z - view.y); if (d > dist * 1.2 + 400) { P.set(q.x, q.h, q.z).project(cam); if (Math.abs(P.x) > 1.3 || Math.abs(P.y) > 1.3 || P.z > 1) return; }
-      const lift = t.id === t.follow ? 1.12 : 1, tall = Math.min(wide * 1.3, high * (wide / base) ** .8) * (1 - plain * .6), stop = end(t.path), tone = C(L.colors[0]), lead = t.path.endsWith('NY'); t.s = fold(t, t.len); let edge = t.s + t.len / 2;
+    size, spot,
+    draw(t, look) {
+      const { plain, dist, view, cam } = look, { L, bus, wide, grow, cars, short, car: len, len: whole, tall } = size(t, look), by = apart.side(t.id), here = s => spot(t, look, s, by); t.len = whole;
+      const q = here(t.s), d = Math.hypot(q.x - view.x, -q.z - view.y); if (d > dist * 1.2 + 400) { P.set(q.x, q.h, q.z).project(cam); if (Math.abs(P.x) > 1.3 || Math.abs(P.y) > 1.3 || P.z > 1) return; }
+      const lift = t.id === t.follow ? 1.12 : 1, stop = end(t.path), tone = C(L.colors[0]), lead = t.path.endsWith('NY'); t.s = fold(t, t.len); let edge = t.s + t.len / 2;
       for (let c = 0; c < cars; c++) {
-        const first = c === 0, last = c === cars - 1, eng = short < 1 && (lead ? last : first), size = eng ? len * short : len, s = edge - size / 2; edge -= size; if (s < 0 && c) break; // the engine is at the end away from the city
-        const p = spot(s), h = Math.max(6, size * .42), a = spot(Math.min(stop, s + h)), b = spot(Math.max(0, s - h)), flip = last && !first, f = get(eng ? t.eng : t.car, !eng && (first || last) || bus && !eng); if (f.n >= MAX) return;
-        E.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (flip ? Math.PI : 0), Math.atan(p.slope) * (flip ? -1 : 1), 'YXZ'); Q.setFromEuler(E); V.set(p.x, p.h, p.z); S.set(size * (.968 + plain * .05), tall, wide * lift); f.m.setMatrixAt(f.n, M.compose(V, Q, S));
-        f.tone.setXYZ(f.n, tone.r, tone.g, tone.b); f.tip.setX(f.n, first && last ? 2 : first ? 1 : last ? -1 : 0); f.n++; if (plain < 1) shadow(p, E.y, Q, size, wide * lift, first, grow);
+        const first = c === 0, last = c === cars - 1, eng = short < 1 && (lead ? last : first), long = eng ? len * short : len, s = edge - long / 2; edge -= long; if (s < 0 && c) break; // the engine is at the end away from the city
+        const p = here(s), h = Math.max(6, long * .42), a = here(Math.min(stop, s + h)), b = here(Math.max(0, s - h)), up = apart.rise(t.id, p, a, b), flip = last && !first, f = get(eng ? t.eng : t.car, !eng && (first || last) || bus && !eng); if (f.n >= MAX) return;
+        E.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (flip ? Math.PI : 0), Math.atan(p.slope + up.slope) * (flip ? -1 : 1), 'YXZ'); Q.setFromEuler(E); V.set(p.x, p.h + up.h, p.z); S.set(long * (.968 + plain * .05), tall, wide * lift); f.m.setMatrixAt(f.n, M.compose(V, Q, S));
+        f.tone.setXYZ(f.n, tone.r, tone.g, tone.b); f.tip.setX(f.n, first && last ? 2 : first ? 1 : last ? -1 : 0); f.n++; if (plain < 1) shadow(p, E.y, Q, long, wide * lift, first, grow);
       }
     },
     begin() { for (const k in sets) sets[k].n = 0; },
-    end({ plain, night, body }) { for (const { uniforms: u } of [mat, fine, wrap].filter(Boolean)) { u.uPlain.value = plain; u.uNight.value = night; u.uBody.value.copy(body); } used = 0; for (const k in sets) { const f = sets[k]; f.m.count = f.n; f.m.visible = f.n > 0; used += f.n; if (f.n) for (const b of [f.m.instanceMatrix, f.tone, f.tip]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } return used; },
+    end({ plain, night, body }) { for (const { uniforms: u } of [mat, fine, wrap, street].filter(Boolean)) { u.uPlain.value = plain; u.uNight.value = night; u.uBody.value.copy(body); } used = 0; for (const k in sets) { const f = sets[k]; f.m.count = f.n; f.m.visible = f.n > 0; used += f.n; if (f.n) for (const b of [f.m.instanceMatrix, f.tone, f.tip]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } return used; },
   };
 }

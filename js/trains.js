@@ -37,6 +37,11 @@ export const LINES = {
   DB_A: { name: 'Animal Kingdom buses', short: 'disney bus', badge: 'AK', colors: ['#2f7d3b'], cars: 1, sys: 'DIB', on: '#fff' },
   DB_S: { name: 'Disney Springs buses', short: 'disney bus', badge: 'DS', colors: ['#a8590c'], cars: 1, sys: 'DIB', on: '#fff' },
   DB_P: { name: 'Park to park buses', short: 'disney bus', badge: 'P2P', colors: ['#0d7a82'], cars: 1, sys: 'DIB', on: '#fff' },
+  TX_M: { name: 'Taxis to Midtown', short: 'nyc yellow cab', badge: 'TAXI', colors: ['#f7b718'], cars: 1, sys: 'TAXI', on: '#17171a' },
+  TX_D: { name: 'Taxis to Downtown', short: 'nyc yellow cab', badge: 'TAXI', colors: ['#f7b718'], cars: 1, sys: 'TAXI', on: '#17171a' },
+  TX_U: { name: 'Taxis to Uptown', short: 'nyc yellow cab harlem', badge: 'TAXI', colors: ['#f7b718'], cars: 1, sys: 'TAXI', on: '#17171a' },
+  TX_A: { name: 'Airport taxis', short: 'nyc yellow cab jfk laguardia', badge: 'TAXI', colors: ['#f7b718'], cars: 1, sys: 'TAXI', on: '#17171a' },
+  TX_ALL: { name: 'Taxis', short: '', colors: ['#c79a2b'], cars: 1, sys: 'ROADS' }, // the streets they use
   DB_ALL: { name: 'Disney buses', short: '', colors: ['#b98a3e'], cars: 1, sys: 'ROADS' }, // the roads they use
 };
 // The subway: letter, color, cars, and the length of a car in metres

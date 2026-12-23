@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { NjtRelay, ASK } from './relay.js';
 import { gatherWaits } from './js/waits.js';
-import { liveNow } from './js/tube.js';
+import { channel } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
 import { Board, device, network, scramble } from './js/reports.js';
 
@@ -40,13 +40,14 @@ async function reports(req) {
   }
   return { status: a.status, id: a.id, now: Math.round(Date.now() / 1000), list: board.see(Date.now() / 1000), mono: board.spotted() };
 }
+const onAir = channel(YOUTUBE, async (u, more) => (await fetch(u, { headers: { 'accept-language': 'en', ...more } })).text());
 // NJ Transit's feeds, with the login from the environment: NJT_USERNAME=... NJT_PASSWORD=... node server.mjs
 const kept = new Map(), njt = new NjtRelay(process.env, { get: async k => kept.get(k), put: async (k, v) => void kept.set(k, v) });
 http.createServer(async (req, res) => {
   const send = (code, type, body) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache' }); res.end(body); };
   try {
     const path = new URL(req.url, 'http://x').pathname;
-    if (path === '/api/live') return send(200, 'application/json', JSON.stringify({ live: await liveNow(YOUTUBE, async u => (await fetch(u, { headers: { 'accept-language': 'en' } })).text()) }));
+    if (path === '/api/live') return send(200, 'application/json', JSON.stringify(await onAir()));
     if (path === '/api/waits') return send(200, 'application/json', JSON.stringify(await waits()));
     if (path === '/api/reports') { const a = await reports(req); return send(a.status, 'application/json', JSON.stringify(a)); }
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(path)?.[1]; if (nj && Object.hasOwn(ASK, nj)) { const { status, body } = await njt.get(nj), raw = body instanceof Uint8Array; return send(status, raw ? 'application/x-protobuf' : 'application/json', raw ? body : JSON.stringify(body)); }

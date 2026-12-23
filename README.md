@@ -56,6 +56,10 @@ Subway trains come from the MTA's eight live feeds, which list each train's rema
 matched to the timetable for the stops behind it. When it is on a detour that the timetable doesn't cover, its path is joined
 up from the track other trains use. Lines whose feed is missing follow the timetable.
 
+### Trains stay apart
+
+Timetables and live times often bring two trains to one spot: an express passing a local, or two trains at a terminal. `js/apart.js` looks a few seconds ahead and moves one of them to a track beside the other, or lifts it over where lines cross. How far along its line a train is never changes. Seen from far away, where trains are drawn much larger than life, a few in the busiest parts can still touch.
+
 ## Refresh the MTA timetables
 
 The timetables in `data/` run through May 2027. To replace them with the current ones, run:
@@ -77,13 +81,14 @@ Nobody checks the reports, and they don't reach the railroads or the police.
 
 ## Streaming
 
-**Start stream view** opens a full-screen view for going live. Hudson tours every railroad: PATH, the subway, NJ Transit's trains and buses, Metro-North, then Disney's monorails, buses and sights, and round again. Each stop is one train, for about 45 seconds, and always on the line that has waited longest for a visit. PATH stations and the whole map come in between.
+**Start stream view** opens a full-screen view for going live. Hudson tours every railroad: PATH, the subway, NJ Transit's trains and buses, taxis, Metro-North, then Disney's monorails, buses and sights, and round again. Each stop is one train, for about 45 seconds, and always on the line that has waited longest for a visit. PATH stations and the whole map come in between.
 A strip on the card shows where the tour is. Disney is left out at night, when it doesn't run. To stay with one railroad, press `M`.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
 - **YouTube, by itself:** the Windows app can send the stream straight to a YouTube channel and connect again when it drops. See [apps/README.md](apps/README.md#live-on-youtube).
-- **The Live page:** `/live` on the website plays the show. When the YouTube channel is live it offers the YouTube video first; the rest of the time, the same show straight from the map. The **YouTube Live** buttons open the channel. The channel is set in `js/feeds.js`: `CHANNEL` is its address, `YOUTUBE` its ID, which starts with `UC`. The site's server checks once a minute at most whether it is live (`/api/live`). Visitors' browsers ask YouTube for nothing before they press play. The ID is public; the stream key is not and never belongs here.
-- **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920. `?stream=path`, `subway`, `njt`, `buses`, `metronorth`, `disney` or `all` picks what to show, and `&radio=on` turns the AI radio on.
+- **The Live page:** `/live` on the website plays the show. When the YouTube channel is live it offers the YouTube video first; the rest of the time, the same show straight from the map. The **YouTube Live** buttons open the channel. The channel is set in `js/feeds.js`: `CHANNEL` is its address, `YOUTUBE` its ID, which starts with `UC`. The site's server checks once a minute at most whether it is live (`/api/live`), and every five minutes when the next one is scheduled. Visitors' browsers ask YouTube for nothing before they press play. The ID is public; the stream key is not and never belongs here.
+- **Scheduled streams:** schedule them in [YouTube Studio](https://studio.youtube.com/channel/UCXCf1wRIx53qP7kHBNGAhpw/livestreaming). A public one shows up on the Live page as **Next live**, and the Windows app can go live at that time by itself. Unlisted and private ones can't be seen.
+- **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920. `?stream=path`, `subway`, `njt`, `buses`, `taxis`, `metronorth`, `disney` or `all` picks what to show, and `&radio=on` turns the AI radio on.
 - **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
 - **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
@@ -111,6 +116,24 @@ The Monorail tab shows Walt Disney World's monorail in Florida: the Resort, Expr
 
 - **Every bus is an estimate.** Disney publishes no positions and no timetable. `js/disbus.js` sends one about every 20 minutes during park hours, on the quickest roads. Which hotels share a bus, and which use the Skyliner, boats or a walk instead, follows public descriptions and can change.
 - The stops and roads are real. `tools/wdw_buses.py` builds `data/wdb*.json` from Overture Maps extracts. Run `node tools/wdw_bays.mjs` after it: it gives every route a bay at each stop and a minute to leave, so no two buses stand or drive in the same place.
+
+## Police and fire
+
+When a railroad's alert says police or firefighters are at work, the page shows **Police active** or **Fire active**, the map gets a flag and a flashing police car or fire truck, and Hudson goes there.
+
+- **Where it comes from:** the service alerts for PATH, the subway, Metro-North and NJ Transit, or a report that more than one rider made. Nothing comes from police or fire radio.
+- **The vehicles are drawn.** Nobody shares where real ones are, so the map parks one on the street nearest the station in the alert, and the page says so.
+- With the AI radio on, Hudson goes once the dispatcher has reported it. In the stream he goes by himself, and again every eight minutes while it lasts.
+- When two stations share a name, the lines in the alert decide. If they can't, no station is named.
+- `js/active.js` finds the calls, `js/street.js` draws the cars and trucks.
+
+## NYC taxis
+
+The Taxis tab shows yellow cabs between 38 well-known places, with about what the meter would say.
+
+- **Every taxi is an example.** Taxis don't share where they are. The rides follow the quickest way over real one-way streets, with more of them at busy hours.
+- **Fares are about right, not exact.** They use the city's published rates: $3 to start, 70¢ for each fifth of a mile or minute, the surcharges, and $70 between Manhattan and JFK. Tolls and tip are left out. The rates are in `quote` in `js/cab.js`.
+- `tools/taxis.py` builds `data/cab.json` from the streets in [Overture Maps](https://overturemaps.org), which include OpenStreetMap.
 
 ## Ride wait times
 

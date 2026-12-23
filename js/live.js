@@ -1,11 +1,12 @@
 // The Live page: the YouTube stream, or the same show straight from the map. Nothing is asked of YouTube until someone presses play.
 import { CHANNEL, YOUTUBE } from './feeds.js';
-import { SHOWS, embed } from './tube.js';
+import { SHOWS, STUDIO, embed, when } from './tube.js';
 
 const $ = id => document.getElementById(id), player = $('player'), cover = $('cover'), label = $('play'), on = !!embed(YOUTUBE);
-let live = null, chose = false, from = 'map', show = SHOWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'all', playing = false;
+let live = null, next = null, chose = false, from = 'map', show = SHOWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'all', playing = false;
 
 function draw() {
+  $('next').hidden = !next || live === true; if (next) { $('nextwhen').textContent = when(next.at); $('nexttitle').textContent = next.title; $('nextlink').href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(next.id); }
   player.classList.toggle('tall', from === 'map'); $('source').hidden = !on; for (const b of $('source').children) b.setAttribute('aria-pressed', b.dataset.from === from);
   for (const b of $('shows').children) b.setAttribute('aria-pressed', from === 'map' && b.dataset.show === show);
   $('tube').href = CHANNEL; $('full').hidden = !playing; label.textContent = from === 'youtube' ? 'Watch on YouTube, right here' : 'Watch now';
@@ -23,7 +24,7 @@ $('shows').onclick = e => { const v = e.target.dataset.show; if (!v) return; fro
 const dye = () => { for (const b of $('theme').children) b.setAttribute('aria-pressed', b.dataset.theme === document.documentElement.dataset.theme); };
 $('theme').onclick = e => { const n = e.target.closest('button')?.dataset.theme; if (!n) return; document.documentElement.dataset.theme = n; try { localStorage.setItem('pathwaze-theme', n); } catch {} dye(); };
 if (location.protocol !== 'file:' && !/\/live(\.html)?$/.test(location.pathname)) document.querySelector('#rails').hidden = true; // shown somewhere without the site's addresses
-dye(); draw();
+$('studio').href = STUDIO(YOUTUBE); dye(); draw();
 // the site's own server knows whether the channel is live. If it is, that is what the page offers first
-async function ask() { if (document.hidden) return; const was = live; try { live = (await (await fetch('api/live')).json()).live; } catch { live = null; } if (live && !playing && !chose && show === 'all') from = 'youtube'; if (live !== was) draw(); }
+async function ask() { if (document.hidden) return; const was = live + (next?.id || '') + next?.at; try { const a = await (await fetch('api/live')).json(); live = a.live; next = a.next && a.next.at > Date.now() / 1000 - 3600 ? a.next : null; } catch { live = null; } if (live && !playing && !chose && show === 'all') from = 'youtube'; if (live + (next?.id || '') + next?.at !== was) draw(); }
 if (on) { ask(); setInterval(ask, 90000); document.addEventListener('visibilitychange', ask); }

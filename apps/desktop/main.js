@@ -18,7 +18,7 @@ async function answer(request) {
       const r = await net.fetch(WEB + pathname, { method: post ? 'POST' : 'GET', credentials: 'omit', signal: AbortSignal.timeout(9000), ...(post ? { headers: { 'content-type': 'application/json', 'x-device': request.headers.get('x-device') || '' }, body: await request.text() } : {}) });
       return new Response(await r.arrayBuffer(), { status: r.status, headers: { 'content-type': 'application/json' } });
     }
-    if (/^\/api\/(njt-[a-z-]+|waits)$/.test(pathname)) { // NJ Transit's feeds need a login, which only the website has. Ride wait times are shared there too
+    if (/^\/api\/(njt-[a-z-]+|waits|live)$/.test(pathname)) { // NJ Transit's feeds need a login, which only the website has. Ride wait times are shared there too
       const r = await net.fetch(WEB + pathname, { credentials: 'omit', signal: AbortSignal.timeout(20000) }); return new Response(await r.arrayBuffer(), { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'application/json' } });
     }
     if (Object.hasOwn(FEEDS, pathname)) {
@@ -41,9 +41,10 @@ function open() {
   if (size.max) win.maximize();
   win.on('close', async e => {
     if (live.live() && !closing) { e.preventDefault(); const what = await live.sure(win); if (what === 'cancel') return; if (what === 'stop') live.stop(); else live.hint(); closing = true; win.close(); return; }
+    if (live.waiting() && !live.live()) live.hint();
     const { width, height } = win.getNormalBounds(); writeFile(saved, JSON.stringify({ width, height, max: win.isMaximized() })).catch(() => {});
   });
-  win.on('closed', () => { win = null; if (!live.live() && !BrowserWindow.getAllWindows().some(w => w.isVisible())) app.quit(); });
+  win.on('closed', () => { win = null; if (!live.live() && !live.waiting() && !BrowserWindow.getAllWindows().some(w => w.isVisible())) app.quit(); });
   // links to other sites open in the usual browser
   const outside = url => { if (/^https:/.test(url)) shell.openExternal(url); };
   win.webContents.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
@@ -60,8 +61,8 @@ else {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Live', submenu: [{ label: 'Go live on YouTube…', accelerator: 'Ctrl+L', click: () => live.open() }] }, { label: 'View', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'quit' }] }]));
     live = createLive({ serve: answer, icon: join(SITE, 'icon.png'), openMap: open });
     ipcMain.on('live-open', e => { if (win && e.sender === win.webContents) live.open(); });
-    const quiet = process.argv.includes('--live'); if (!quiet || !live.auto() && !process.argv.some(a => a.startsWith('--live-to='))) open(); // started with Windows: straight to the stream, without the map
-    if (quiet || live.auto()) live.start();
+    const quiet = process.argv.includes('--live'); if (!quiet || !live.auto() && !live.waiting() && !process.argv.some(a => a.startsWith('--live-to='))) open(); // started with Windows: straight to the stream, without the map
+    if (live.auto() || quiet && !live.waiting()) live.start(); live.follow();
   });
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => { if (!live?.waiting()) app.quit(); });
 }

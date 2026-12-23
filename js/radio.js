@@ -13,7 +13,7 @@ import { HUBS } from './bus.js';
 
 const AGAIN = 600, CLEAR = 240, MOST = 8; // seconds before something is reported again, and between all-clears; how many alerts are kept on the air
 const STOPPED = /(service|trains?)\b.{0,30}\bsuspend|suspend\w*\b.{0,30}\b(service|trains?)\b/i;
-const OVER = /\b(resum\w*|restored|normal service|back to normal|on schedule|has ended|cleared)\b/i;
+export const OVER = /\b(resum\w*|restored|normal service|back to normal|on schedule|has ended|cleared)\b/i;
 export const place = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const WHAT = [[/planned|no scheduled|station notice|boarding/i, null], [/severe/i, 'severe'], [/part\w* suspend/i, 'part'], [/suspend/i, 'stop'], [/delay/i, 'delay'], [/rerout|detour/i, 'reroute'], [/skip/i, 'skip'], [/slow/i, 'slow'], [/local|express|reduced|multiple|change/i, 'change'], [/cancel/i, 'cancel']]; // what the MTA calls it, first match
 // Who talks on each channel. d and v name the dispatcher and the train, c and t start their clips' names; who and at pick the clip for a train and for a stop.
@@ -102,10 +102,10 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
     if (page !== app.page()) { page = app.page(); used = []; next = Math.min(next, t + 3); ready(); } // another railroad's page, so another channel
     const list = channels(); if (!list.length) return; const items = list.flatMap(news), due = items.find(x => t - (told.get(x.id) ?? -1e9) > AGAIN), mine = turn;
     if (due && t >= first) {
-      const fresh = !known.has(due.id), late = t - since > 60, react = fresh && (late || known.size < 3), room = app.room(); if (room < secs(due.turns) + (react ? 12 : 1)) return; working = true;
+      let extra = []; const fresh = !known.has(due.id), late = t - since > 60, react = fresh && (late || known.size < 3), room = app.room(); if (room < secs(due.turns) + (react ? 12 : 1)) return; working = true;
       try {
-        if (react && late && !due.soft) await bot.say('radio-wait'); if (turn !== mine) return; if (!await air(due)) return; told.set(due.id, now()); known.add(due.id); first = now() + 5;
-        if (react && turn === mine) { bot.mood(due.hot); for (const [i, k] of due.say.entries()) if (SAID[k] && !(await bot.say(k, SAID[due.say[i + 1]] ? null : due.say[i + 1]) && turn === mine)) break; if (turn === mine) bot.mood(false); }
+        if (react && late && !due.soft) await bot.say('radio-wait'); if (turn !== mine) return; if (!await air(due)) return; told.set(due.id, now()); known.add(due.id); if (turn === mine) extra = app.aired?.(due, react) || []; first = now() + 5;
+        if (react && turn === mine) { bot.mood(due.hot); for (const [i, k] of due.say.entries()) if (SAID[k] && !(await bot.say(k, SAID[due.say[i + 1]] ? null : due.say[i + 1]) && turn === mine)) break; for (const [k, n] of extra) if (turn !== mine || !(await bot.say(k, n))) break; if (turn === mine) bot.mood(false); }
       } finally { working = false; next = Math.max(next, now() + 6); }
       return;
     }
@@ -122,6 +122,7 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
     },
     log: [], on: () => on, channel, items: () => channels().flatMap(news), reached: () => channels().every(s => app.alerts(s)),
     tune(k) { picks[app.page()] = k; turn++; used = []; if (on) { bot.quiet(); next = now() + 1; } ready(); },
+    told: id => told.has(id), // has it been on the air?
     skip(id) { known.add(id); told.set(id, now()); }, // Hudson has just told everyone about it himself
     async start() { if (on) return; on = true; working = false; turn++; const t = now(); since = t; next = t + 3; clear = t - CLEAR + 25; first = t + 2; quiet = t; told.clear(); known.clear(); used = []; bot.show(); bot.headset(true); ready(); const mine = turn; working = true; try { for (let i = 0; bot.busy() && turn === mine && i < 50; i++) await new Promise(r => setTimeout(r, 200)); if (turn === mine && !bot.busy()) await bot.say(channels().every(s => CHANNELS[s].far) ? 'radio-fla' : channels().includes('BUS') && channels().length === 1 ? 'radio-list' : 'radio-on'); } finally { if (turn === mine) working = false; } }, // after what he was saying
     stop() { if (!on) return; on = false; turn++; working = false; bot.quiet(); bot.mood(false); bot.headset(false); app.changed(); },
