@@ -78,7 +78,7 @@ export function createSound() {
       return heard(b);
     },
     // One call on the AI radio: a click, the clips one after another, and a burst of static. Gives { late, secs }, or null when it can't be heard.
-    tuneIn(sys) { if (on && ctx) clip(sys === 'PATH' ? 'pt-copy' : 'st-copy').catch(() => {}); }, // have the voices ready
+    tuneIn(k) { if (on && ctx) clip(k).catch(() => {}); }, // have the voices ready
     async transmit(keys) {
       if (!on || !ctx || ctx.state !== 'running') return null; const turn = mine.turn; let all; try { all = await Promise.all(keys.map(k => clip(k))); } catch { return null; } if (!on || mine.turn !== turn) return null;
       const t0 = Math.max(ctx.currentTime + .05, until), end = all.reduce((t, b) => t + b.duration + .06, t0 + .12), keep = s => { s.till = end + .3; mine.push(s); s.onended = () => { const i = mine.indexOf(s); if (i >= 0) mine.splice(i, 1); }; };

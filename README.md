@@ -127,11 +127,12 @@ The voices in `data/voice.mp3` and `voice/` were made with [Kokoro](https://hugg
 
 ## AI radio
 
-Computer voices play a dispatcher and the trains, on a PATH channel and a subway channel, while Hudson listens. Turn it on in the **AI radio** card or with `R` in the stream view.
-**It isn't PATH's or the MTA's radio, and nobody from either speaks on it.** Captions and the card always say it is AI.
+Computer voices play a dispatcher and the trains, with a channel each for PATH, the subway, NJ Transit, its buses, Metro-North, the Disney Monorail and Disney's buses. Hudson listens. Turn it on in the **AI radio** card or with `R` in the stream view. A page starts on its own railroad's channel.
+**It isn't any railroad's or Disney's own radio, and nobody from them speaks on it.** Captions and the card always say it is AI.
 
 - A train calls in from where the map has it: live times when there are any, estimated ones otherwise. The dispatcher's "next train" gap comes from the same times.
 - Trouble is only reported from an official service alert, or when two people on different connections have reported it. Planned work is left out. The same thing is repeated after ten minutes at the earliest.
+- Disney publishes no alerts, so its channels only have the monorails and buses calling in, from estimated places. NJ Transit's buses call in at the big terminals and malls.
 - When something is reported, Hudson says so. He reads out PATH alerts and subway suspensions.
 - "Copy that" is only for show.
 - `js/radio.js` decides what is said, `js/calls.js` holds the words, and `js/sound.js` makes the radio sound. The voices were made with Kokoro.

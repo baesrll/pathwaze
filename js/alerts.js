@@ -13,7 +13,7 @@ export function pathAlerts(j, now = Date.now()) {
 export function metroAlerts(j, now = Date.now()) {
   const t = now / 1000, en = x => (x?.translation || []).find(y => y.language === 'en')?.text || x?.translation?.[0]?.text || '', clean = s => s.replace(/\[([\w ]+) icon\]/g, '').replace(/\[(\w+)\]/g, '$1');
   return (j.entity || []).filter(e => e.alert && (e.alert.active_period || []).some(p => (p.start || 0) <= t && (!p.end || p.end > t)))
-    .map(e => ({ title: clean(en(e.alert.header_text)), text: clean(en(e.alert.description_text)), at: ((e.alert['transit_realtime.mercury_alert'] || {}).updated_at || e.alert.active_period[0].start || 0) * 1000 })).filter(a => a.title || a.text).sort((a, b) => b.at - a.at);
+    .map(e => ({ title: clean(en(e.alert.header_text)), text: clean(en(e.alert.description_text)), kind: (e.alert['transit_realtime.mercury_alert'] || {}).alert_type || '', at: ((e.alert['transit_realtime.mercury_alert'] || {}).updated_at || e.alert.active_period[0].start || 0) * 1000 })).filter(a => a.title || a.text).sort((a, b) => b.at - a.at);
 }
 
 // Subway alerts, with the lines they are about. They write a line as [A], which the page turns into a badge.
