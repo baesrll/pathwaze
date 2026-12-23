@@ -1,7 +1,7 @@
 // The railroads' own live feeds. Browsers can't read them from another site, so on the web they come through
 // a relay (worker.js on Cloudflare, server.mjs elsewhere). The desktop and iPhone apps read them directly.
-// The website's address, where riders' reports are kept, such as 'https://pathwaze.example.workers.dev'. The apps show and send reports once it is filled in.
-export const SITE = '';
+// The website's address, where riders' reports are kept. The apps show and send reports there; leave it empty to switch that off.
+export const SITE = 'https://pathwaze.mkhakanson.workers.dev';
 export const FEEDS = {
   '/api/ridepath': 'https://www.panynj.gov/bin/portauthority/ridepath.json',
   '/api/alerts': 'https://www.panynj.gov/bin/portauthority/everbridge/incidents?status=All&department=Path',

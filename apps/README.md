@@ -46,7 +46,7 @@ Never put the `.p8` file or its contents in the repository itself.
 - **Keywords:** `subway,transit,hoboken,newark,jersey city,grand central,commuter,arrivals,tracker,schedule,new york`
 - **Privacy policy:** your website's address followed by `/privacy.html`
 - **Support:** `https://github.com/baesrll/pathwaze/issues`
-- **App privacy:** Data Not Collected. This is right while `SITE` in `js/feeds.js` is empty. Once you fill it in, riders can send reports from the app, so answer Apple's questions again using `/privacy.html`
+- **App privacy:** riders can send reports from the app, so don't answer "Data Not Collected". Answer Apple's questions using `/privacy.html`
 - **Description:**
 
   > See New York City subway, PATH and Metro-North trains move along their real tracks on one 3D map.

@@ -53,7 +53,7 @@ Riders can report what they see at a station or on a train: tap **Report** on th
 - Others tap **Still there** or **It's gone**. A report runs out by itself after 25 minutes to 4 hours, or up to four times that while people keep confirming it. It goes sooner when two people in different places say it's gone.
 - The stream and Hudson only mention reports that two people on different connections have made.
 - On Cloudflare the list is kept by the `Reports` Durable Object in `worker.js`, inside the free plan. `server.mjs` keeps it in memory. On a host that only serves files, the Report button doesn't appear.
-- The apps show reports once the website's address is filled in as `SITE` in `js/feeds.js`.
+- The apps show and send reports through the website, at the address set as `SITE` in `js/feeds.js`.
 
 Nobody checks the reports, and they don't reach the railroads or the police.
 
