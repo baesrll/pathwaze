@@ -6,6 +6,7 @@ import { reading } from './alerts.js';
 import { LINES as SAID } from './lines.js';
 import { locate, LINES } from './trains.js';
 import { about, lineClosed } from './stream.js';
+import { HUBS } from './bus.js';
 
 const AGAIN = 600, CLEAR = 240, MOST = 8; // seconds before something is reported again, and between all-clears; how many alerts are kept on the air
 const STOPPED = /(service|trains?)\b.{0,30}\bsuspend|suspend\w*\b.{0,30}\b(service|trains?)\b/i;
@@ -13,7 +14,6 @@ const OVER = /\b(resum\w*|restored|normal service|back to normal|on schedule|has
 export const place = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const WHAT = [[/planned|no scheduled|station notice|boarding/i, null], [/severe/i, 'severe'], [/part\w* suspend/i, 'part'], [/suspend/i, 'stop'], [/delay/i, 'delay'], [/rerout|detour/i, 'reroute'], [/skip/i, 'skip'], [/slow/i, 'slow'], [/local|express|reduced|multiple|change/i, 'change'], [/cancel/i, 'cancel']]; // what the MTA calls it, first match
 // Who talks on each channel. d and v name the dispatcher and the train, c and t start their clips' names; who and at pick the clip for a train and for a stop.
-const HUBS = [[/^Port Authority/, 'port-authority'], [/^Newark Penn/, 'newark-penn-station'], [/^Journal Square/, 'journal-square'], [/^Hoboken Terminal/, 'hoboken-terminal'], [/^Irvington Bus/, 'irvington-bus-terminal'], [/^Hackensack Bus/, 'hackensack-bus-terminal'], [/^Livingston Mall/, 'livingston-mall'], [/^Willowbrook Mall/, 'willowbrook-mall'], [/^Newport Centre/, 'newport-centre-mall'], [/^Secaucus Junction/, 'secaucus-junction'], [/^Jersey Gardens/, 'jersey-gardens'], [/^Ivy Hill Loop/, 'ivy-hill-loop'], [/^Branch Brook Park/, 'branch-brook-park'], [/^Broadway Bus/, 'broadway-bus-terminal']];
 const LIGHT = ['NJ_HBLR', 'NJ_NLR', 'NJ_RVLN'], way = x => x.path.split(':')[1];
 export const CHANNELS = {
   PATH: { tab: 'PATH', d: 'PATH control', v: 'PATH train', c: 'pc', t: 'pt', who: (x, end) => 'pt-to-' + end, at: k => k, like: (o, x) => way(o) === way(x) },

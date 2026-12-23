@@ -77,7 +77,7 @@ Nobody checks the reports, and they don't reach the railroads or the police.
 
 ## Streaming
 
-**Start stream view** opens a full-screen view for going live. Hudson tours every railroad: PATH, the subway, NJ Transit, Metro-North, then Disney's monorails, buses and sights, and round again. Each stop is one train, for about 45 seconds, and always on the line that has waited longest for a visit. PATH stations and the whole map come in between.
+**Start stream view** opens a full-screen view for going live. Hudson tours every railroad: PATH, the subway, NJ Transit's trains and buses, Metro-North, then Disney's monorails, buses and sights, and round again. Each stop is one train, for about 45 seconds, and always on the line that has waited longest for a visit. PATH stations and the whole map come in between.
 A strip on the card shows where the tour is. Disney is left out at night, when it doesn't run. To stay with one railroad, press `M`.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
@@ -85,6 +85,7 @@ On a tall screen the bottom part stays clear for a chat. Move the mouse or tap t
 - **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
 - **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
+- **NJ buses only:** Hudson rides NJ Transit's buses, a different route each time, and prefers streets with 3D buildings. He says the route, counts the buses and calls the big terminals and malls. Buses follow the timetable and say "Scheduled" unless live positions are coming in.
 - **Disney only:** Hudson rides the monorails and the buses, stops at sights such as the castle and Spaceship Earth, and reads out the longest and shortest ride waits. Add `?stream=disney` to the address to start there.
 - **Stations:** between trains, the stream visits a PATH station: first the street, then the platforms.
 - **Fun facts:** a new one every ten minutes, at 1:00, 1:10, 1:20 and so on. The normal page shows the same one.

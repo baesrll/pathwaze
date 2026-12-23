@@ -6,6 +6,8 @@ import { nearest, applyReport } from './njt.js';
 
 const COLORS = ['#1f5fc4', '#b3372e', '#0b7a5b', '#8a3fa0', '#b8540d', '#16718f', '#a22c69', '#4a7019', '#5b4fc0', '#8a5a14'];
 
+export const HUBS = [[/^Port Authority/, 'port-authority'], [/^Newark Penn/, 'newark-penn-station'], [/^Journal Square/, 'journal-square'], [/^Hoboken Terminal/, 'hoboken-terminal'], [/^Irvington Bus/, 'irvington-bus-terminal'], [/^Hackensack Bus/, 'hackensack-bus-terminal'], [/^Livingston Mall/, 'livingston-mall'], [/^Willowbrook Mall/, 'willowbrook-mall'], [/^Newport Centre/, 'newport-centre-mall'], [/^Secaucus Junction/, 'secaucus-junction'], [/^Jersey Gardens/, 'jersey-gardens'], [/^Ivy Hill Loop/, 'ivy-hill-loop'], [/^Branch Brook Park/, 'branch-brook-park'], [/^Broadway Bus/, 'broadway-bus-terminal']]; // the big stops that Hudson and the AI radio can say
+
 export function njBuses(net, { days, runs, sets, trips, ids }) {
   net.routes.forEach((r, i) => (LINES['B_' + r] ||= { name: 'Route ' + r, short: r, badge: r, colors: [COLORS[i % COLORS.length]], on: '#fff', sys: 'BUS', cars: 1 }));
   LINES.B_ALL ||= { name: 'NJ Transit buses', short: '', colors: ['#7c86a8'], sys: 'ROADS', cars: 1 };

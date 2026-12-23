@@ -73,13 +73,14 @@ export function createScene(canvas, net, city) {
   });
   const town = new THREE.Group(); world.add(town);
   const inside = ([x, y], p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i].y > y) !== (p[j].y > y) && x < (p[j].x - p[i].x) * (y - p[i].y) / (p[j].y - p[i].y) + p[i].x) c = !c; return c; };
+  const blocks = new Map(), block = (x, y) => Math.floor(x / 150) + ',' + Math.floor(y / 150); // how many buildings stand in each 150 metre square
   function addBuildings(B, k, gone = [], home = town) { // k: units per half metre. gone: points whose buildings are left out
     const vert = [], mid = [], idx = []; let fx = 0, fy = 0, d = 0, reach = 0;
     for (let b = 0; b < B.n.length; b++) {
       fx += B.first[b * 2] * k; fy += B.first[b * 2 + 1] * k; reach = Math.max(reach, Math.hypot(fx, fy));
       const p = [new THREE.Vector2(fx, fy)];
       for (let i = 1; i < B.n[b]; i++) { const q = p[i - 1]; p.push(new THREE.Vector2(q.x + B.d[d++] * k, q.y + B.d[d++] * k)); }
-      if (gone.some(g => inside(g, p))) continue;
+      if (gone.some(g => inside(g, p))) continue; if (home === town) { const c = block((B.at?.[0] || 0) + fx, (B.at?.[1] || 0) + fy); blocks.set(c, (blocks.get(c) || 0) + 1); }
       const h = B.h[b] * 2, top = vert.length / 4, mx = p.reduce((s, q) => s + q.x, 0) / p.length, my = -p.reduce((s, q) => s + q.y, 0) / p.length; for (let i = 0; i < p.length * 5; i++) mid.push(mx, my);
       for (const q of p) vert.push(q.x, h, -q.y, 1000);
       for (const f of THREE.ShapeUtils.triangulateShape(p, [])) idx.push(top + f[0], top + f[1], top + f[2]);
@@ -158,7 +159,7 @@ export function createScene(canvas, net, city) {
   const rest = () => new Promise(f => setTimeout(f, 0)); // keep the map moving while this loads
   async function addTown(buildings, k) { for (const b of buildings) { addBuildings(b, k); if (town.children.length % 12 === 0) await rest(); } }
   const roads = {}; let picked = null, one = 'ALL'; // the buses, once loaded, a route someone picked, and the railroad to draw
-  const FLORIDA = new Set(['WDW', 'DIB']), drawn = sys => (one === 'ALL' ? sys !== 'BUS' : one === 'FLA' ? FLORIDA.has(sys) : sys === one); // all of them, without the buses, both of Disney's, or only one
+  const FLORIDA = new Set(['WDW', 'DIB']), drawn = sys => (one === 'ALL' ? sys !== 'BUS' : one === 'NY' ? !FLORIDA.has(sys) : one === 'FLA' ? FLORIDA.has(sys) : sys === one); // all of New York without the buses, or with them, both of Disney's, or only one
   const systems = []; // their stations: { keys, ink, face, K }
   function ribbon(group, K, more) { // one mesh for these pieces of track, with its edge and glow
     const v = [], r = [], ix = [], color = { value: C(LINES[group[0].l].colors[0]) };
@@ -296,6 +297,7 @@ export function createScene(canvas, net, city) {
     // At Hoboken a train pulls in, then backs out: keep all its cars on one side of the turn.
     fold(t, len) { const turn = t.line === 'JSQ_33_HOB' && reversal(t.path); const S = !turn ? t.s : t.s <= turn ? Math.min(t.s, turn - 22 - len / 2) : Math.max(t.s, turn + 22 + len / 2), e = paths[t.path].s.at(-1); return len < e / 2 ? Math.max(len / 2, Math.min(e - len / 2, S)) : S; }, // the whole train stays on the track at either end
     lighter() { sharp = 1; api.resize(); },
+    built(x, y) { let n = 0; for (const i of [-150, 0, 150]) for (const j of [-150, 0, 150]) n += blocks.get(block(x + i, y + j)) || 0; return n; }, // buildings around a point
     paths, view, goal, stops, addLand, addTown, addRailroad, addResort, addBusLand, models, away: () => florida.visible,
     theme(name) {
       pal = PALS[name]; for (const k in tint) tint[k].value.copy(C(pal[k]));
@@ -309,7 +311,7 @@ export function createScene(canvas, net, city) {
       const R = roads[line?.slice(0, 2)], sys = LINES[line]?.sys; if (R && !ribbons.some(r => r.lines.includes(line))) ribbon(R.solo(line), { ...STYLES[sys], side: 0, fill: 1, casing: 1.4, order: -5.5 }, { sys, solo: true, away: FLORIDA.has(sys) }); // a bus route is drawn once someone picks it
       for (const r of ribbons) { r.off = r.solo && !r.lines.includes(line); for (const m of r.ms) m.material.uniforms.uA.value = !line || r.lines.includes(line) ? 1 : .12; }
     },
-    only(sys) { one = sys; }, // draw one railroad's tracks and stations, or ALL
+    only(sys) { one = sys; }, // draw one railroad's tracks and stations, or ALL, NY or FLA
     mark(q) { // pulsing ring under the tracked train
       halo.visible = glow.visible = !!q && view.dist > 700; if (!q) return; // up close the train speaks for itself
       const base = Math.max(75, view.dist * .032), k = q.t % 2 / 2; for (const m of [halo, glow]) m.position.set(q.x, q.h, q.z);
