@@ -60,7 +60,10 @@ export function createLive({ serve, icon, openMap }) {
     if (stage && !stage.isDestroyed()) return;
     const s = session.fromPartition('live'); if (!s.protocol.isProtocolHandled('pathwaze')) s.protocol.handle('pathwaze', serve); s.setPermissionRequestHandler((_, p, done) => done(p === 'screen-wake-lock'));
     stage = new BrowserWindow({ width: w, height: h, useContentSize: true, frame: false, resizable: false, show: false, skipTaskbar: true, title: 'Pathwaze stream', icon, webPreferences: { session: s, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required', spellcheck: false } });
-    const it = stage; it.webContents.setAudioMuted(true); // heard on YouTube, not in the room
+    // Windows won't make a window larger than the screen. Then it gets as large as fits in the same shape, and the page is laid out in full and drawn smaller
+    const it = stage; it.setMinimumSize(1, 1); it.setMaximumSize(9999, 9999); it.setContentSize(w, h); let [gw, gh] = it.getContentSize(); const fit = Math.min(1, gw / w, gh / h);
+    if (fit < 1) { const sw = Math.floor(w * fit), sh = Math.floor(h * fit); it.setContentSize(sw, sh); it.webContents.on('did-finish-load', () => it.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: w, height: h }, viewPosition: { x: 0, y: 0 }, viewSize: { width: w, height: h }, deviceScaleFactor: 0, scale: fit })); console.log(`live: the screen is small, so the page is drawn at ${sw}x${sh}`); }
+    it.webContents.setAudioMuted(true); // heard on YouTube, not in the room
     it.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); it.webContents.on('will-navigate', e => e.preventDefault());
     it.webContents.on('render-process-gone', () => { if (stage === it) { closeStage(); if (wanted) again('The stream page stopped'); } });
     await it.loadURL(`pathwaze://app/index.html?stream=${set.show}&radio=${set.radio ? 'on' : 'off'}`);
@@ -86,7 +89,7 @@ export function createLive({ serve, icon, openMap }) {
     } catch (e) { if (wanted) again(e.message); }
   }
   function halt() { const p = ff; ff = null; inStudio('halt()').catch(() => {}); if (p) { p.stdin.end(); setTimeout(() => p.kill(), 4000).unref(); p.once('close', () => p.killed); } }
-  const reason = s => /resolve|unreachable|timed out|-138|network/i.test(s) ? 'No internet connection' : tries >= 3 ? 'YouTube isn’t taking the stream. Check the key, and that live streaming is turned on for your channel' : 'The connection dropped';
+  const reason = s => /resolve|unreachable|timed out|network|-138\b|-100(50|51|60|65)\b|-1100[1-4]\b/i.test(s) ? 'No internet connection' : tries >= 3 ? 'YouTube isn’t taking the stream. Check the key, and that live streaming is turned on for your channel' : 'The connection dropped';
   function again(why) {
     halt(); if (!wanted) return; clearTimeout(timer); tries++; note = /^The |^Your /.test(why) ? why : reason(why); console.log('live: ' + String(why).replaceAll(key || '\0', '(key)').trim().slice(0, 300)); // the key stays out of the log
     to('again'); timer = setTimeout(begin, wait(tries) * 1000);

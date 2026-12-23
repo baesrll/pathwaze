@@ -30,6 +30,8 @@ jobs:
           node test.mjs $exe.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node livetest.mjs $exe.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:SHAPE = 'tall'; $env:LONG = '8'; node livetest.mjs $exe.FullName
           exit $LASTEXITCODE
       - name: Put it in the draft release for this version
         shell: bash
