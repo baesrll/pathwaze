@@ -2,6 +2,7 @@
 // It relays the railroads' live feeds, which browsers can't read directly, reads service alerts aloud, and keeps riders' reports.
 import { BINARY, FEEDS, gather } from './js/feeds.js';
 import { Board, device, network, scramble } from './js/reports.js';
+import { NjtRelay, ASK as NJT } from './relay.js';
 import { pathAlerts, metroAlerts, subwayAlerts, reading, spoken, nameOf } from './js/alerts.js';
 
 const get = async url => { const r = await fetch(url, { cf: { cacheTtl: 10, cacheEverything: true } }); if (!r.ok) throw new Error('feed answered ' + r.status); return r; };
@@ -27,6 +28,14 @@ async function reports(request, env) {
   } catch (e) { console.warn(e.message); seen = null; return json({}, 502); }
 }
 
+// NJ Transit, through the one copy that holds the sign-in. Each answer is shared for a few seconds between everyone this copy of the worker serves.
+const njtKept = {};
+async function njt(kind, env) {
+  const k = njtKept[kind]; if (k && Date.now() - k.at < 8000) return (await k.answer).clone();
+  const answer = env.NJT.get(env.NJT.idFromName('feed')).fetch('https://njt/' + kind).then(async r => new Response(await r.arrayBuffer(), r));
+  njtKept[kind] = { at: Date.now(), answer }; answer.catch(() => delete njtKept[kind]); return (await answer).clone();
+}
+
 export default {
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
@@ -36,6 +45,8 @@ export default {
       catch (e) { console.warn(e.message); return new Response('Voice unavailable', { status: 502 }); }
     }
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
+    const nj = /^\/api\/njt-([a-z-]+)$/.exec(pathname)?.[1];
+    if (nj) { if (!env.NJT || !Object.hasOwn(NJT, nj)) return new Response('Not found', { status: 404 }); try { return await njt(nj, env); } catch (e) { console.warn(e.message); return new Response('Feed unavailable', { status: 502 }); } }
     if (!Object.hasOwn(FEEDS, pathname)) return new Response('Not found', { status: 404 });
     try {
       const r = await relay(pathname);
@@ -85,5 +96,14 @@ export class Reports {
     }
     const list = this.board.see(t); if (a.changed) this.kept = list.length; else if (list.length !== this.kept) { this.kept = list.length; await this.store.put('list', this.board.list); } // reports that have run out are erased here too
     return Response.json({ status: a.status, id: a.id, now: Math.round(t), list });
+  }
+}
+
+// One shared copy, so NJ Transit sees one sign-in and one request at a time however many people are watching.
+export class NjTransit {
+  constructor(ctx, env) { this.relay = new NjtRelay(env, ctx.storage); }
+  async fetch(request) {
+    const { status, body } = await this.relay.get(new URL(request.url).pathname.slice(1)), raw = body instanceof Uint8Array;
+    return new Response(raw ? body : JSON.stringify(body), { status, headers: { 'content-type': raw ? 'application/x-protobuf' : 'application/json', 'cache-control': 'no-store' } });
   }
 }
