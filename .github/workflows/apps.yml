@@ -28,6 +28,8 @@ jobs:
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Pathwaze.exe | Select-Object -First 1
           if (-not $exe) { throw 'Pathwaze did not install' }
           node test.mjs $exe.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node livetest.mjs $exe.FullName
           exit $LASTEXITCODE
       - name: Put it in the draft release for this version
         shell: bash
@@ -40,7 +42,7 @@ jobs:
           gh release upload "$tag" dist/Pathwaze-Setup-*.exe --clobber
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: windows-screenshot, path: apps/desktop/dist/screenshot.png }
+        with: { name: windows-screenshot, path: "apps/desktop/dist/*.png" }
   iphone:
     name: iPhone test build
     runs-on: macos-26

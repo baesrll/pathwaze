@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; media-src 'self' blob: mediastream:">
+<title>Pathwaze: go live on YouTube</title>
+<link rel="stylesheet" href="studio.css">
+<header><h1>Live on YouTube</h1><p id="state" role="status"></p></header>
+<main>
+  <section id="screen" hidden><video id="preview" muted autoplay playsinline></video></section>
+  <p id="note" hidden></p>
+  <section id="keybox">
+    <h2>Stream key</h2>
+    <form id="keyform">
+      <label for="key">Paste the key from YouTube Studio</label>
+      <div class="pair"><input id="key" type="password" autocomplete="off" spellcheck="false"><button>Save</button></div>
+      <p id="keyerr" role="alert" hidden>That doesn’t look like a stream key. It’s letters and numbers with dashes, like abcd-1234-efgh-5678-ijkl</p>
+    </form>
+    <p id="keyok" hidden><span></span> <button class="link" id="forget">Remove it</button></p>
+    <details><summary>Where do I find it?</summary>
+      <ol>
+        <li>Open <a href="https://studio.youtube.com" target="_blank">YouTube Studio</a>. Choose Create, then Go live. The first time, YouTube can take up to 24 hours to turn it on.</li>
+        <li>Open the Stream tab. Fill in the title and who can watch. Choose Private for a first try.</li>
+        <li>Turn on Auto-start, so the stream begins by itself.</li>
+        <li>Copy the stream key and paste it here. Never show it to anyone, because it lets them stream to your channel.</li>
+      </ol>
+    </details>
+  </section>
+  <form id="set">
+    <h2>What to show</h2>
+    <label>Railroads<select name="show"><option value="all">Everything</option><option value="path">PATH</option><option value="subway">NYC subway</option><option value="njt">NJ Transit trains</option><option value="buses">NJ Transit buses</option><option value="metronorth">Metro-North</option><option value="disney">Walt Disney World</option></select></label>
+    <label>Shape<select name="shape"><option value="wide">Wide, for computers and TVs</option><option value="tall">Tall, for phones</option></select></label>
+    <label>Quality<select name="quality"><option value="720">720p, for most PCs</option><option value="1080">1080p, for fast PCs and internet</option></select></label>
+    <label class="tick"><input type="checkbox" name="radio">AI radio, with Hudson listening in</label>
+    <p id="fixed" hidden>Stop the stream to change these.</p>
+    <h2>By itself</h2>
+    <label class="tick"><input type="checkbox" name="auto">Go live whenever Pathwaze opens</label>
+    <label class="tick"><input type="checkbox" name="boot">Also start with Windows</label>
+  </form>
+</main>
+<footer><button id="go"></button><p>Sent with <a href="https://ffmpeg.org" target="_blank">FFmpeg</a>, under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank">GPL</a>.</p></footer>
+<script type="module" src="studio.js"></script>
+</html>

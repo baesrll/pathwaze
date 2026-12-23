@@ -1,9 +1,10 @@
 // Pathwaze for Windows: the website's files in their own window, reading the railroads' live feeds directly.
-import { app, BrowserWindow, Menu, net, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, net, protocol, session, shell } from 'electron';
 import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
 import { FEEDS, SITE as WEB, gather } from './site/js/feeds.js';
+import { createLive } from './live.js';
 
 const SITE = join(import.meta.dirname, 'site'), HOME = 'pathwaze://app/index.html';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
@@ -31,13 +32,18 @@ async function answer(request) {
   } catch { return new Response('Not available', { status: Object.hasOwn(FEEDS, pathname) ? 502 : 404 }); }
 }
 
-let win;
+let win, live, closing = false;
 function open() {
+  if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; } closing = false;
   const saved = join(app.getPath('userData'), 'window.json'); let size = {};
   try { const s = JSON.parse(readFileSync(saved)); if (s.width >= 380 && s.height >= 560) size = s; } catch { /* first run */ }
-  win = new BrowserWindow({ width: size.width || 1280, height: size.height || 820, minWidth: 380, minHeight: 560, title: 'Pathwaze', backgroundColor: '#f4f3ef', autoHideMenuBar: true, icon: join(SITE, 'icon.png'), webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
+  win = new BrowserWindow({ width: size.width || 1280, height: size.height || 820, minWidth: 380, minHeight: 560, title: 'Pathwaze', backgroundColor: '#f4f3ef', autoHideMenuBar: true, icon: join(SITE, 'icon.png'), webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
   if (size.max) win.maximize();
-  win.on('close', () => { const { width, height } = win.getNormalBounds(); writeFile(saved, JSON.stringify({ width, height, max: win.isMaximized() })).catch(() => {}); });
+  win.on('close', async e => {
+    if (live.live() && !closing) { e.preventDefault(); const what = await live.sure(win); if (what === 'cancel') return; if (what === 'stop') live.stop(); else live.hint(); closing = true; win.close(); return; }
+    const { width, height } = win.getNormalBounds(); writeFile(saved, JSON.stringify({ width, height, max: win.isMaximized() })).catch(() => {});
+  });
+  win.on('closed', () => { win = null; if (!live.live() && !BrowserWindow.getAllWindows().some(w => w.isVisible())) app.quit(); });
   // links to other sites open in the usual browser
   const outside = url => { if (/^https:/.test(url)) shell.openExternal(url); };
   win.webContents.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
@@ -47,12 +53,15 @@ function open() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on('second-instance', () => app.isReady() && live && open());
   app.whenReady().then(() => {
     protocol.handle('pathwaze', answer);
     session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(['geolocation', 'fullscreen', 'screen-wake-lock'].includes(permission)));
-    Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'View', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'quit' }] }]));
-    open();
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Live', submenu: [{ label: 'Go live on YouTube…', accelerator: 'Ctrl+L', click: () => live.open() }] }, { label: 'View', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'quit' }] }]));
+    live = createLive({ serve: answer, icon: join(SITE, 'icon.png'), openMap: open });
+    ipcMain.on('live-open', e => { if (win && e.sender === win.webContents) live.open(); });
+    const quiet = process.argv.includes('--live'); if (!quiet || !live.auto() && !process.argv.some(a => a.startsWith('--live-to='))) open(); // started with Windows: straight to the stream, without the map
+    if (quiet || live.auto()) live.start();
   });
   app.on('window-all-closed', () => app.quit());
 }

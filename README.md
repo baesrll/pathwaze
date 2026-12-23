@@ -81,12 +81,13 @@ Nobody checks the reports, and they don't reach the railroads or the police.
 A strip on the card shows where the tour is. Disney is left out at night, when it doesn't run. To stay with one railroad, press `M`.
 On a tall screen the bottom part stays clear for a chat. Move the mouse or tap to bring up the buttons.
 
-- **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920.
+- **YouTube, by itself:** the Windows app can send the stream straight to a YouTube channel and connect again when it drops. See [apps/README.md](apps/README.md#live-on-youtube).
+- **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920. `?stream=path`, `subway`, `njt`, `buses`, `metronorth`, `disney` or `all` picks what to show, and `&radio=on` turns the AI radio on.
 - **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
 - **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
 - **NJ buses only:** Hudson rides NJ Transit's buses, a different route each time, and prefers streets with 3D buildings. He says the route, counts the buses and calls the big terminals and malls. Buses follow the timetable and say "Scheduled" unless live positions are coming in.
-- **Disney only:** Hudson rides the monorails and the buses, stops at sights such as the castle and Spaceship Earth, and reads out the longest and shortest ride waits. Add `?stream=disney` to the address to start there.
+- **Disney only:** Hudson rides the monorails and the buses, stops at the 47 landmarks in the four parks, and reads out the longest and shortest ride waits. Add `?stream=disney` to the address to start there.
 - **Stations:** between trains, the stream visits a PATH station: first the street, then the platforms.
 - **Fun facts:** a new one every ten minutes, at 1:00, 1:10, 1:20 and so on. The normal page shows the same one.
 
@@ -99,7 +100,8 @@ The Monorail tab shows Walt Disney World's monorail in Florida: the Resort, Expr
 - **See one today?** lets people at the resort tap the color of each train they see. One tap for each device counts. A train seen today is always on the map, and one seen in the last week is likelier in the prediction. The log keeps eight days and sits with the rider reports (`REPORTS`).
 - Each train wears one of the real trains' twelve colors. Which train is on which line is a guess.
 - The resort sits at its own spot on the map plane, far from New York (`PLACE` in `js/monorail.js`), not where Florida really is.
-- `js/resort.js` draws the beams, stations and simplified landmarks. No Disney logos, characters or artwork are used, and Pathwaze is not affiliated with Disney.
+- **Landmarks in 3D:** 47 of them, across Magic Kingdom, EPCOT, Hollywood Studios and Animal Kingdom. Pick one on either Disney page to fly around it. They are simplified shapes, not exact copies.
+- `js/resort.js` draws the beams and stations, and `js/parks.js` the landmarks. `tools/wdw_parks.py` builds `data/wdw-parks.json`, the real coaster and train tracks. No Disney logos, characters or artwork are used, and Pathwaze is not affiliated with Disney.
 - `tools/wdw.py` builds `data/wdw.json` and `data/wdw-buildings.json` from Overture Maps extracts (release 2026-12-16.0, which includes OpenStreetMap data, ODbL).
 
 ## Disney Buses
@@ -133,8 +135,9 @@ Computer voices play a dispatcher and the trains, with a channel each for PATH, 
 
 - A train calls in from where the map has it: live times when there are any, estimated ones otherwise. The dispatcher's "next train" gap comes from the same times.
 - Trouble is only reported from an official service alert, or when two people on different connections have reported it. Planned work is left out. The same thing is repeated after ten minutes at the earliest.
-- Disney publishes no alerts, so its channels only have the monorails and buses calling in, from estimated places. NJ Transit's buses call in at the big terminals and malls.
-- When something is reported, Hudson says so. He reads out PATH alerts and subway suspensions.
+- The dispatcher also gives the reason, the place, the direction, how long to expect and what to do, when the alert says so. The AI radio card and the alerts page show the same in short. `js/why.js` finds it in the alert's own words and leaves out what isn't there.
+- Disney publishes no alerts. Its channels have the monorails and buses calling in from estimated places, and the posted ride waits: the longest line in each park, and big rides that closed or opened again in the last 20 minutes. NJ Transit's buses call in at the big terminals and malls.
+- When something is reported, Hudson says so, reads the alert out, and explains what the reason means, how much extra time to plan and what else to take. At Disney he names the ride and the wait.
 - "Copy that" is only for show.
 - `js/radio.js` decides what is said, `js/calls.js` holds the words, and `js/sound.js` makes the radio sound. The voices were made with Kokoro.
 

@@ -16,6 +16,20 @@ Removing that message takes a code-signing certificate.
 
 To run it from the source, with Node 22 or later: `cd apps/desktop && npm ci && npm start`
 
+### Live on YouTube
+
+Open **Live**, then **Go live on YouTube**, or press `Ctrl+L`. Paste the stream key from [YouTube Studio](https://studio.youtube.com) once and choose **Go live**.
+
+- It shows everything or one railroad, wide or tall, in 720p or 1080p, with or without the AI radio.
+- When the internet or YouTube drops the stream, it connects again: after 3 seconds, then a little later each time, up to once a minute. It never gives up until you stop it.
+- **Go live whenever Pathwaze opens** and **Also start with Windows** make it run without anyone there. The PC is kept awake while live.
+- You can close the map and the Live window. The icon by the clock brings them back or stops the stream.
+- YouTube decides the title and who can watch. In YouTube Studio, turn on **Auto-start** so the broadcast begins when the video arrives. The first time, YouTube can take up to 24 hours to turn live streaming on for a channel.
+- The key is saved on that PC only, encrypted for that Windows account. It is never shown again or written to a log. Never put a key in this repository.
+
+`desktop/live.js` runs it: a window nobody sees shows the stream view, the Live window records it, and [FFmpeg](https://ffmpeg.org) sends it over an encrypted connection. Only that page is recorded, never the screen. FFmpeg is a separate program under the GPL 3, from [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static), and its license and where its source is are installed next to it.
+`npm run test:live` sends a stream to the same computer instead, cuts the line and checks that it comes back.
+
 ## iPhone and iPad
 
 Sending the app to Apple needs an account that only you can open.
