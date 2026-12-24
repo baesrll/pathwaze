@@ -49,7 +49,7 @@ export function createHost(app, bot) { // see main.js for what it is given
   const real = list => list && list.every(x => LINES[x[0]]) ? list : null; // a number too big for any line is left unsaid
   const length = list => list.reduce((s, [k, n]) => s + LINES[k][1] + (n?.length ? n.length / 13 + 3 : 1), 0);
 
-  const both = (list, o) => (app.penny?.() ? duet(list, { secs: k => LINES[k][1], now: now(), ...o }) : list), left = l => app.room() - .5 - length(l); // with what Penny says to him
+  const both = (list, o) => (app.mom?.() ? duet(list, { secs: k => LINES[k][1], now: now(), ...o }) : list), left = l => app.room() - .5 - length(l); // with what his mom says to him
   const OF = { PATH: ['count', 'soon', 'go', 'busy', 'alert'], MN: ['metro', 'mgo', 'mbusy', 'metroAlert'], SUB: ['sub', 'subAlert'], NJT: ['njt'], BUS: ['bus'], TAXI: ['cab'], WDW: ['mono', 'monoEst', 'dis', 'disEst', 'sky', 'skyHigh', 'rides'] }, off = k => { const o = app.far() ? 'WDW' : app.only?.(); if (o === 'WDW' && k === 'away') return false; return !!OF[o] && Object.keys(OF).some(s => s !== o && OF[s].includes(k)); }; // when the stream shows one railroad only
   function news(t) { // things that just happened come first
     const tr = !wide && app.ride(), l = tr?.sys || app.far() ? live : app.live(); if (live !== null && l !== live) { live = l; return [[l ? 'back' : 'est']]; } if (!tr?.sys && !app.far() && live === null && last.hi && t - last.hi > 5) { live = l; return [[l ? 'live' : 'est']]; }

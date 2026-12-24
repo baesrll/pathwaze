@@ -1,34 +1,34 @@
-// Hudson and Penny side by side: what she asks him before he tells something, and what she says about it afterwards. She never tells news herself.
-// Lines that start with pen- are hers and pal- his; the clips are in voice/. An answer comes right after the line before it.
+// Hudson and his mom side by side: what she asks him before he tells something, and what she says about it afterwards. She never tells news herself.
+// Lines that start with mom- are hers and pal- his; the clips are in voice/. An answer comes right after the line before it.
 const TALK = { // what he talks about: [the lines it starts with, what she asks, what she says after it]
-  hi: [/^hi-/, [], [['pen-r-hello'], ['pen-r-hello2']]],
-  count: [/^run-/, ['pen-q-count', 'pen-q-count2'], [['pen-r-count'], ['pen-r-count2', 'pal-r-count2']]],
-  soon: [/^soon-/, ['pen-q-soon'], [['pen-r-soon']]],
-  go: [/^go-/, ['pen-q-go'], [['pen-r-go']]],
-  busy: [/^busy-/, ['pen-q-busy'], []],
-  away: [/^min-/, ['pen-q-away', 'pen-q-away2'], [['pen-r-away', 'pal-r-away']]],
-  fine: [/^ok$/, ['pen-q-alert'], [['pen-r-fine']]],
-  alert: [/^(mn|s)?alert$/, ['pen-q-alert', 'pen-q-alert2'], [['pen-r-alert']]],
-  metro: [/^(mn-|mgo-|mbusy-)/, ['pen-q-metro'], [['pen-r-metro']]],
-  sub: [/^sub-\d/, ['pen-q-sub'], [['pen-r-sub']]],
-  bus: [/^bus-\d/, ['pen-q-bus'], [['pen-r-bus']]],
-  cab: [/^cab-way$/, [], [['pen-r-cab', 'pal-r-cab']]],
-  mono: [/^mono-(now|shut)$/, ['pen-q-mono'], [['pen-r-mono', 'pal-r-mono']]],
-  dis: [/^dis-now$/, ['pen-q-dis'], [['pen-r-dis']]],
-  sky: [/^sky-(now|high)$/, ['pen-q-sky'], [['pen-r-sky', 'pal-r-sky']]],
-  rides: [/^(crowd-[MEHA]|dig-)/, ['pen-q-rides'], [['pen-r-rides']]],
-  hours: [/^hrs-/, ['pen-q-hours'], [['pen-r-hours']]],
-  dawn: [/^dawn-hi0?$/, ['pen-q-dawn'], []],
-  down: [/^mbstop-/, [], [['pen-r-bn', 'pal-r-bn'], ['pen-r-down'], ['pen-r-bn2']]],
-  shut: [/^rd-(hello|new)$/, [], [['pen-r-rd'], ['pen-r-rd2', 'pal-r-rd2']]],
-  cops: [/^cop-(hello|new)$/, ['pen-q-cops'], [['pen-r-cops']]],
-  fact: [/^fun$/, ['pen-q-fact'], [['pen-r-fact'], ['pen-r-fact2', 'pal-r-fact2']]],
-  nova: [/^nova-ride/, [], [['pen-r-nova'], ['pen-r-nova2', 'pal-r-nova2']]],
-  delay: [/^delay-min/, [], [['pen-r-delay'], ['pen-r-delay2', 'pal-r-delay2']]],
-  merry: [/^merry-/, [], [['pen-r-merry'], ['pen-r-merry2']]],
-  ride: [/^(ride|sride|disto|skyto|busride)-/, [], [['pen-r-ride']]],
+  hi: [/^hi-/, [], [['mom-r-hello'], ['mom-r-hello2']]],
+  count: [/^run-/, ['mom-q-count', 'mom-q-count2'], [['mom-r-count'], ['mom-r-count2', 'pal-r-count2']]],
+  soon: [/^soon-/, ['mom-q-soon'], [['mom-r-soon']]],
+  go: [/^go-/, ['mom-q-go'], [['mom-r-go']]],
+  busy: [/^busy-/, ['mom-q-busy'], []],
+  away: [/^min-/, ['mom-q-away', 'mom-q-away2'], [['mom-r-away', 'pal-r-away']]],
+  fine: [/^ok$/, ['mom-q-alert'], [['mom-r-fine']]],
+  alert: [/^(mn|s)?alert$/, ['mom-q-alert', 'mom-q-alert2'], [['mom-r-alert']]],
+  metro: [/^(mn-|mgo-|mbusy-)/, ['mom-q-metro'], [['mom-r-metro']]],
+  sub: [/^sub-\d/, ['mom-q-sub'], [['mom-r-sub']]],
+  bus: [/^bus-\d/, ['mom-q-bus'], [['mom-r-bus']]],
+  cab: [/^cab-way$/, [], [['mom-r-cab', 'pal-r-cab']]],
+  mono: [/^mono-(now|shut)$/, ['mom-q-mono'], [['mom-r-mono', 'pal-r-mono']]],
+  dis: [/^dis-now$/, ['mom-q-dis'], [['mom-r-dis']]],
+  sky: [/^sky-(now|high)$/, ['mom-q-sky'], [['mom-r-sky', 'pal-r-sky']]],
+  rides: [/^(crowd-[MEHA]|dig-)/, ['mom-q-rides'], [['mom-r-rides']]],
+  hours: [/^hrs-/, ['mom-q-hours'], [['mom-r-hours']]],
+  dawn: [/^dawn-hi0?$/, ['mom-q-dawn'], []],
+  down: [/^mbstop-/, [], [['mom-r-bn', 'pal-r-bn'], ['mom-r-down'], ['mom-r-bn2']]],
+  shut: [/^rd-(hello|new)$/, [], [['mom-r-rd'], ['mom-r-rd2', 'pal-r-rd2']]],
+  cops: [/^cop-(hello|new)$/, ['mom-q-cops'], [['mom-r-cops']]],
+  fact: [/^fun$/, ['mom-q-fact'], [['mom-r-fact'], ['mom-r-fact2', 'pal-r-fact2']]],
+  nova: [/^nova-ride/, [], [['mom-r-nova'], ['mom-r-nova2', 'pal-r-nova2']]],
+  delay: [/^delay-min/, [], [['mom-r-delay'], ['mom-r-delay2', 'pal-r-delay2']]],
+  merry: [/^merry-/, [], [['mom-r-merry'], ['mom-r-merry2']]],
+  ride: [/^(ride|sride|disto|skyto|busride)-/, [], [['mom-r-ride']]],
 };
-const NOASK = /^cop-new$/, GUESTS = /^(pal|pen|dsp|gst|sn|blip)-/, used = new Map();
+const NOASK = /^cop-new$/, GUESTS = /^(pal|mom|dsp|gst|sn|blip)-/, used = new Map();
 export const subject = k => Object.keys(TALK).find(s => TALK[s][0].test(k));
 
 // A list of his lines, with hers added. room: how many more seconds there are. gap: seconds before she says the same thing again. some: not after every one
