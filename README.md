@@ -266,6 +266,10 @@ The audio isn't played inside Pathwaze.
 - `js/models.js` draws Metro-North's blue locomotive and `js/monotrain.js` the Disney monorail. Every Metro-North train gets a locomotive in front unless **Real mix** is picked
 - `logo.svg`, `icon.png` logo and home screen icon
 - `js/feeds.js` the live feeds' addresses, shared by the relay and the apps
-- `vendor/` three.js 0.185 (MIT), Inter and Barlow Condensed fonts (OFL)
+- `vendor/` three.js 0.185 (MIT), Inter, Barlow Condensed (signs in 3D) and Fredoka (headings: a narrower cut with even digits) fonts (OFL)
 
 Map data © OpenStreetMap contributors (ODbL), Overture Maps Foundation. Not affiliated with the Port Authority, PATH or the MTA.
+
+## The look
+
+A storybook look: a night sky with stars over every page, royal blue for what you press, gold for the one thing to do next, round corners, and Fredoka for the headings. The colors are at the top of `style.css`. A few stars fly off a button when it is pressed (`js/sparkle.js`), but not in the stream and not for people who ask their device for less motion. It is our own design: no Disney logos, characters, lettering or artwork.

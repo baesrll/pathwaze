@@ -2,6 +2,6 @@
   "appId": "io.github.baesrll.pathwaze",
   "appName": "Pathwaze",
   "webDir": "www",
-  "backgroundColor": "#f4f3ef",
+  "backgroundColor": "#e9f0ff",
   "plugins": { "CapacitorHttp": { "enabled": true } }
 }

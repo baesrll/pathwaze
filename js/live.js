@@ -1,4 +1,5 @@
 // The Live page: the YouTube stream, or the same show straight from the map. Nothing is asked of YouTube until someone presses play.
+import './sparkle.js';
 import { CHANNEL, YOUTUBE } from './feeds.js';
 import { SHOWS, STUDIO, embed, when } from './tube.js';
 

@@ -37,7 +37,7 @@ function open() {
   if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; } closing = false;
   const saved = join(app.getPath('userData'), 'window.json'); let size = {};
   try { const s = JSON.parse(readFileSync(saved)); if (s.width >= 380 && s.height >= 560) size = s; } catch { /* first run */ }
-  win = new BrowserWindow({ width: size.width || 1280, height: size.height || 820, minWidth: 380, minHeight: 560, title: 'Pathwaze', backgroundColor: '#f4f3ef', autoHideMenuBar: true, icon: join(SITE, 'icon.png'), webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
+  win = new BrowserWindow({ width: size.width || 1280, height: size.height || 820, minWidth: 380, minHeight: 560, title: 'Pathwaze', backgroundColor: '#e9f0ff', autoHideMenuBar: true, icon: join(SITE, 'icon.png'), webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
   if (size.max) win.maximize();
   win.on('close', async e => {
     if (live.live() && !closing) { e.preventDefault(); const what = await live.sure(win); if (what === 'cancel') return; if (what === 'stop') live.stop(); else live.hint(); closing = true; win.close(); return; }

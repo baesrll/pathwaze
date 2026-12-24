@@ -46,7 +46,7 @@ export function createLive({ serve, icon, openMap }) {
   /* The Live window: the key, the choices and a preview. It also does the recording, so it stays open out of sight while live. */
   function openStudio(show = true) {
     if (studio && !studio.isDestroyed()) { if (show) { studio.show(); studio.focus(); } return ready; }
-    studio = new BrowserWindow({ width: 500, height: 860, minWidth: 420, minHeight: 520, show, title: 'Pathwaze: go live on YouTube', backgroundColor: '#f4f3ef', autoHideMenuBar: true, icon, webPreferences: { preload: join(import.meta.dirname, 'live/preload.cjs'), partition: 'studio', sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false } });
+    studio = new BrowserWindow({ width: 500, height: 860, minWidth: 420, minHeight: 520, show, title: 'Pathwaze: go live on YouTube', backgroundColor: '#e9f0ff', autoHideMenuBar: true, icon, webPreferences: { preload: join(import.meta.dirname, 'live/preload.cjs'), partition: 'studio', sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false } });
     const s = studio.webContents.session; s.setPermissionRequestHandler((_, p, done) => done(p === 'display-capture' || p === 'media')); // only ever the stream page below, never the screen
     s.setDisplayMediaRequestHandler((_, done) => (stage && !stage.isDestroyed() ? done({ video: stage.webContents.mainFrame, audio: stage.webContents.mainFrame }) : done({})));
     studio.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
