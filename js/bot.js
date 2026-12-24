@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { LINES } from './lines.js';
 import { wardrobe } from './outfits.js';
 import { createGags, BLOOPERS } from './bloopers.js';
+import { createFriend } from './friend.js';
 
 const box = (w, h, d, r) => { // a box with rounded edges
   const b = .06, s = new THREE.Shape(), x = w / 2 - b, y = h / 2 - b; r = Math.min(r, x, y);
@@ -66,7 +67,7 @@ export function portrait(n, { outfit = 'classic', worried, wave } = {}) {
   } catch (e) { console.warn(e.message); return null; } finally { f?.drop(); }
 }
 
-const OTHERS = { sn: 'Santa', blipd: 'Dispatcher' }; // lines that somebody else says, while he listens
+const OTHERS = { sn: 'Santa', blipd: 'Dispatcher', dsp: 'AI dispatch', gst: 'A made-up guest' }; // lines that somebody else says, while he listens
 
 // The line drawing of him used on buttons
 export const FACE = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 14l2-8q12-5 24 0l2 8z" fill="#1c2748"/><path d="M9 13h30v3H9z" fill="#ffb020"/><circle cx="24" cy="9" r="2.4" fill="#ffb020"/><rect x="2" y="23" width="6" height="11" rx="3" fill="#ffe9ad"/><rect x="40" y="23" width="6" height="11" rx="3" fill="#ffe9ad"/><rect x="5" y="15" width="38" height="28" rx="9" fill="#1b57c4"/><rect x="9" y="19" width="30" height="20" rx="6" fill="#0b0e16"/><rect x="15" y="22.500" width="5" height="8" rx="2.500" fill="#7fd4ff"/><rect x="28" y="22.500" width="5" height="8" rx="2.500" fill="#7fd4ff"/><path d="M18 34.500h12" stroke="#ffd98a" stroke-width="2.600" stroke-linecap="round"/></svg>';
@@ -77,19 +78,22 @@ export function pieces(s, most = 92) {
   return s ? [...out, s] : out;
 }
 export function createBot({ sound, still, place }) {
-  const el = document.createElement('div'); el.id = 'bot'; el.hidden = true; el.innerHTML = '<p role="status"><small></small><span></span></p><canvas aria-label="Hudson, the robot conductor"></canvas>'; document.body.append(el);
-  const cap = el.querySelector('p'), words = el.querySelector('span'), who = el.querySelector('small'), canvas = el.querySelector('canvas'); let fig = null, last = 0, busy = false, outfit = 'conductor', gear = false, from = 0, till = 0, turn = 0, w = 0;
+  const el = document.createElement('div'); el.id = 'bot'; el.hidden = true; el.innerHTML = '<p role="status"><small></small><span></span></p><canvas class="pal" aria-label="Penny, his robot friend" hidden></canvas><canvas class="him" aria-label="Hudson, the robot conductor"></canvas>'; document.body.append(el);
+  const cap = el.querySelector('p'), words = el.querySelector('span'), who = el.querySelector('small'), canvas = el.querySelector('.him'), side = el.querySelector('.pal'); let pal = null, hers = false, fig = null, last = 0, busy = false, outfit = 'conductor', gear = false, from = 0, till = 0, turn = 0, w = 0;
   function loop(ms) {
     if (el.hidden) return; requestAnimationFrame(loop); if (ms - last < 30) return; const dt = Math.min(.1, (ms - last) / 1000), t = ms / 1000; last = ms;
-    if (canvas.clientWidth * 1e4 + canvas.clientHeight !== w) { w = canvas.clientWidth * 1e4 + canvas.clientHeight; fig.size(); }
-    const speaking = ms > from && ms < till, heard = sound.level(); fig.draw(t, dt, speaking, heard === null ? .45 + .4 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 3.1)) : heard, still());
+    if (canvas.clientWidth * 1e4 + canvas.clientHeight !== w) { w = canvas.clientWidth * 1e4 + canvas.clientHeight; fig.size(); if (pal && !side.hidden) pal.size(); }
+    const speaking = ms > from && ms < till, heard = sound.level(), loud = heard === null ? .45 + .4 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 3.1)) : heard; fig.draw(t, dt, speaking && !hers, loud, still()); if (pal && !side.hidden) pal.draw(t, dt, speaking && hers, loud, still(), speaking && !hers);
   }
   const wait = s => new Promise(r => setTimeout(r, s * 1000));
   const api = {
-    wear(name) { outfit = name; fig?.wear(name); }, cheer: () => fig?.cheer(), mood: v => fig?.mood(v), headset(v) { gear = v; fig?.headset(v); },
+    wear(name) { outfit = name; fig?.wear(name); }, cheer: () => { fig?.cheer(); if (!side.hidden) pal?.cheer(); }, mood: v => fig?.mood(v), headset(v) { gear = v; fig?.headset(v); },
+    friend(v) { // Penny comes and stands next to him, or leaves
+      if (v === !side.hidden || v && el.hidden) return; if (v && !pal) try { pal = createFriend(side); } catch (e) { return console.warn(e.message); } side.hidden = !v; el.classList.toggle('duo', v); w = 0; if (v) pal.greet();
+    }, visiting: () => !side.hidden,
     log: [], shown: () => !el.hidden, busy: () => busy, box: () => el,
     show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { if (!fig) { fig = figure(canvas); fig.wear(outfit); fig.headset(gear); } } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
-    hide() { api.quiet(); el.hidden = true; },
+    hide() { api.quiet(); api.friend(false); el.hidden = true; },
     quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); fig?.listen(false); fig?.act(null); el.classList.remove('gag'); sound.cutBot(); }, // stop in the middle of a line
     // He listens to the AI radio: what it says is shown in place of his own words. Resolves to false when it is cut short.
     async radio(calls) {
@@ -110,11 +114,11 @@ export function createBot({ sound, still, place }) {
       busy = false; done(); return true;
     },
     // Say one line, then optionally read out an alert. With the sound off, its words are only shown. Resolves when it is over: true, or nothing when something else came in between.
-    async say(key, note, bit) { // bit: when it belongs to a blooper
+    async say(key, note, bit) { // bit: when it belongs to a blooper, or { gap, text } for one piece of a longer sentence
     // note.show: a place he has no recording for is only written
-      const mine = ++turn, [line, secs] = LINES[key], text = note?.show ? `${line} ${note.show}` : line; if (note?.show) note = null; busy = true; if (note) sound.fetchAlert(note); const late = await sound.speak(key); if (mine !== turn) return; // how long until it is heard
+      const mine = ++turn, [line, secs] = LINES[key], text = note?.show ? `${line} ${note.show}` : bit?.text || line, penny = key.startsWith('pen-'); if (note?.show) note = null; busy = true; if (note) sound.fetchAlert(note); const radio = key.startsWith('dsp-') && await sound.transmit([key]), late = radio ? radio.late : await sound.speak(key); if (mine !== turn) return; // how long until it is heard
       if (late > .05) await wait(late); if (mine !== turn) return;
-      api.log = [...api.log, key].slice(-60); const other = OTHERS[key.split('-')[0]]; bit?.begin(); who.textContent = other ? `${other}, an AI voice` : bit ? 'Blooper' : ''; cap.classList.toggle('radio', !!other); fig?.listen(!!other); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = other ? 0 : from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); await wait(secs + (note ? .3 : bit ? bit.gap : .9)); if (mine !== turn) return;
+      api.log = [...api.log, key].slice(-60); const other = OTHERS[key.split('-')[0]]; bit?.begin?.(); if (penny) api.friend(true); hers = penny; who.textContent = key.startsWith('dsp-') ? 'AI dispatch' : other ? `${other}, an AI voice` : bit?.begin ? 'Blooper' : penny ? 'Penny' : side.hidden ? '' : 'Hudson'; cap.classList.toggle('hers', penny); cap.classList.toggle('radio', !!other); fig?.listen(!!other); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = other ? 0 : from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); if (key === 'pen-hi' || key === 'pen-par-hi' || key === 'pen-bye') pal?.greet(); await wait(secs + (note ? .3 : bit ? bit.gap : .9)); if (mine !== turn) return;
       if (note) {
         const r = await sound.readAlert(note); if (mine !== turn) return; if (r?.late > .05) { await wait(r.late); if (mine !== turn) return; }
         const time = r ? r.secs : Math.max(4.5, note.length / 14), all = pieces(note); if (r) { from = performance.now(); till = from + time * 1000; }

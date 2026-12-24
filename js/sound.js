@@ -45,6 +45,8 @@ export function createSound() {
     }
     if (heard.length) api.log = [...api.log, ...heard].slice(-40);
   }
+  // the tunes, with their length in seconds. Each file begins and ends a quarter of a second into the next round, so it can go on without a gap
+  const TUNES = { merry: { secs: 72.36498866 }, day: { secs: 56.66700681 }, star: { secs: 68.57099773 }, crowd: { secs: 12 } }, bands = {};
   const packs = new Map(), get = async (url, wait) => { const r = await fetch(url, { signal: AbortSignal.timeout(wait) }); if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); };
   async function unpack(key) { // clips that go together share a file, which is kept once it has come
     const [name, at, n] = PACKED[key]; if (!packs.has(name)) { const p = get(`voice/pack-${name}.mp3`, 15000); packs.set(name, p); p.catch(() => packs.delete(name)); } return (await packs.get(name)).slice(at, at + n);
@@ -111,6 +113,14 @@ export function createSound() {
     jingle(v = 1) { // sleigh bells, one shake
       if (!on || !ctx || ctx.state !== 'running') return; const t = ctx.currentTime + .03; for (const [f, a] of [[4150, .5], [5230, .8], [6420, 1], [7740, .7], [9110, .45]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * (1 + (Math.random() - .5) * .02); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.016 * a * v, t + .004); g.gain.exponentialRampToValueAtTime(.0004, t + .16 + .1 * Math.random()); o.connect(g).connect(out); o.start(t); o.stop(t + .3); }
     },
+    // The parade bands, played on by themselves for as long as they are wanted: { merry: how loud, crowd: how loud }. Everything not named fades away.
+    music(want) {
+      if (!ctx || !on) return; for (const k of new Set([...Object.keys(bands), ...Object.keys(want)])) {
+        let b = bands[k]; const v = want[k] || 0; if (!b) { if (!v || ctx.state !== 'running') continue; b = bands[k] = { v: 0 }; if (!TUNES[k].data) TUNES[k].data = get(`voice/music-${k}.mp3`, 20000).then(d => new Promise((ok, no) => ctx.decodeAudioData(d, ok, no))).catch(e => { TUNES[k].data = null; throw e; }); TUNES[k].data.then(d => { if (bands[k] !== b) return; b.src = ctx.createBufferSource(); b.g = ctx.createGain(); b.g.gain.value = 0; b.src.buffer = d; b.src.loop = true; b.src.loopStart = .12; b.src.loopEnd = .12 + TUNES[k].secs; b.src.connect(b.g).connect(out); b.src.start(0, .25); }).catch(() => setTimeout(() => { if (bands[k] === b) delete bands[k]; }, 5000)); }
+        if (!b.g) continue; if (Math.abs(v - b.v) > .008 || !v && b.v) { b.v = v; b.g.gain.setTargetAtTime(v, ctx.currentTime, .45); } if (v) b.off = 0; else if (!b.off) b.off = ctx.currentTime; else if (ctx.currentTime - b.off > 3) { b.src.stop(); delete bands[k]; }
+      }
+    },
+    playing: () => Object.keys(bands).filter(k => bands[k].v > 0),
     boom(power, kind = 0) { // a firework bursting: a low thud, and a crackle after some of them
       if (!on || !ctx || ctx.state !== 'running') return; const t = ctx.currentTime + .12 + Math.random() * .1, o = ctx.createOscillator(), g = ctx.createGain(), n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain(), p = Math.min(1, power);
       o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(34, t + .3); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.42 * p, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .65); o.connect(g).connect(out); o.start(t); o.stop(t + .7);

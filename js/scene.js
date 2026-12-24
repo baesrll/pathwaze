@@ -7,6 +7,7 @@ import { createHotels } from './hotels.js';
 import { createSkyway } from './gondola.js';
 import { createFireworks } from './fireworks.js';
 import { createSanta } from './santa.js';
+import { createParade } from './parade.js';
 import { createGate } from './race.js';
 import { createTractor, LONG as TRACTOR } from './tractor.js';
 import { createPeople } from './people.js';
@@ -231,7 +232,7 @@ export function createScene(canvas, net, city) {
     const xs = p.map(q => q.x), ys = p.map(q => q.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let all = 0, hit = 0; if (skyway?.covers(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (hotels.has(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (parks.clear(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true;
     for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const x = x0 + w * (i + .5) / 9, y = y0 + h * (j + .5) / 9; if (!inside([x, y], p)) continue; all++; if (parks.covers(b.at[0] + x / 2 - PLACE.x, b.at[1] + y / 2 - PLACE.y)) hit++; } return hit > all * .24;
   }, florida);
-  let gate = null, finish = null, santa = null, flying = 0, sparks = null, bursting = null, tractor = null, towing = null, towSpot = null, parks = null, hotels = null, skyway = null, asleep = [], peeking = false;
+  let gate = null, finish = null, santa = null, flying = 0, sparks = null, bursting = null, tractor = null, towing = null, towSpot = null, parks = null, hotels = null, skyway = null, asleep = [], peeking = false, floats = null, marching = null;
   async function addResort(R, { ground, streets }, buildings, tracks, stay, sky) {
     const own = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.street), 3, true), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; await rest();
     skyway = createSkyway(sky, { fog: FOG, uniforms: U, C, undelta, over, shadow }, PLACE); florida.add(skyway.group); // shown once the ground under it has loaded
@@ -357,6 +358,7 @@ export function createScene(canvas, net, city) {
       glow.scale.setScalar(base); halo.scale.setScalar(base * (q.t ? 1 + k * .9 : 1)); halo.material.opacity = q.t ? 1 - k : 1;
     },
     gate(q) { finish = q; }, // the line of the monorail race
+    parade(p, t) { marching = p && { p, t }; }, // what goes by at the Magic Kingdom, if anything
     santa(t) { flying = t; }, // the time, on the days he is out
     fireworks(v) { bursting = v; }, // what is in the air, or nothing
     tow(w) { towing = w; }, tractor: () => towSpot, // the work tractor: what it is doing, and where it was last drawn
@@ -404,6 +406,7 @@ export function createScene(canvas, net, city) {
       crews?.frame({ dist: view.dist, t: still ? 0 : performance.now() / 1000, night, show: s => !eye && !there && drawn(s) });
       sparks?.frame(there ? bursting : null, H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)));
       if (flying && !santa) { santa = createSanta({ fog: FOG, uniforms: U, C }); over.add(santa.group); } santa?.frame(!eye && under < .5 ? flying : 0, { dist: view.dist, night, px: H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)), still });
+      if (there && marching && !floats && view.dist < 2600) { floats = createParade({ fog: FOG, uniforms: U, C }); florida.add(floats.group); } floats?.frame(there && !eye ? marching?.p : null, marching?.t, { x: view.x, y: view.y, dist: view.dist, night, px: H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)), still });
       if (finish && !gate) { gate = createGate({ fog: FOG, uniforms: U, C }); florida.add(gate.group); } gate?.frame(there ? finish : null, night, H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)));
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = seen1 = { time: performance.now() / 1000, w, z, plain, dist: view.dist, view, cam };
@@ -451,7 +454,7 @@ export function createScene(canvas, net, city) {
         } else if (!w && there && view.dist < 3000) { tractor.visible = true; tractor.position.set(PLACE.x + SHOP.beams[10], 6.5, -(PLACE.y + SHOP.y1 - 10)); tractor.rotation.set(0, -Math.PI / 2, 0); tractor.scale.set(1, 1, 1); }
       }
       nj?.end({ plain, night: carMat.uniforms.uNight.value, body: carMat.uniforms.uBody.value });
-      if (there && asleep.length && Math.hypot(view.x - PLACE.x - SHOP.x, view.y - PLACE.y - SHOP.y1) < 2500 + view.dist && view.dist < 3000) for (const t of asleep) for (let c = 0; c < 6; c++) { // the monorails that sleep in the shop, life size
+      if (there && asleep.length && Math.hypot(view.x - PLACE.x - SHOP.x, view.y - PLACE.y - SHOP.y1) < 2500 + view.dist && view.dist < 3000) for (const t of asleep) if (t.beam !== undefined) for (let c = 0; c < 6; c++) { // the monorails that sleep in the shop, life size
         const f = fleet[SHAPES[KINDS.MONO][c === 0 || c === 5 ? 1 : 0]], k = C(t.tint); if (f.n >= MAX) break; E.set(0, c === 5 ? -Math.PI / 2 : Math.PI / 2, 0, 'YXZ'); V.set(PLACE.x + SHOP.beams[t.beam], 6.5 - 3.7 * .27, -(PLACE.y + SHOP.y1 - 4 - 10.4 * (c + .5))); S.set(10.45, 3.7, 2.7);
         f.m.setMatrixAt(f.n, M.compose(V, Q.setFromEuler(E), S)); f.look.setXYZW(f.n, k.r, k.g, k.b, KINDS.MONO); f.part.setXYZ(f.n, c === 0 ? 1 : c === 5 ? -1 : 0, 0, 0); f.open.setX(f.n++, 0);
       }

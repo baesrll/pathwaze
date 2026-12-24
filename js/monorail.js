@@ -2,6 +2,7 @@
 // to usual park hours, and typical ride times. Everything here is an estimate and the page always says so.
 import { dayStart, nyParts, ymd } from './mnr.js';
 import { shopWays, run, troublesOn } from './breakdown.js';
+import { shopPaths, shopRuns, OUTSIDE } from './shopruns.js';
 
 // The twelve real trains, each named after its stripe. Which nine are out, and where, is a guess for each day that leans on the trains people have spotted.
 export const TRAINS = [['Red', '#d8252c'], ['Coral', '#f0736a'], ['Orange', '#f47b20'], ['Gold', '#c9992e'], ['Yellow', '#f7d117'], ['Peach', '#ffb38a'], ['Lime', '#9acd32'], ['Green', '#1f9d4d'], ['Teal', '#12a5a0'], ['Blue', '#1f5fd1'], ['Silver', '#aeb6c0'], ['Black', '#2a2d33']];
@@ -46,6 +47,7 @@ export function monorail(net) {
   /* the shop: its own beam, and the laps that begin or end at the Magic Kingdom when one train takes over from another */
   const { ways, cross } = shopWays(net), shapes = net.shapes.slice(), extra = (path, line, shape, seq, at) => { const p = { path, line, shape, seq, at, extra: true }; info[path] = p; seqs[path] = seq; }, SHOP = 'wS'; stations[SHOP] = { name: 'Monorail shop', sys: 'WDW', x: PLACE.x + 273, y: PLACE.y + 2245, z: 0, shop: true };
   for (const l of ['WDW_X', 'WDW_R']) { const w = ways[l], c = 'W' + l.at(-1), n = shapes.length; shapes.push(w.out, w.back); extra(c + 'S:NY', l, n, ['w3', SHOP], w.at); const L = w.at[1] + 34; extra(c + 'F:NY', l, n + 1, [SHOP, 'w3'], [L - w.at[1], L - w.at[0]]); }
+  stations.wJ = { name: 'Track switch', sys: 'WDW', x: PLACE.x + 520, y: PLACE.y + 20, z: 0, shop: true }; const night = shopPaths(net, ways); for (const [path, line, shape, seq, at] of night.out) { shapes.push(shape); extra(path, line, shapes.length - 1, seq, at); }
   { const p = info['WR:NY']; extra('WRB:NY', 'WDW_R', p.shape, p.seq.slice(0, 4), p.at.slice(0, 4)); extra('WRM:NY', 'WDW_R', p.shape, p.seq.slice(3), p.at.slice(3)); }
   seqs['WR2:NY'] = [...seqs['WR:NY'], ...seqs['WR:NY'].slice(1)]; // twice round, for planning a trip that passes the point where a lap ends
   const spots = {}; for (const l of LINE) { const p = paths.find(p => p.line === l), a = p.at[0], b = p.at.at(-1); spots[l] = Object.fromEntries(p.seq.map((k, i) => [k, (p.at[i] - a) / (b - a)])); }
@@ -63,7 +65,7 @@ export function monorail(net) {
   function crew(date) { // who really gets drawn: a new color takes one place on each line, but never the place of a train someone saw that day
     const n = Math.round(utcOf(date) / 864e5), l = picks(date); if (newOut(date)) for (let k = 0; k < 3; k++) { const can = [0, 1, 2].map(i => k * 3 + i).filter(i => !saw(n, l[i])); if (can.length) l[can[Math.floor(roll(k + 350, n) * can.length)]] = 12 + (n + k * 2) % 6; } return l;
   }
-  const cache = new Map(), asked = {}; // asked: the breakdowns someone here asked for
+  const KEEP = BERTH.filter(b => b !== 10), cache = new Map(), asked = {}; // asked: the breakdowns someone here asked for
   function whole(utcDay) {
     const date = ymd(new Date(utcDay)); if (cache.has(date)) return cache.get(date); const t0 = dayStart(utcDay), out = [], news = [], n = Math.round(utcDay / 864e5), HOURS = hours(date), nine = crew(date), idle = ALL.map((_, i) => i).filter(i => !nine.includes(i) && (i < 12 || newOut(date))), fresh = idle.filter(i => i >= 12), rest = idle.filter(i => i < 12).flatMap((i, k) => [fresh[k], i].filter(x => x !== undefined)); // the ones that can take over, new colors first
     const add = (l, u, k, r, v, arr, dep, who, o = {}) => { const tr = { id: `w${l.at(-1)}${u}-${date}-${k}${r.path.at(-1)}${o.tail || ''}`, sys: 'WDW', path: r.path, line: l, v, arr, dep, live: false, late: 0, cars: 6, no: ALL[who][0], tint: ALL[who][1], fresh: who > 11, end: arr.at(-1) + 40 }; if (o.halts) tr.halts = o.halts; if (o.empty) tr.empty = true; out.push(tr); return tr; };
@@ -83,7 +85,13 @@ export function monorail(net) {
       }
     }
     { const l = 'WDW_E', { runs, secs } = laps[l]; for (let u = 0; u < OUT[l]; u++) { const first = t0 + HOURS[l][0] * 3600 + u * secs / OUT[l], shut = t0 + HOURS[l][1] * 3600; let was = null; for (let k = 0; first + k * secs < shut; k++) for (const r of runs) { const v = first + k * secs + r.v, tr = add(l, u, k, r.p, v, r.arr.map(s => v + s), r.dep.map(s => v + s), nine[6 + u]); if (was) { was.then = tr.id; was.end = v; } was = tr; } } }
-    const day = { out, news: news.map(x => ({ line: x.line, why: x.why, own: ALL[x.own.i][0], spare: ALL[x.spare.i][0], from: seqs[x.path][x.stop], to: seqs[x.path][x.stop + 1], t1: x.t1, send: x.send, inArr: x.inArr, inDep: x.inDep, t2: x.t2, bArr: x.bArr, bDep: x.bDep, bEnd: x.bEnd, path: x.path, tow: x.tow, id: x.cur.id, stock: x.stock.id, asked: !!x.asked, key: `${date}-${Math.round(x.t1)}` })), nine, rest };
+    /* the last drive to the shop, and the first one out of it */
+    const units = [], first = {}, lastly = {}; for (const l in days) for (const x of days[l].units) units.push({ u: x.u, line: l, first: x.arr[0], last: x.arr[x.p], own: nine[LINE.indexOf(l) * 3 + x.u] }); for (let u = 0; u < 3; u++) units.push({ u, line: 'WDW_E', own: nine[6 + u] });
+    for (const tr of out) if (!tr.empty) { const k = tr.id.slice(0, 3); if (!first[k] || tr.v < first[k].v) first[k] = tr; if (!lastly[k] || tr.v > lastly[k].v) lastly[k] = tr; } const moves = { out: [], home: [] };
+    for (const x of units) { x.id = 'w' + x.line.at(-1) + x.u; x.was = lastly[x.id]; x.next = first[x.id]; x.end = ALL.findIndex(a => a[0] === x.was.no); if (x.line === 'WDW_E') { x.first = x.next.v; x.last = x.was.arr.at(-1); } }
+    const shop = shopRuns({ units, laps, info, turn: night.turn, link: night.link, rests: rest.length, busy, berths: KEEP });
+    for (const x of units) { const go = (legs, who, tag) => legs.map((g, i) => add(x.line, x.u, tag + i, info[g.path], g.arr[0], g.arr, g.dep, who, { empty: true, halts: g.halts })), a = shop.starts.get(x), b = shop.ends.get(x), A = go(a.legs, x.own, 'a'), B = go(b.legs, x.end, 'z'); [...A, x.next].reduce((p, n) => { p.then = n.id; p.end = n.v; return n; }); [x.was, ...B].reduce((p, n) => { p.then = n.id; p.end = n.v; return n; }); for (const tr of B) tr.home = true; for (const tr of A) tr.fresher = true; B.at(-1).end = b.at + 1; moves.out.push({ i: x.own, line: x.line, spot: a.spot, at: a.at }); moves.home.push({ i: x.end, spot: b.spot, at: b.at, from: B[0].v, ids: B.map(t => t.id) }); }
+    const day = { moves, out, news: news.map(x => ({ line: x.line, why: x.why, own: ALL[x.own.i][0], spare: ALL[x.spare.i][0], from: seqs[x.path][x.stop], to: seqs[x.path][x.stop + 1], t1: x.t1, send: x.send, inArr: x.inArr, inDep: x.inDep, t2: x.t2, bArr: x.bArr, bDep: x.bDep, bEnd: x.bEnd, path: x.path, tow: x.tow, id: x.cur.id, stock: x.stock.id, asked: !!x.asked, key: `${date}-${Math.round(x.t1)}` })), nine, rest };
     if (cache.size > 3) cache.clear(); cache.set(date, day); return day;
   }
   const day = u => whole(u).out, today = t => whole(utcOf(serviceDay(t)));
@@ -92,9 +100,10 @@ export function monorail(net) {
     // the trains in the shop at a moment, each with its beam: those that rest that day, and the others once their day is over. There are eleven beams, one of them for the work tractors,
     // so at night the rest stay at the stations. Which train stands where is a guess
     asleep(t) {
-      const { nine, rest, news } = today(t), out = new Set(this.between(t, t + 1).map(x => x.no)), who = n => ALL.findIndex(x => x[0] === n), here = rest.slice(), work = nine.slice();
+      const { nine, rest, news, moves } = today(t), out = new Set(this.between(t, t + 1).map(x => x.no)), who = n => ALL.findIndex(x => x[0] === n), here = rest.slice(), work = nine.slice();
       news.forEach((x, i) => { if (t > x.t1) { const k = work.indexOf(who(x.own)); here[0] = who(x.own); work[k] = who(x.spare); if (t > (news[i + 1]?.t1 ?? 1e12) - 1800) here.push(here.shift()); } }); // the next one to go out stands on the beam that leads outside
-      return [...here, ...work].map((i, k) => ({ no: ALL[i][0], tint: ALL[i][1], beam: BERTH[k], spare: k < 3 })).filter(x => x.beam !== undefined && !out.has(x.no));
+      const one = (i, spot, spare) => { const j = OUTSIDE.indexOf(spot); return { no: ALL[i][0], tint: ALL[i][1], spare: !!spare, ...(typeof spot === 'number' ? { beam: spot } : { path: `WXS${spot}:NY`, s: info[`WXS${spot}:NY`].at[1], outside: j + 1 }) }; }, l = here.map((i, k) => one(i, KEEP[k], k < 3));
+      for (const m of moves.out) if (t < m.at) l.push(one(m.i, m.spot)); for (const m of moves.home) if (t >= m.at) l.push(one(m.i, m.spot)); return l.filter(x => !out.has(x.no));
     },
     /* The work tractor, from when it leaves the shop until it is back. On its way: { path, s }, metres along a path. Once it is on the train (hooked),
        which end of it it is on, as that train's path counts: 1 in front, -1 behind */
@@ -103,6 +112,13 @@ export function monorail(net) {
       const g = w.segs.findLast(g => t >= g.t0) || w.segs[0], T = g.t1 - g.t0, u = Math.min(1, Math.max(0, (t - g.t0) / T)), a = Math.min(.45, 22 / T), k = 1 / (1 - a), v = g.a + (g.b - g.a) * (u < a ? k * u * u / (2 * a) : u > 1 - a ? 1 - k * (1 - u) ** 2 / (2 * a) : k * (u - a / 2)); // the same way trains speed up and slow down
       return Object.assign(o, g.main ? { path: x.path, s: v } : g.over !== undefined && v > g.over ? { path: x.path, s: g.from - (v - g.over) } : { path: X ? 'WXF:NY' : 'WRF:NY', s: v });
     },
+    // the drive home at night: { no, tint, from, at, ids }, from when each is on its way until it is in the shop
+    homing: t => today(t).moves.home.map(m => ({ no: ALL[m.i][0], tint: ALL[m.i][1], from: m.from, at: m.at, spot: m.spot, ids: m.ids })).sort((a, b) => a.at - b.at),
+    // which trains will come out in the morning, and in what order: today's, until the first has left the shop, and then tomorrow's
+    dawn(t) {
+      const now = Math.min(...today(t).moves.out.map(m => m.at)) > t, at = now ? t : t + 86400, l = today(at).moves.out.slice().sort((a, b) => a.at - b.at).map(m => ({ no: ALL[m.i][0], tint: ALL[m.i][1], fresh: m.i > 11, line: m.line, at: m.at })), date = serviceDay(at); return { today: now, date, first: l[0], list: l, lines: LINE.map(k => [k, l.filter(x => x.line === k)]), opens: dayStart(utcOf(date)) + hours(date).WDW_R[0] * 3600 };
+    },
+    leaving: t => today(t).moves.out.map(m => ({ no: ALL[m.i][0], tint: ALL[m.i][1], at: m.at })).sort((a, b) => a.at - b.at),
     // pretend breakdowns: the whole day's, the one going on now, and asking for one
     troubles: t => today(t).news, trouble: t => today(t).news.find(x => t >= x.t1 && t < x.bEnd + 90) || null,
     may(t) { const h = hours(serviceDay(t)).WDW_R, t0 = dayStart(utcOf(serviceDay(t))); return t > t0 + h[0] * 3600 + 1500 && t < t0 + h[1] * 3600 - 3600 && !today(t).news.some(x => t > x.t1 - 60 && t < x.bEnd + 420); },

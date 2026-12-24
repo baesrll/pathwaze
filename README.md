@@ -171,6 +171,18 @@ The route, sleigh and reindeer are our own drawings, and the voices are computer
 
 `js/bloopers.js` holds seven sketches (the hat, the missed train, the dispatcher, the tongue twister, getting stuck, the sneeze and the microphone), step by step, and how he moves in them. They are under Ask Hudson on the page, and in the stream with the Bloopers button or the H key, and about every 25 minutes by themselves while he is on. All seven come before one is repeated.
 
+## Parades
+
+`js/parade.js` draws a band, dancers, floats and a crowd at the Magic Kingdom, from Frontierland past the castle to Town Square. The Christmas, daytime and night parades go by at Disney's reported times (`parades`, by date), and anyone can start one of Hudson's own on Main Street. Floats and tunes are ours, not Disney's: the Christmas one plays old carols, the others were written for this site. `voice/music-*.mp3` were made with sounds recorded from real instruments, from the FluidR3 GM SoundFont by Frank Wen (MIT licence).
+
+## To the shop and back
+
+When the monorail closes, `js/shopruns.js` sends its trains to the shop one after another, and out again before opening. `mono.homing`, `mono.leaving` and `mono.asleep` say where they are. `mono.dawn` is Hudson's guess for the next morning. All of it is a guess, and labelled so.
+
+## Penny
+
+Hudson's friend, a robot from Penn Station (`js/friend.js`). They talk with each other, joke with the AI dispatcher and ask people in the parks how they are doing. The people and their answers are made up, with AI voices, and labelled so. In the stream: `d` parade, `j` Hudson and Penny, `i` ask people, `w` tomorrow's monorails.
+
 ## Park hours
 
 `PARKS` in `js/monorail.js` has the hours reported through January 9, 2027, then the usual ones. The page lists them with the monorail's, and Hudson reads them out: which parks are closed, when each opens and about when the monorail stops. The monorail's closing times are worked out from the parks': an hour after the Magic Kingdom, and two after EPCOT.

@@ -75,7 +75,7 @@ export function createHost(app, bot) { // see main.js for what it is given
     if (!queue.length && opening) { const f = opening; opening = null; queue = held ? [] : real(f()) || []; }
     if (!queue.length) { if (ending) { const f = ending; ending = null; return f(); } queue = next(t) || []; if (!queue.length) return; }
     if (length([queue[0]]) > app.room()) return; // the station announcement comes first
-    const [k, note] = queue.shift(); await bot.say(k, note); quietAt = now();
+    const [k, note, bit] = queue.shift(); await bot.say(k, note, bit); quietAt = now();
   }
   setInterval(step, 300);
   const hello = () => { const h = +new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/New_York' }).format(now() * 1000); return [`hi-${h < 5 || h >= 17 ? 'evening' : h < 12 ? 'morning' : 'afternoon'}`]; };
