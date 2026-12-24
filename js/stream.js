@@ -64,7 +64,7 @@ export function createStream(app) { // see main.js for what it is given
     const x = list.sort((a, b) => waited(a) - waited(b) || score(a) - score(b))[0]; if (x) { been[x.line] = t; if (x.no && s === 'WDW') rode.add(x.no); } return x;
   }
   function cut(f) { // fade out, move the camera, fade in: no flying through buildings
-    clearTimeout(cutting); app.host.skip(); el.classList.add('cut'); cutting = setTimeout(() => { if (!on) return; f(); app.settle(); cutting = setTimeout(() => el.classList.remove('cut'), 260); }, 320); since = now();
+    clearTimeout(cutting); app.host.skip(); el.classList.add('cut'); cutting = setTimeout(() => { if (!on) return; try { f(); } catch (e) { console.error(e); } app.settle(); /* whatever goes wrong, the picture comes back */ cutting = setTimeout(() => el.classList.remove('cut'), 260); }, 320); since = now();
   }
   const setWide = (v, silent) => { wide = v; app.host.wide(v, silent); document.body.classList.toggle('mapview', v); app.layout(); };
   const clear = () => { if (show?.kind === 'boom') app.fw.stop(); if (show?.kind === 'santa') app.santa.stop(); if (show?.kind === 'race') app.race.stop(); if (show?.kind === 'parade') app.parade.stop(); if (show?.kind === 'folks') app.folks.stop(); app.bot.friend(false); if (show?.kind === 'bloop' && !show.over) app.bot.quiet(); dived = false; show = null; app.host.hold(false); app.bot.mood(false); el.classList.remove('alarm', 'won'); app.tint(); };
