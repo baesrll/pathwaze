@@ -8,13 +8,12 @@ const COLORS = ['#1f5fc4', '#b3372e', '#0b7a5b', '#8a3fa0', '#b8540d', '#16718f'
 
 export const HUBS = [[/^Port Authority/, 'port-authority'], [/^Newark Penn/, 'newark-penn-station'], [/^Journal Square/, 'journal-square'], [/^Hoboken Terminal/, 'hoboken-terminal'], [/^Irvington Bus/, 'irvington-bus-terminal'], [/^Hackensack Bus/, 'hackensack-bus-terminal'], [/^Livingston Mall/, 'livingston-mall'], [/^Willowbrook Mall/, 'willowbrook-mall'], [/^Newport Centre/, 'newport-centre-mall'], [/^Secaucus Junction/, 'secaucus-junction'], [/^Jersey Gardens/, 'jersey-gardens'], [/^Ivy Hill Loop/, 'ivy-hill-loop'], [/^Branch Brook Park/, 'branch-brook-park'], [/^Broadway Bus/, 'broadway-bus-terminal']]; // the big stops that Hudson and the AI radio can say
 
-export function njBuses(net, { days, runs, sets, trips, ids }) {
+export function njBuses(net, { days, runs, sets, trips }) {
   net.routes.forEach((r, i) => (LINES['B_' + r] ||= { name: 'Route ' + r, short: r, badge: r, colors: [COLORS[i % COLORS.length]], on: '#fff', sys: 'BUS', cars: 1 }));
   LINES.B_ALL ||= { name: 'NJ Transit buses', short: '', colors: ['#7c86a8'], sys: 'ROADS', cars: 1 };
   const stations = {}, keys = net.stations.map(([name, x, y, n, on], i) => { const k = 'b' + i; stations[k] = { name, x, y, n, z: 0, lines: on.map(r => 'B_' + net.routes[r]), sys: 'BUS' }; return k; });
   const paths = net.patterns.map(([l, s, o, h, k, d], i) => { let at = 0; return { path: `B${i}:${o ? 'NJ' : 'NY'}`, line: 'B_' + net.routes[l], shape: s, seq: k.map(k => 'b' + k), at: d.map(v => (at += v)), head: net.signs[h] }; });
   const seqs = Object.fromEntries(paths.map(p => [p.path, p.seq])), info = Object.fromEntries(paths.map(p => [p.path, p]));
-  let run = 0; const byId = new Map(); ids.forEach((l, i) => { for (const d of l) byId.set(run += d, i); }); // the timetable's own trip numbers, which the live feed uses too
   const dates = Object.keys(days).sort(), weekday = s => new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6))).getUTCDay(), cache = new Map();
   const services = (date, wd) => days[date] || (date > dates.at(-1) ? days[dates.findLast(d => weekday(d) === wd)] : date < dates[0] ? days[dates.find(d => weekday(d) === wd)] : null) || []; // outside the published dates: the nearest matching weekday
   const dayOf = u => { const date = ymd(new Date(u)); if (!cache.has(date)) { if (cache.size > 4) cache.clear(); const on = new Set(services(date, new Date(u).getUTCDay())), run = sets.map(s => s.some(x => on.has(x))), list = []; trips.forEach((t, i) => run[t[3]] && list.push(i)); cache.set(date, { date, t0: dayStart(u), list }); } return cache.get(date); };
@@ -38,10 +37,20 @@ export function njBuses(net, { days, runs, sets, trips, ids }) {
       const out = []; for (const day of daysNear(t0, t1)) for (const i of day.list) { const [, s, r] = trips[i], v = day.t0 + s; if (v < t1 && v + runs[r].at(-1) + 3600 > t0) out.push(make(day, i)); }
       return out;
     },
-    // put live positions on the timetable's buses. A report counts only if its bus is close to its route and to its time
+    // Put live positions on the timetable's buses. The feed numbers its trips its own way, so a bus is found by its route and the time it was due to
+    // start: the same minute first, then a few minutes off, for trips that were moved since the timetable came out. It counts only if it is close to
+    // that trip's streets and to its time. Between several, the one nearest to its time
     merge(list, reports, spot, now) {
-      const by = new Map(), got = new Map(); for (const b of reports) { const i = byId.get(+b.trip); if (i !== undefined && b.lat && now - (b.seen || now) < 600) by.set(i, b); }
-      for (const tr of list) { const b = by.get(+tr.id.split('-')[1]); if (!b || now < tr.v - 1800 || now > tr.sa.at(-1) + 3600) continue; if (nearest(spot.track(tr.path), ...spot.xy(b.lat, b.lon)).off > 150) continue; const x = applyReport(tr, { lat: b.lat, lon: b.lon, at: b.seen, late: null }, spot, now, 35); if (Math.abs(x.late) < 3600) got.set(tr.id, x); }
+      const due = new Map(), fits = [], got = new Map(), used = new Set(), DAY = 86400; for (const b of reports) { const m = /^(\d+):(\d\d):(\d\d)$/.exec(b.begin || ''); if (!m || !b.lat || now - (b.seen || now) >= 600) continue; const x = { b, at: m[1] * 3600 + m[2] * 60 + +m[3] }; due.has(b.route) ? due.get(b.route).push(x) : due.set(b.route, [x]); }
+      for (const tr of list) {
+        if (now < tr.v - 1800 || now > tr.sa.at(-1) + 3600) continue; const start = trips[+tr.id.split('-')[1]][1];
+        for (const { b, at } of due.get(tr.line.slice(2)) || []) {
+          const moved = ((at - start) % DAY + DAY * 1.5) % DAY - DAY / 2; if (Math.abs(moved) > 360) continue; const w = spot.track(tr.path), n = nearest(w, ...spot.xy(b.lat, b.lon));
+          const wait = now < tr.v + moved - 60; if (n.off > 150 || wait && n.s > w.at[0] + 300) continue; // the second: still on another trip
+          const x = applyReport(tr, wait ? { at: b.seen, late: 0 } : { lat: b.lat, lon: b.lon, at: b.seen, late: null }, spot, now, 35); x.late -= wait ? 0 : moved; if (x.late < 3600 && x.late > -900) fits.push([Math.abs(moved) * 100 + Math.abs(x.late), x, b]);
+        }
+      }
+      for (const [, x, b] of fits.sort((a, b) => a[0] - b[0])) if (!got.has(x.id) && !used.has(b)) { got.set(x.id, x); used.add(b); }
       return { trains: list.map(x => got.get(x.id) || x), matched: got.size };
     },
   };

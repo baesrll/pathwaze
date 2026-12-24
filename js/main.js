@@ -19,7 +19,7 @@ import { KINDS, portrait } from './cars.js';
 import { LINES, WALKS, scheduled, reconstruct, locate, glide, visible, options, TINTS } from './trains.js';
 import { metroNorth, mergeLive } from './mnr.js';
 import { subway } from './subway.js';
-import { njTransit, mergeReports } from './njt.js';
+import { njTransit, mergeReports, cancelled } from './njt.js';
 import { njBuses } from './bus.js';
 import { createSound } from './sound.js';
 import { SITE, CHANNEL } from './feeds.js';
@@ -79,7 +79,8 @@ async function start() {
   let sub = null, subNow = [], subFeed = null, subFeedAt = 0, subDirty = true, subState = 'loading'; // the subway, likewise
   let nj = null, njNow = [], njFeed = null, njFeedAt = 0, njDirty = true, njState = 'loading'; // NJ Transit, likewise
   let buses = null, busNow = [], busFeed = null, busFeedAt = 0, busDirty = true, busState = 'loading'; // its buses, only once someone opens their tab or starts a stream
-  const busLive = () => !!busFeed && now() - busFeedAt < 150, onBus = () => !!buses && (stream.on() ? stream.only() === 'both' || stream.only() === 'BUS' : sys === 'BUS' || tracked?.sys === 'BUS'), onCab = () => !!cabs && (stream.on() ? stream.only() === 'both' || stream.only() === 'TAXI' : sys === 'TAXI' || tracked?.sys === 'TAXI'); // worked out only while someone is looking at them, or a stream may go to one
+  let busHits = 0; // how many of the buses drawn have a live report
+  const busFresh = () => !!busFeed && now() - busFeedAt < 150, busLive = () => busFresh() && busHits > 0, onBus = () => !!buses && (stream.on() ? stream.only() === 'both' || stream.only() === 'BUS' : sys === 'BUS' || tracked?.sys === 'BUS'), onCab = () => !!cabs && (stream.on() ? stream.only() === 'both' || stream.only() === 'TAXI' : sys === 'TAXI' || tracked?.sys === 'TAXI'); // worked out only while someone is looking at them, or a stream may go to one
   let cabs = null, cabState = 'waiting', cabRank = []; // New York's yellow taxis, once someone wants them
   const njLive = () => !!njFeed && now() - njFeedAt < 150;
   const APP = !!globalThis.Capacitor, WEB = /^https?:$/.test(location.protocol) && !APP && (() => { try { return self === self.top; } catch { return false; } })(); // WEB: the address bar is ours. Apps and previews have the same pages without addresses
@@ -97,8 +98,8 @@ async function start() {
     const t = now();
     if (t - schedAt > 60) { sched = scheduled(t - 60, t + 7200); schedAt = t; mnDirty = subDirty = njDirty = busDirty = true; }
     if (mn && mnDirty) { mnBase = mn.between(t - 60, t + 14400); mnNow = mnLive() ? mergeLive(mnBase, mnFeed, mn, Math.min(t, mnFeedAt + 1), spotter).trains : mnBase; mnDirty = false; }
-    if (nj && njDirty) { njNow = nj.between(t - 60, t + 14400); if (njLive()) njNow = mergeReports(njNow, njFeed.rows, spotter, Math.min(t, njFeedAt + 1)).trains; njDirty = false; }
-    const road = onBus(); if (road && busDirty) { busNow = buses.between(t - 60, t + 5400); if (busLive()) busNow = buses.merge(busNow, busFeed.trains, spotter, Math.min(t, busFeedAt + 1)).trains; busDirty = false; }
+    if (nj && njDirty) { njNow = nj.between(t - 60, t + 14400); if (njLive()) njNow = mergeReports(njNow, njFeed.rows, spotter, Math.min(t, njFeedAt + 1)).trains; if (njNotices?.length) { const off = cancelled(njNotices.map(a => a.text)); njNow = njNow.filter(x => x.live || !off.has(x.no)); } njDirty = false; }
+    const road = onBus(); if (road && busDirty) { busNow = buses.between(t - 60, t + 5400); busHits = 0; if (busFresh()) ({ trains: busNow, matched: busHits } = buses.merge(busNow, busFeed.trains, spotter, Math.min(t, busFeedAt + 1))); busDirty = false; }
     if (sub && subDirty) {
       subNow = sub.between(t - 60, t + 10800); if (subLive()) { subNow = sub.merge(subNow, subFeed, Math.min(t, subFeedAt + 1)).trains; for (const x of subNow) if (x.path[0] === 'D') { seqs[x.path] = sub.seqs[x.path]; sub.track(sub.info[x.path]); } }
       subDirty = false;
@@ -135,7 +136,7 @@ async function start() {
 
   async function pullBuses() {
     if (!document.hidden && onBus()) { const f = await pollBuses(); if (f?.trains.length) { busFeed = f; busFeedAt = now(); busDirty = true; refresh(); } }
-    setTimeout(pullBuses, busLive() ? 20000 : 60000);
+    setTimeout(pullBuses, busFresh() ? 20000 : 60000);
   }
 
   async function pullSub() {
@@ -158,7 +159,7 @@ async function start() {
   function carryOn() { // a monorail goes straight into its next lap: stay with it
     while (tracked?.then && now() >= tracked.end) { const n = future.find(x => x.id === tracked.then); if (!n) return; long.set(n.id, long.get(tracked.id)); tracked = { ...n, lost: false }; keep(); }
   }
-  async function pullAlerts() { if (!document.hidden) [notices, mnNotices, subNotices, njNotices] = await Promise.all([alerts(), mn ? mtaAlerts('mnr-alerts') : null, sub ? mtaAlerts('subway-alerts') : null, nj ? njtAlerts() : null]); setTimeout(pullAlerts, notices || mnNotices || subNotices ? 90000 : 300000); }
+  async function pullAlerts() { if (!document.hidden) [notices, mnNotices, subNotices, njNotices] = await Promise.all([alerts(), mn ? mtaAlerts('mnr-alerts') : null, sub ? mtaAlerts('subway-alerts') : null, nj ? njtAlerts() : null]); njDirty = true; setTimeout(pullAlerts, notices || mnNotices || subNotices ? 90000 : 300000); }
 
   /* ---------- riders' reports ---------- */
   const riders = createRiders({ now, keen: () => /report|station|train/.test(mode.name) && !document.hidden, change: fresh => { if (mono?.know(riders.spotted())) refresh(); $('say').hidden = riders?.state() !== 'ready' || MUTE(sys); if (fresh) layout(); if (html) render(); } });
@@ -811,7 +812,7 @@ async function start() {
         : 'The live PATH feed can’t be reached from this page, so trains follow PATH’s typical timetable. Expect real trains to differ by several minutes, and more during delays.'}</p>`)}
         ${only('SUB', `<h3>Subway</h3><p class="note">${subLive() ? 'Trains come from the MTA’s live feeds and are placed between stations from their next arrival time. Trains on a detour are drawn on the track they are using.' : 'The MTA’s live feeds can’t be reached right now, so trains follow the official timetable and won’t show delays or detours.'}</p>`)}
         ${only('MN', `<h3>Metro-North</h3><p class="note">${mnLive() ? 'Trains are placed by their own GPS where they report it, and by the MTA’s live arrival times where they don’t.' : 'The MTA’s live feed can’t be reached right now, so trains follow the official timetable and won’t show delays.'} Buses are left out. The Port Jervis and Pascack Valley lines are under NJ Transit, which runs them. Car counts are approximate, from public rosters in December 2026, and include Connecticut’s cars.</p>`)}
-        ${only(['NJT', 'BUS'], `<h3>NJ Transit</h3><p class="note">${njLive() ? 'Trains are placed by NJ Transit’s live reports of where they are and how late they run. Light rail follows the timetable.' : 'Trains and light rail follow NJ Transit’s published timetable, so they are not live and delays won’t show.'} The Buses page has 94 routes: those in Hudson County and Newark, and those from there to Manhattan. ${busLive() ? 'Buses with a live report are placed by it.' : 'They follow the timetable too.'} The timetable and reports come from NJ Transit and reach you through Pathwaze’s own server. They may be out of date or wrong. Pathwaze isn’t licensed or endorsed by NJ Transit. Which cars each train has is a guess.</p>`)}
+        ${only(['NJT', 'BUS'], `<h3>NJ Transit</h3><p class="note">${njLive() ? 'Trains are placed by NJ Transit’s live reports of where they are and how late they run, and trains its alerts call cancelled are left off. Light rail follows the timetable.' : 'Trains and light rail follow NJ Transit’s published timetable, so they are not live and delays won’t show.'} The Buses page has 94 routes: those in Hudson County and Newark, and those from there to Manhattan. ${busLive() ? 'Buses with a live report are placed by it, matched by route and starting time.' : 'They follow the timetable too.'} The timetable and reports come from NJ Transit and reach you through Pathwaze’s own server. They may be out of date or wrong. Pathwaze isn’t licensed or endorsed by NJ Transit. Which cars each train has is a guess.</p>`)}
         ${only('TAXI', `<h3>Taxis</h3><p class="note">${EXAMPLE} The streets and their one-way directions are real, from OpenStreetMap and Overture Maps. ${FARE}</p>`)}
         ${only('WDW', disney)}${only('DIB', disneyBus)}${only('SKY', skyAbout)}${only(['WDW', 'DIB', 'SKY'], rides)}
         ${MUTE(sys) ? '' : `<h3>Rider reports</h3><p class="note">Anyone using Pathwaze can report what they see, picked from a list. Nobody checks the reports. They run out by themselves, or sooner when two people say it’s gone.</p>`}
@@ -1389,7 +1390,7 @@ async function start() {
   async function loadNJT() {
     const j = njTransit(...await Promise.all(['njt-network', 'njt-schedule'].map(load))); await scene.addRailroad('NJT', j); const k = n => j.keys.find(k => j.stations[k].name === n), link = (a, b, sec) => { (WALKS[a] ||= []).push([b, sec]); (WALKS[b] ||= []).push([a, sec]); };
     ALIAS[k('New York Penn Station')] = 'nyp madison square garden 34th'; ALIAS[k('Newark Airport')] = 'ewr liberty airtrain'; ALIAS[k('Meadowlands')] = 'metlife stadium giants jets'; ALIAS[k('Montclair State University')] = 'msu'; ALIAS[k('Philadelphia 30th Street')] = 'philly septa amtrak'; ALIAS[k('Newark Penn Station')] = 'nwk'; link('33S', k('New York Penn Station'), 540);
-    join(j, () => { nj = j; njState = 'ready'; njDirty = true; }); pullNJ(); njNotices = await njtAlerts(); 
+    join(j, () => { nj = j; njState = 'ready'; njDirty = true; }); pullNJ(); njNotices = await njtAlerts(); njDirty = true; 
   }
   let jersey = null; // New Jersey's ground, streets and buildings, only once somebody goes there
   const loadJersey = () => jersey ||= (async () => { const [g, st] = await Promise.all(['njt-ground', 'njt-streets'].map(load)); await scene.addLand({ ground: g, streets: st }, true); await scene.addTown(await load('njt-buildings'), 2); })().catch(e => { jersey = null; console.error(e); });

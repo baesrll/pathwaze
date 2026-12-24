@@ -90,7 +90,7 @@ export function parseLive(bytes) {
         if (f === 1) { r.trip = str(x, 1); r.start = str(x, 3); r.gone = one(x, 4) === 3; } if (f === 3) r.no = str(x, 2) || str(x, 1);
         if (f === 2) { const id = str(x, 4), a = one(x, 2), d = one(x, 3); if (one(x, 5) === 1) (r.skip ||= []).push(id); else r.stops[id] = { arr: a && one(a, 2), dep: d && one(d, 2) }; }
       }
-      if (k === 4) for (const [f, x] of fields(e)) { if (f === 1 && !r.trip) { r.trip = str(x, 1); r.start = str(x, 3); } if (f === 8) r.no ||= str(x, 2) || str(x, 1); if (f === 2) { r.lat = one(x, 1); r.lon = one(x, 2); } if (f === 5) r.seen = x; }
+      if (k === 4) for (const [f, x] of fields(e)) { if (f === 1 && !r.trip) { r.trip = str(x, 1); r.start = str(x, 3); r.route = str(x, 5); r.begin = str(x, 2); } if (f === 8) r.no ||= str(x, 2) || str(x, 1); if (f === 2) { r.lat = one(x, 1); r.lon = one(x, 2); } if (f === 5) r.seen = x; }
     }
     if (Object.keys(r.stops).length || r.lat) out.trains.push(r);
   }

@@ -40,12 +40,14 @@ const AT = 250; // within this many metres of a stop counts as standing there
 // One report -> the same train with its times moved to match where it really is. spot: { track(path), xy(lat, lon) }
 export function applyReport(tr, r, spot, now, close = AT) {
   const { sa, sd } = tr, track = spot.track(tr.path), d = track.at, n = sa.length, at = Math.min(r.at ?? now, now), arr = [], dep = [];
-  const p = r.lat && r.lon ? nearest(track, ...spot.xy(r.lat, r.lon)) : null, seen = p && p.off < 700 ? p.s : null;
+  const p = r.lat && r.lon ? nearest(track, ...spot.xy(r.lat, r.lon)) : null; let seen = p && p.off < 700 ? p.s : null;
+  // NJ Transit often gives the next stop's own spot for a train still on its way there: when it can't have arrived yet, go by how late it is instead
+  if (seen !== null && r.late != null) { const i = d.findIndex(q => Math.abs(q - seen) < close); if (i > 0 && at < sa[i] + r.late - 90) seen = null; }
   let off = r.late ?? 0, here = -1, next; // off: seconds behind the timetable; here: the stop it is standing at
   if (seen !== null) {
     here = d.findIndex(q => Math.abs(q - seen) < close); next = here >= 0 ? here + 1 : d.findIndex(q => q > seen);
     if (here < 0) { const g = at - due(tr, seen, d); if (r.late == null || Math.abs(g - r.late) < 600) off = g; }
-    else if (at > sd[here]) off = at - sd[here]; else off = Math.min(0, at - sa[here]);
+    else if (r.late != null) off = Math.max(r.late, at - sd[here]); else if (at > sd[here]) off = at - sd[here]; else off = Math.min(0, at - sa[here]);
     if (next < 0) next = n - 1;
   } else { next = sa.findIndex(t => t + off > now); if (next < 0) next = n - 1; if (at < sd[0]) { here = 0; next = 1; off = Math.max(0, off); } }
   if (here === 0 && at < sd[0]) off = Math.max(0, r.late ?? 0); // not out yet
@@ -56,6 +58,12 @@ export function applyReport(tr, r, spot, now, close = AT) {
   }
   const k = Math.min(here >= 0 && here < n - 1 ? here + 1 : next, n - 1);
   return { ...tr, arr, dep, live: true, gps: seen !== null, late: Math.round(arr[k] - sa[k]) };
+}
+// The numbers of the trains its alerts call cancelled: "… train #643, the 4:35 PM departure from Hoboken, …, is cancelled". Not one that only covers for another, or that is cut short
+export function cancelled(texts) {
+  const out = new Set();
+  for (const s of texts) { const m = /^[^#]*#\s?(\d+)([^#]*?)(?:is|has been|was)\s*cancell?ed\b\s*(\w*)/i.exec(s || ''); if (m && !/\b(will|mak(?:ing|es?)|because|due|after|since|operat\w*)\b/i.test(m[2]) && !/^(between|from|at|past|west|east|north|south|beyond)$/i.test(m[3])) out.add(m[1].replace(/^0+/, '')); }
+  return out;
 }
 // Match the reports to the timetable's trains by their number
 export function mergeReports(trains, rows, spot, now) {

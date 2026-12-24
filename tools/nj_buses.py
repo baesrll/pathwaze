@@ -103,7 +103,5 @@ for p, _, _, _, ids in out:
 mid = lambda l: [round(sum(q[i] for q in l) / len(l)) for i in (0, 1)]
 rank = {r: i for i, r in enumerate(ROUTES)}
 save('njb-network.json', {'routes': [r for r in ROUTES if any(p['l'] == r for p in patterns)], 'signs': list(signs), 'stations': [[n, *mid(l), count[i], [rank[r] for r in sorted(serves[i], key=rank.get)]] for i, (n, l) in enumerate(stops)], 'draw': draw, 'shapes': [pack(p) for p in shapes], 'patterns': [[rank[p['l']], p['s'], p['o'], p['h'], p['k'], [b - a for a, b in zip([0] + p['d'], p['d'])]] for p in patterns]})
-last = [0]
-def step(v): d = v - last[0]; last[0] = v; return d
-save('njb-schedule.json', {'days': dict(sorted(days.items())), 'runs': runs, 'sets': list(sets), 'trips': [[p, t, r, s] for p, t, r, s, _ in out], 'ids': [[step(i) for i in ids] for *_, ids in out]})
+save('njb-schedule.json', {'days': dict(sorted(days.items())), 'runs': runs, 'sets': list(sets), 'trips': [[p, t, r, s] for p, t, r, s, _ in out]})
 print(len(trips), 'trips,', len(out), 'different,', len(patterns), 'patterns,', len(shapes), 'shapes,', len(runs), 'runs,', len(stops), 'stops,', len(draw), 'drawn pieces;', min(days), 'to', max(days)); print('; '.join(list(signs)[:60])); print('; '.join(s[0] for s in stops[::60]))
