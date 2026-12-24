@@ -211,7 +211,7 @@ export function createStream(app) { // see main.js for what it is given
       }
       if (!show && age > 4 && quiet()) { const x = called(); if (x) { scene1(x); return api.tick(); } }
       if (show?.kind === 'down') {
-        const { x, from } = show; put(card, `<div class="air-news hot broke"><p class="air-kind"><i class="beacon"></i>Monorail down<span>Pretend</span></p><b>Monorail ${esc(x.own)}</b><p>${esc(app.phase(x, t))}.</p><p class="air-row" ${app.style(x.line)}><s></s><span>${esc(app.lineName(x.line))}</span></p><dl class="facts">${app.downInfo(x).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="air-about">Made up. Disney doesn’t say when a monorail breaks down.</p></div>`);
+        const { x, from } = show; put(card, `<div class="air-news hot broke"><p class="air-kind"><i class="beacon"></i>Monorail down</p><b>Monorail ${esc(x.own)}</b><p>${esc(app.phase(x, t))}.</p><p class="air-row" ${app.style(x.line)}><s></s><span>${esc(app.lineName(x.line))}</span></p><dl class="facts">${app.downInfo(x).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="air-about">Made up. Disney doesn’t say when a monorail breaks down.</p></div>`);
         const more = t - from > 6 && quiet() && wrong(); if (more) { breakdown(more); return api.tick(); } if (t - from > (show.who === 'own' ? 20 : 34) && quiet() && !stepsOf(x).some(s => s[1](x) > t && s[1](x) - t < 45) || t - from > 150) resume(); return;
       }
       if (!show && age > 4 && quiet()) { const x = wrong(); if (x) { breakdown(x); return api.tick(); } }

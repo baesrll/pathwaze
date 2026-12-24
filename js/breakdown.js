@@ -6,7 +6,7 @@
 // Why it stopped. Real things that real monorails have (doors, rubber tires, power from the side of the beam), but which one it was is made up.
 export const WHY = [['A door sensor', 'A sensor says one of the doors isn’t shut all the way. The train won’t move until it does.'], ['A flat tire', 'Monorails roll on rubber tires, and one of them went flat.'], ['No power', 'The part that picks up electricity from the side of the beam came loose.'],
   ['Stuck brakes', 'The brakes came on by themselves and won’t let go.'], ['A computer problem', 'The computer lost track of the train ahead, so it stopped to be safe.'], ['A hot motor', 'One of the motors got too hot and shut itself off.']];
-export const PRETEND = 'Pretend: Disney doesn’t say when a monorail breaks down, so we make these up.';
+export const MADE = 'Disney doesn’t say when a monorail breaks down, so these are made up.';
 
 const A_DAY = 4, MOVE = 8.5; // breakdowns a day, and metres a second to and from the shop
 const LINE = { WDW_X: { stops: 2, from: [0], home: 1 }, WDW_R: { stops: 5, from: [0, 1, 2], home: 3 } }; // stops in a lap, the stops after which one can break down, and where the Magic Kingdom comes

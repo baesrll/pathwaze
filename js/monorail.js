@@ -5,8 +5,9 @@ import { shopWays, run, troublesOn } from './breakdown.js';
 
 // The twelve real trains, each named after its stripe. Which nine are out, and where, is a guess for each day that leans on the trains people have spotted.
 export const TRAINS = [['Red', '#d8252c'], ['Coral', '#f0736a'], ['Orange', '#f47b20'], ['Gold', '#c9992e'], ['Yellow', '#f7d117'], ['Peach', '#ffb38a'], ['Lime', '#9acd32'], ['Green', '#1f9d4d'], ['Teal', '#12a5a0'], ['Blue', '#1f5fd1'], ['Silver', '#aeb6c0'], ['Black', '#2a2d33']];
-// Six more in colors Disney has never had, as far as we could find (it once had a Pink and a Purple too). They are made up. Each day three of them run, one on each line, in place of three real ones.
+// Six more in colors Disney has never had, as far as we could find (it once had a Pink and a Purple too). They are made up. They only come out on Saturdays and Sundays, when three of them run, one on each line, in place of three real ones.
 export const NEW = [['Magenta', '#d81b8c'], ['Lavender', '#b9a0f2'], ['Mint', '#8ff0c4'], ['Sky', '#6cc9f7'], ['Navy', '#22357f'], ['Copper', '#a9552a']], ALL = [...TRAINS, ...NEW];
+export const newOut = date => { const d = new Date(utcOf(date)).getUTCDay(); return d === 0 || d === 6; }; // date: a service day, so Sunday's trains still run after midnight
 // Park hours: the Magic Kingdom's opening and closing, then EPCOT's, Hollywood Studios' and Animal Kingdom's, in hours after midnight. The usual ones, and those reported for the 2026 holidays.
 const USUAL = [9, 22, 9, 21, 9, 21, 8, 18], PARKS = { 1223: [8, 23], 1224: [8, 23], 1225: [8, 23], 1226: [8, 23], 1227: [8, 23, , , 8.5], 1228: [8, 23, , , 8.5], 1229: [8, 23, , , 8.5], 1230: [8, 24, , , 8.5], 1231: [8, 25, 9, 25], 101: [9, 23], 102: [9, 23] }, HOLIDAYS = [20261223, 20270102];
 export const parkHours = date => { const on = +date >= HOLIDAYS[0] && +date <= HOLIDAYS[1], h = USUAL.map((h, i) => on && (PARKS[+date % 1e4]?.[i] ?? (i === 7 ? 20 : 0)) || h); return { M: h.slice(0, 2), E: h.slice(2, 4), H: h.slice(4, 6), A: h.slice(6) }; };
@@ -45,11 +46,11 @@ export function monorail(net) {
     return TRAINS.map((_, i) => [score(i), i]).sort((a, b) => b[0] - a[0]).slice(0, 9).map(x => x[1]).sort((a, b) => roll(a + 80, n) - roll(b + 80, n));
   }
   function crew(date) { // who really gets drawn: a new color takes one place on each line, but never the place of a train someone saw that day
-    const n = Math.round(utcOf(date) / 864e5), l = picks(date); for (let k = 0; k < 3; k++) { const can = [0, 1, 2].map(i => k * 3 + i).filter(i => !saw(n, l[i])); if (can.length) l[can[Math.floor(roll(k + 350, n) * can.length)]] = 12 + (n + k * 2) % 6; } return l;
+    const n = Math.round(utcOf(date) / 864e5), l = picks(date); if (newOut(date)) for (let k = 0; k < 3; k++) { const can = [0, 1, 2].map(i => k * 3 + i).filter(i => !saw(n, l[i])); if (can.length) l[can[Math.floor(roll(k + 350, n) * can.length)]] = 12 + (n + k * 2) % 6; } return l;
   }
   const cache = new Map(), asked = {}; // asked: the breakdowns someone here asked for
   function whole(utcDay) {
-    const date = ymd(new Date(utcDay)); if (cache.has(date)) return cache.get(date); const t0 = dayStart(utcDay), out = [], news = [], n = Math.round(utcDay / 864e5), HOURS = hours(date), nine = crew(date), idle = ALL.map((_, i) => i).filter(i => !nine.includes(i)), fresh = idle.filter(i => i >= 12), rest = idle.filter(i => i < 12).flatMap((i, k) => [fresh[k], i].filter(x => x !== undefined)); // the ones that can take over, new colors first
+    const date = ymd(new Date(utcDay)); if (cache.has(date)) return cache.get(date); const t0 = dayStart(utcDay), out = [], news = [], n = Math.round(utcDay / 864e5), HOURS = hours(date), nine = crew(date), idle = ALL.map((_, i) => i).filter(i => !nine.includes(i) && (i < 12 || newOut(date))), fresh = idle.filter(i => i >= 12), rest = idle.filter(i => i < 12).flatMap((i, k) => [fresh[k], i].filter(x => x !== undefined)); // the ones that can take over, new colors first
     const add = (l, u, k, r, v, arr, dep, who, o = {}) => { const tr = { id: `w${l.at(-1)}${u}-${date}-${k}${r.path.at(-1)}${o.tail || ''}`, sys: 'WDW', path: r.path, line: l, v, arr, dep, live: false, late: 0, cars: 6, no: ALL[who][0], tint: ALL[who][1], fresh: who > 11, end: arr.at(-1) + 40 }; if (o.halts) tr.halts = o.halts; if (o.empty) tr.empty = true; out.push(tr); return tr; };
     const troubles = troublesOn(n, t0 + HOURS.WDW_R[0] * 3600, t0 + HOURS.WDW_R[1] * 3600, roll, asked[date] || []), days = {}; let busy = []; // busy: when the Express Line passes the place where the shop's beam leaves
     for (const l of ['WDW_X', 'WDW_R']) {

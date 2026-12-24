@@ -1,5 +1,5 @@
 // AI radio: computer-made voices for a dispatcher and the trains, on a channel for each railroad, with Hudson listening in.
-// Nothing is the railroads' own radio, and only one thing is made up: the monorail's pretend breakdowns, which are marked as pretend. A train only calls in from where the map has it, and trouble is only
+// Nothing is the railroads' own radio, and only one thing is made up: the monorail's breakdowns, which the small print on the page says. A train only calls in from where the map has it, and trouble is only
 // reported when there is a service alert, or when more than one rider has seen something. Disney has no alerts to read, and its places are
 // estimates: its channels pass on the real ride waits instead.
 import { CALLS } from './calls.js';
@@ -10,7 +10,7 @@ import { LINES as SAID } from './lines.js';
 import { locate, LINES } from './trains.js';
 import { about, lineClosed } from './stream.js';
 import { HUBS } from './bus.js';
-import { PRETEND, WHY } from './breakdown.js';
+import { WHY } from './breakdown.js';
 
 const AGAIN = 600, CLEAR = 240, MOST = 8; // seconds before something is reported again, and between all-clears; how many alerts are kept on the air
 const STOPPED = /(service|trains?)\b.{0,30}\bsuspend|suspend\w*\b.{0,30}\b(service|trains?)\b/i;
@@ -77,10 +77,10 @@ export function rideChanges(was, now, t) {
 
 // The calls about a pretend breakdown, each with the time it belongs to. asked: when someone here asked for it
 export function downCalls(x, asked) {
-  const C = CHANNELS.WDW, of = n => 'dt-' + n.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `down${x.id}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [d ? C.d : C.v, k]), more: `Pretend: Monorail ${x.own} broke down`, info: [['Why', WHY[x.why][0]], ['Replacement', `Monorail ${x.spare}`], ['Help', 'The work tractor']], go: 'home', ...more });
+  const C = CHANNELS.WDW, of = n => 'dt-' + n.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `down${x.id}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [d ? C.d : C.v, k]), more: `Monorail ${x.own} broke down`, info: [['Why', WHY[x.why][0]], ['Replacement', `Monorail ${x.spare}`], ['Help', 'The work tractor']], go: 'home', ...more });
   return [
-    ...(asked ? [call('slow', asked, x.t1 - 6, [[0, [of(x.own), 'dt-slow']], [1, ['dc-watch']]], { more: `Pretend: Monorail ${x.own} is about to break down` })] : []),
-    call('stop', x.t1 + 2, x.t1 + 90, [[0, [of(x.own), 'dt-why-' + x.why]], [1, ['dc-wait']]], { hot: true, calm: false, say: ['mbsay-pretend', 'mbwhy-' + x.why] }),
+    ...(asked ? [call('slow', asked, x.t1 - 6, [[0, [of(x.own), 'dt-slow']], [1, ['dc-watch']]], { more: `Monorail ${x.own} is about to break down` })] : []),
+    call('stop', x.t1 + 2, x.t1 + 90, [[0, [of(x.own), 'dt-why-' + x.why]], [1, ['dc-wait']]], { hot: true, calm: false, say: ['mbwhy-' + x.why] }),
     call('tow', x.tow.ts - 4, x.tow.ts + 90, [[1, ['dc-tow']], [0, [x.tow.late ? 'dt-meet' : 'dt-tow']]], { say: ['mbsay-tractor'] }),
     call('sent', x.send - 6, x.send + 90, [[1, ['dc-send']], [0, [of(x.spare), 'dt-out']]]),
     x.tow.late ? call('limp', x.t2, x.t2 + 90, [[0, [of(x.own), 'dt-creep']], [1, ['dc-slow']]]) : call('hook', x.tow.hook, x.tow.hook + 90, [[0, ['dt-hook']], [1, ['dc-slow']]], { say: ['mbsay-hook'] }),
