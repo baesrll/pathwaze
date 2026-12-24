@@ -3,12 +3,12 @@
 const RAIL = 'https://raildata.njtransit.com/api/', BUS = 'https://pcsdata.njtransit.com/api/';
 // Each account door has its own token. mints: sign-ins a day, kept under NJ Transit's limits
 // trial: NJ Transit's test server, asked once after a refusal, because new accounts are often opened there first
-const DOORS = { rail: { sign: RAIL + 'TrainData/getToken', mints: 8, trial: 'https://testraildata.njtransit.com/api/TrainData/getToken' }, bus: { sign: BUS + 'GTFS/authenticateUser', mints: 4 } };
+const DOORS = { rail: { sign: RAIL + 'TrainData/getToken', mints: 8, trial: 'https://testraildata.njtransit.com/api/TrainData/getToken' }, bus2: { sign: BUS + 'GTFSG2/authenticateUser', mints: 4 } };
 export const ASK = {
   trains: { door: 'rail', url: RAIL + 'TrainData/getVehicleData', every: 12e3 },
   alerts: { door: 'rail', url: RAIL + 'TrainData/getStationMSG', every: 60e3, form: { station: '', line: '' } },
-  buses: { door: 'bus', url: BUS + 'GTFS/getVehiclePositions', every: 20e3, raw: true }, // GTFS-realtime
-  'bus-times': { door: 'bus', url: BUS + 'GTFS/getTripUpdates', every: 40e3, raw: true },
+  buses: { door: 'bus2', url: BUS + 'GTFSG2/getVehiclePositions', every: 20e3, raw: true }, // GTFS-realtime
+  'bus-times': { door: 'bus2', url: BUS + 'GTFSG2/getTripUpdates', every: 40e3, raw: true },
 };
 
 const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
@@ -21,12 +21,14 @@ export function stamp(s) {
   let t = want; for (let i = 0; i < 2; i++) { const p = nyParts(t); t += want - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second); }
   return Number.isFinite(t) ? t / 1000 : null;
 }
+// NJ Transit's own words about what went wrong, kept short and without anything that looks like a token
+const words = j => String(j?.errorMessage ?? (typeof j === 'string' ? j : '')).replace(/\b\w{20,}\b/g, '…').replace(/[^\w .,'…-]/g, ' ').trim().slice(0, 120);
 const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 const shape = {
   trains: rows => rows.map(r => ({ no: String(r.ID ?? '').trim(), lat: num(r.LATITUDE), lon: num(r.LONGITUDE), late: num(r.SEC_LATE), next: String(r.NEXT_STOP ?? '').trim(), at: stamp(r.LAST_MODIFIED), out: stamp(r.SCHED_DEP_TIME) })).filter(r => r.no),
   alerts: rows => rows.map(r => ({ text: String(r.MSG_TEXT ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), lines: String(r.MSG_LINE_SCOPE ?? '').replace(/^\W+/, ''), stations: String(r.MSG_STATION_SCOPE ?? '').replace(/^\W+/, ''), at: stamp(r.MSG_PUBDATE) })).filter(r => r.text),
 };
-class Fault extends Error { constructor(why, message) { super(message); this.why = why; } } // why: what visitors may be told
+class Fault extends Error { constructor(why, message, note) { super(message); this.why = why; this.note = note; } } // why: what visitors may be told
 
 export class NjtRelay {
   // store: { get(key), put(key, value) }, both async, so a token survives a restart
@@ -35,7 +37,7 @@ export class NjtRelay {
     const body = new FormData(); for (const k in form) body.append(k, form[k]);
     const r = await this.http(url, { method: 'POST', body, headers: { accept: raw ? '*/*' : 'application/json, text/plain' }, signal: AbortSignal.timeout(12000) });
     const bytes = new Uint8Array(await r.arrayBuffer()); if (raw && r.ok && bytes.length > 2 && bytes[0] === 10) return bytes; // a protocol buffer
-    let j; try { j = JSON.parse(new TextDecoder().decode(bytes)); } catch { throw new Fault('down', `answered ${r.status}, ${bytes.length} bytes`); }
+    let j; try { j = JSON.parse(new TextDecoder().decode(bytes)); } catch { throw new Fault('down', `answered ${r.status}, ${bytes.length} bytes`, `status ${r.status}, ${bytes.length} bytes`); }
     if (typeof j === 'string') try { j = JSON.parse(j); } catch {}
     return j;
   }
@@ -53,7 +55,7 @@ export class NjtRelay {
     if (!yes(j)) {
       let why = /missing user/i.test(j?.errorMessage) ? 'no-account' : /password/i.test(j?.errorMessage) ? 'password' : 'refused';
       if (DOORS[door].trial) try { if (yes(await this.post(DOORS[door].trial, { username, password }))) why = 'test-only'; } catch {}
-      await this.store.put(key, { ...next, wait: t + 60 * 60e3, why }); throw new Fault(why, 'the login was not accepted: ' + why);
+      await this.store.put(key, { ...next, wait: t + 60 * 60e3, why }); throw new Fault(why, 'the login was not accepted: ' + why, words(j));
     }
     await this.store.put(key, { ...next, token: j.UserToken }); return j.UserToken;
   }
@@ -62,7 +64,7 @@ export class NjtRelay {
     for (let go = 0; ; go++) {
       const j = await this.post(url, { token: tok, ...form }, raw);
       if (raw ? j instanceof Uint8Array : Array.isArray(j)) return raw ? j : shape[kind](j);
-      if (go || (j && !/token/i.test(j.errorMessage || ''))) throw new Fault('down', 'unexpected answer');
+      if (go || (j && !/token/i.test(j.errorMessage || ''))) throw new Fault('down', 'unexpected answer', words(j));
       tok = await this.token(door, tok); // refused: sign in again, once
     }
   }
@@ -73,10 +75,10 @@ export class NjtRelay {
     const k = this.kept[kind] ||= { at: 0, tried: 0 }, t = this.now(), { every, raw } = ASK[kind];
     if (t - k.tried >= every && !this.busy[kind]) {
       k.tried = t;
-      this.busy[kind] = this.ask(kind).then(rows => { k.rows = rows; k.at = this.now(); k.why = null; }, e => { k.why = e.why || 'down'; console.log(`NJ Transit ${kind}: ${e.message}`); }).finally(() => (this.busy[kind] = null));
+      this.busy[kind] = this.ask(kind).then(rows => { k.rows = rows; k.at = this.now(); k.why = k.note = null; }, e => { k.why = e.why || 'down'; k.note = e.note; console.log(`NJ Transit ${kind}: ${e.message}`); }).finally(() => (this.busy[kind] = null));
     }
     if (this.busy[kind]) await this.busy[kind];
-    if (!k.rows || this.now() - k.at > 90e3 + every) return { status: 502, body: { login: true, error: k.why || 'down' } };
+    if (!k.rows || this.now() - k.at > 90e3 + every) return { status: 502, body: { login: true, error: k.why || 'down', ...(k.note ? { note: k.note } : {}) } };
     return { status: 200, body: raw ? k.rows : { login: true, at: Math.round(k.at / 1000), rows: k.rows } };
   }
 }
