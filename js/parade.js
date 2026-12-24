@@ -4,6 +4,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { shaper, solidMaterial, near0 } from './parks.js';
 import { tubes, sleigh } from './santa.js';
+import { moreFloats, FLOATS } from './floats.js';
 import { serviceDay, PLACE } from './monorail.js';
 import { dayStart } from './mnr.js';
 
@@ -20,17 +21,21 @@ export const WALK = 1.15; // metres a second
 export const STREET = 446; // metres along the way to the top of Main Street, where our own parade begins
 const BRIDGE = [330, 352], HIDE = 26; // the bridge into Liberty Square, and how much of each end is behind the scenes
 
-// what goes by, in order: [what it is, metres it takes up, what Hudson says about it]
-const UNITS = {
-  xmas: [['band', 15, 'par-band'], ['friends', 10, 'par-friends'], ['gifts', 14, 'par-gifts'], ['soldiers', 11, 'par-soldiers'], ['ginger', 14, 'par-ginger'], ['train', 15, 'par-train'], ['dance', 8], ['snow', 14, 'par-snow'], ['dance', 8], ['santa', 12, 'par-santa']],
-  day: [['band', 15, 'par-band'], ['garden', 15, 'par-flowers'], ['dance', 8], ['ship', 16, 'par-ship'], ['dance', 8], ['dragon', 17, 'par-dragon'], ['sea', 15, 'par-sea'], ['dance', 8], ['balloon', 14, 'par-balloon']],
-  night: [['band', 15, 'par-band'], ['moon', 14, 'par-moon'], ['dance', 8], ['ship', 16, 'par-ship'], ['sea', 15, 'par-sea'], ['dance', 8], ['train', 15, 'par-train'], ['carousel', 14, 'par-carousel'], ['dance', 8], ['balloon', 14, 'par-balloon']],
-};
-export const units = kind => { let off = 0; return UNITS[kind].map(([id, long, say]) => { const u = { id, say, off: off + long / 2 }; off += long; return u; }); };
-export const tail = kind => UNITS[kind].reduce((s, u) => s + u[1], 0);
-export const secs = kind => Math.round((LONG + tail(kind)) / WALK); // from when the first come out until the last are gone
+// what goes by, in order: [what it is, metres it takes up, what Hudson says about it]. Three line-ups for each parade, one after the other
+const D = ['dance', 8], BAND = ['band', 15, 'par-band'], M = { friends: [10, 'friends'], gifts: [14, 'gifts'], soldiers: [11, 'soldiers'], ginger: [14, 'ginger'], train: [15, 'train'], snow: [14, 'snow'], santa: [12, 'santa'], garden: [15, 'flowers'], ship: [16, 'ship'], dragon: [17, 'dragon'], sea: [15, 'sea'], balloon: [14, 'balloon'], moon: [14, 'moon'], carousel: [14, 'carousel'], tree: [15, 'tree'], globe: [14, 'globe'], toys: [15, 'toys'], cocoa: [14, 'cocoa'], mono: [15, 'mono'], candy: [15, 'candy'], peacock: [15, 'peacock'], rocket: [15, 'rocket'] };
+const line1 = s => s.split(' ').map(k => (k === '-' ? D : k === 'band' ? BAND : [k, M[k][0], 'par-' + M[k][1]]));
+const UNITS = Object.fromEntries(Object.entries({
+  xmas: ['band friends tree soldiers globe - toys cocoa - santa', 'band friends gifts soldiers ginger train - snow - santa', 'band friends mono soldiers candy - ginger - globe cocoa santa'],
+  day: ['band candy - mono peacock - rocket - balloon', 'band garden - ship - dragon sea - balloon', 'band peacock - toys dragon - candy garden - mono'],
+  night: ['band peacock - rocket mono - dragon sea - moon', 'band moon - ship sea - train carousel - balloon', 'band rocket - candy ship - peacock - carousel balloon'],
+}).map(([k, l]) => [k, l.map(line1)]));
+const lineUp = p => UNITS[p.kind][(p.set || 0) % 3];
+export const units = p => { let off = 0; return lineUp(p).map(([id, long, say]) => { const u = { id, say, off: off + long / 2 }; off += long; return u; }); };
+export const tail = p => lineUp(p).reduce((s, u) => s + u[1], 0);
+export const secs = p => Math.round((LONG + tail(p)) / WALK); // from when the first come out until the last are gone
+export const floatsOf = p => lineUp(p).map(u => FLOATS[u[0]]).filter(Boolean); // their names
 export function parades(t) { // every one of the day t belongs to
-  const date = serviceDay(t), t0 = dayStart(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6))); return times(+date).map(([h, kind]) => ({ kind, name: NAMES[kind], t0: Math.round(t0 + h * 3600), secs: secs(kind), sure: HEARD(+date), key: `${date}p${h}` }));
+  const date = serviceDay(t), day = Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6)), t0 = dayStart(day); return times(+date).map(([h, kind], i) => { const p = { kind, set: (day / 864e5 + i) % 3 }; return { ...p, name: NAMES[kind], t0: Math.round(t0 + h * 3600), secs: secs(p), sure: HEARD(+date), key: `${date}p${h}` }; });
 }
 export const passing = t => parades(t).find(p => t >= p.t0 && t < p.t0 + p.secs) || null;
 export const OWN = 128; // seconds of our own
@@ -149,7 +154,8 @@ function makers(C, night) {
     },
     moon() { deck('#2b2f6b', '#8fa3ff', 8.4, 3.4, '#9fb4ff', '#ffffff'); const n = 22, A = i => { const a = -2.15 + i / n * 4.3; return [-Math.cos(a) * 2.5 + .3, T + 3.15 + Math.sin(a) * 2.5]; }, B = i => { const a = -2.15 + i / n * 4.3, w = 1 - Math.abs(i / n - .5) * 2, [x, h] = A(i); return [x + Math.cos(a) * w * 1.35, h - Math.sin(a) * w * 1.35]; }; for (let i = 0; i < n; i++) { const a = A(i), b = A(i + 1), c = B(i + 1), d = B(i); for (const g of [-1, 1]) quad(P(a[0], g * .35, a[1]), P(b[0], g * .35, b[1]), P(c[0], g * .35, c[1]), P(d[0], g * .35, d[1]), '#ffe9a8', .8); quad(P(a[0], -.35, a[1]), P(b[0], -.35, b[1]), P(b[0], .35, b[1]), P(a[0], .35, a[1]), '#f2cf6b', .5); quad(P(d[0], -.35, d[1]), P(c[0], -.35, c[1]), P(c[0], .35, c[1]), P(d[0], .35, d[1]), '#f2cf6b', .5); for (const g of [-1, 1]) lamp(a[0], g * .38, a[1], '#ffe39a'); } for (const [x, y, h, r] of [[1.6, .5, 4.6, .55], [2.7, -.5, 3.4, .45], [3.3, .6, 2.6, .35], [1.1, -.6, 3, .32], [-3.5, .8, 2.7, .4]]) { tube([x, y, T], [x, y, T + h - r], .025, .025, '#8fa3ff', 4); star(x, y, T + h, r, '#fff0b8'); } for (const [x, y, r] of [[-2.4, 1, .6], [0, 1.1, .55], [2.2, -1, .6], [-1, -1.1, .55]]) ball(x, y, T + r * .4, r, '#5a66b8', 9); rider(1.6, 0, T, '#8fa3ff', '#2b2f6b', '#ffe9a8'); },
   };
-  return { S, F, lamps, riders, pals, tools: { tube, scroll, star, swag, round, egg, turned, pine, lamp, T } };
+  const clear = shaper(C, S.at); Object.assign(F, moreFloats({ S, clear, deck, curls, swag, round, hoop, up, wire, lamp, star, gift, cane, pine, egg, turned, rider, pal, tube, dark, night, T, near0 }));
+  return { S, F, clear, lamps, riders, pals, tools: { tube, scroll, star, swag, round, egg, turned, pine, lamp, T } };
 }
 
 /* ---------- Main Street, close up: the road with its rails, the shop fronts, and the arches with wreaths over the holidays ---------- */
@@ -228,7 +234,7 @@ export function createParade({ fog, uniforms, C }) {
   const glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uPx: { value: 1000 }, uT: { value: 0 }, uA: { value: 1 } }, vertexShader: 'attribute vec3 aC; attribute float aI; uniform float uPx,uT,uA; varying vec3 vC; varying float vA; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; float s=uPx*.2/gl_Position.w; gl_PointSize=clamp(s*1.9,2.2,22.); vC=aC; vA=uA*min(1.,s*.55+.25)*(.62+.38*sin(uT*4.2-aI*1.3)); }', fragmentShader: 'varying vec3 vC; varying float vA; void main(){ float d=length(gl_PointCoord-.5)*2.; if(d>1.) discard; float k=exp(-d*d*5.); gl_FragColor=vec4(mix(vC,vec3(1.),smoothstep(.75,1.,k)*.75),k*vA); }' });
   const made = new Map(), lampsOf = l => { const g = new THREE.BufferGeometry(), k = l.map(x => C(x[3])); g.setAttribute('position', new THREE.Float32BufferAttribute(l.flatMap(x => x.slice(0, 3)), 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(k.flatMap(c => [c.r, c.g, c.b]), 3)); g.setAttribute('aI', new THREE.Float32BufferAttribute(l.map((_, i) => i), 1)); const p = new THREE.Points(g, glow); p.renderOrder = 46; p.frustumCulled = false; return p; };
   function float(id, kind) { // made when it is first needed
-    const key = id + kind; if (made.has(key)) return made.get(key); const m = makers(C, kind === 'night'), o = new THREE.Group(); m.F[id](kind === 'xmas'); const solid = new THREE.Mesh(m.S.done(), body); solid.renderOrder = 7; solid.frustumCulled = false; o.add(solid, lampsOf(m.lamps));
+    const key = id + kind; if (made.has(key)) return made.get(key); const m = makers(C, kind === 'night'), o = new THREE.Group(); m.F[id](kind === 'xmas'); const solid = new THREE.Mesh(m.S.done(), body); solid.renderOrder = 7; solid.frustumCulled = false; o.add(solid, lampsOf(m.lamps)); if (m.clear.pos.length) { const g = new THREE.Mesh(m.clear.done(), clearMat); g.renderOrder = 46; g.frustumCulled = false; o.add(g); }
     if (id === 'carousel') { const h = makers(C, false); h.F.horses(); const s = new THREE.Mesh(h.S.done(), body); s.renderOrder = 7; s.frustumCulled = false; const w = new THREE.Group(); w.add(s, lampsOf(h.lamps)); o.add(w); o.userData.turn = w; } o.userData.riders = m.riders; o.userData.pals = m.pals; if (id === 'dragon') { const f = new THREE.Points(flameShape, flame); f.position.set(4.9, 5.42, 0); f.renderOrder = 48; f.frustumCulled = false; o.add(f); o.userData.fire = f; } group.add(o); made.set(key, o); return o;
   }
   const BIT = 110, flameShape = new THREE.BufferGeometry(); flameShape.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: BIT * 3 }, (_, i) => near0(i, 17) - .5), 3)); flameShape.setAttribute('aI', new THREE.Float32BufferAttribute(Array.from({ length: BIT }, (_, i) => i / BIT), 1));
@@ -280,7 +286,7 @@ export function createParade({ fog, uniforms, C }) {
   }
   const spin = new THREE.Vector3(), MARCH = new Set(['band', 'dance', 'soldiers']), WALKERS = ['bear', 'rabbit', 'fox', 'deer', 'penguin'];
   return { group, count: () => n, frame(p, t, { x, y, dist, night, px, still }) { // p: the parade, or nothing. x, y: where you look
-    const by = nearStreet(x, y, dist), xm = p?.kind === 'xmas' || (!p || !p.own) && holiday(t), warm = p?.kind === 'xmas'; group.visible = by || !!p && dist < 2400; for (const k in dressed) dressed[k].visible = false; if (!group.visible) return; if (by) { const g = dress(xm); g.visible = true; } body.uniforms.uNight.value = clearMat.uniforms.uNight.value = airy.uniforms.uNight.value = night; thin.value = p && p.kind !== 'folks' && dist < 60 ? dist * .8 : 0; glow.uniforms.uPx.value = px; glow.uniforms.uA.value = .3 + .7 * night; for (const g of pool.values()) g.visible = false; if (!p) { for (const o of made.values()) o.visible = false; flakes.visible = false; crowd.count = 0; stood = null; return; } crowd.material.uniforms.uPlaid.value = warm ? 1 : 0; const T = still ? 0 : (t - p.t0) % 3600, l = p.kind === 'folks' ? [] : units(p.kind); body.uniforms.uNight.value = crowd.material.uniforms.uNight.value = night; glow.uniforms.uPx.value = flakes.material.uniforms.uPx.value = px; glow.uniforms.uT.value = crowd.material.uniforms.uT.value = flakes.material.uniforms.uT.value = T; glow.uniforms.uA.value = .3 + .7 * night;
+    const by = nearStreet(x, y, dist), xm = p?.kind === 'xmas' || (!p || !p.own) && holiday(t), warm = p?.kind === 'xmas'; group.visible = by || !!p && dist < 2400; for (const k in dressed) dressed[k].visible = false; if (!group.visible) return; if (by) { const g = dress(xm); g.visible = true; } body.uniforms.uNight.value = clearMat.uniforms.uNight.value = airy.uniforms.uNight.value = night; thin.value = p && p.kind !== 'folks' && dist < 60 ? dist * .8 : 0; glow.uniforms.uPx.value = px; glow.uniforms.uA.value = .3 + .7 * night; for (const g of pool.values()) g.visible = false; if (!p) { for (const o of made.values()) o.visible = false; flakes.visible = false; crowd.count = 0; stood = null; return; } crowd.material.uniforms.uPlaid.value = warm ? 1 : 0; const T = still ? 0 : (t - p.t0) % 3600, l = p.kind === 'folks' ? [] : units(p); body.uniforms.uNight.value = crowd.material.uniforms.uNight.value = night; glow.uniforms.uPx.value = flakes.material.uniforms.uPx.value = px; glow.uniforms.uT.value = crowd.material.uniforms.uT.value = flakes.material.uniforms.uT.value = T; glow.uniforms.uA.value = .3 + .7 * night;
     for (const o of made.values()) o.visible = false; if (p.kind === 'folks') { n = 0; stood = null; flakes.visible = false; folks(p, T); return sent(); } let mid = 0, best = 1e9; for (let s = 0; s <= LONG; s += 6) { const q = along(s), d = (q.x - x + PLACE.x) ** 2 + (q.y - y + PLACE.y) ** 2; if (d < best) { best = d; mid = s; } }
     const spot = Math.round(mid / 24) + p.kind + by, near = dist < 700; if (spot !== stood) { stood = spot; n = 0; if (near) audience(Math.round(mid / 24) * 24, p.kind); if (by) for (const [i, [a, b, g]] of dress(xm).userData.sellers.entries()) put(a, b, 0, g, 0, 1.02, i % 2 ? '#c9323c' : '#2f5d8a', WHITE, WHITE, 5, i, i % 5); watchers = n; } else n = watchers; if (!near && n) { n = watchers = 0; stood = null; } const from = n;
     let dances = 0; for (const u of l) {
@@ -300,10 +306,10 @@ export function createParade({ fog, uniforms, C }) {
 function rgb(C, h) { const c = C(h); return [c.r, c.g, c.b].map(v => v.toFixed(4)).join(','); }
 
 /* The camera: [seconds, which float (its place among those that say something), from straight ahead of it, how far, how high up it looks from] */
-const TALL = { balloon: 29, ship: 25, dragon: 24, moon: 22, garden: 22, friends: 13.5, soldiers: 17, band: 18 };
+const TALL = { tree: 27, rocket: 26, peacock: 25, candy: 23, globe: 21, cocoa: 22, toys: 19, mono: 19, balloon: 29, ship: 25, dragon: 24, moon: 22, garden: 22, friends: 13.5, soldiers: 17, band: 18 };
 export const shot = (p, t) => { // for our own: a look down the street first, every float once, and the whole of it at the end
-  const T = t - p.t0, l = units(p.kind), all = l.map((u, i) => i).filter(i => l[i].say), first = 11, last = 13, each = p.own ? (OWN - first - last) / all.length : 15;
-  if (p.own && T < first) return { i: -1, off: 9, side: .06, dist: 74 - T * 1.6, tilt: 1.33, key: 'a', u: null }; if (p.own && T > OWN - last) return { i: -2, off: tail(p.kind) * .42, side: .1 + (T - OWN + last) * .02, dist: 104 + (T - OWN + last) * 2, tilt: 1.12, key: 'z', u: null };
+  const T = t - p.t0, l = units(p), all = l.map((u, i) => i).filter(i => l[i].say), first = 11, last = 13, each = p.own ? (OWN - first - last) / all.length : 15;
+  if (p.own && T < first) return { i: -1, off: 9, side: .06, dist: 74 - T * 1.6, tilt: 1.33, key: 'a', u: null }; if (p.own && T > OWN - last) return { i: -2, off: tail(p) * .42, side: .1 + (T - OWN + last) * .02, dist: 104 + (T - OWN + last) * 2, tilt: 1.12, key: 'z', u: null };
   const n = Math.floor((T - (p.own ? first : 0)) / each), f = (T - (p.own ? first : 0)) / each - n; for (let k = 0; k < all.length; k++) { const i = all[(n + k) % all.length]; if (!place(p, l[i].off, t).out) continue; const g = i % 2 ? 1 : -1; return { i, off: l[i].off, side: g * (.62 - f * .5) , dist: (TALL[l[i].id] || 21) + 3 * Math.sin(f * 3.14), tilt: 1.27, key: 'f' + i + '.' + n, u: l[i] }; }
   return { i: -1, off: 9, side: .06, dist: 60, tilt: 1.3, key: 'w', u: null };
 };

@@ -181,6 +181,16 @@ The route, sleigh and reindeer are our own drawings, and the voices are computer
 
 `js/parade.js` draws a band, dancers, floats and a crowd at the Magic Kingdom, from Frontierland past the castle to Town Square. The Christmas, daytime and night parades go by at Disney's reported times (`parades`, by date), and anyone can start one of Hudson's own on Main Street. The Christmas one opens with a brass band in black and gold and animals in plaid; the day one has a rose arbor, a pirate ship, a dragon that breathes fire, a sea float and a striped balloon. `street` draws Main Street close up, with wreaths from November 8 to January 5. They follow the look of the real ones, but the floats, the tunes and the animals in costume (`friend`) are ours, not Disney's: the Christmas one plays old carols, the others were written for this site. `voice/music-*.mp3` were made with sounds recorded from real instruments, from the FluidR3 GM SoundFont by Frank Wen (MIT licence).
 
+**Different floats.** Every kind of parade has three line-ups (`UNITS` in `js/parade.js`), and they take turns: `set` goes by the date for the parades at Disney's times, and up by one for each of our own. The floats are drawn in `js/parade.js` and `js/floats.js`, which also has their names for the page. A new one needs a function, a place in `M` and in a line-up, a camera distance in `TALL`, and two clips, `par-<name>` and `pen-par-<name>`. None of them are Disney's.
+
+## Breaking news
+
+When a monorail breaks down, `js/breaking.js` shows a title that flashes by and a bar with the headline and the facts, on the map and in the stream. The strip under the menu turns red, and a tap on it starts Hudson's report (`breakNews` in `js/main.js`). In the stream it cuts in on the quiet shows. Breakdowns are made up, so the bar and the strip always say so.
+
+## Rides that are down
+
+`js/rides.js` works out from the Queue-Times.com waits which big rides are down, since when, how often and how long all together today, and which are open again. `js/ridefacts.js` says in our own words what kind of ride each is, in which land, and where the camera goes. Tap one on the page and Hudson takes you there; **What's down at all four parks?** tours them all. The stream visits each ride too, and goes there when one has just closed. Nobody publishes why a ride stopped or when it will be back, so Hudson never guesses.
+
 ## To the shop and back
 
 When the monorail closes, `js/shopruns.js` sends its trains to the shop one after another, and out again before opening. `mono.homing`, `mono.leaving` and `mono.asleep` say where they are. `mono.dawn` is Hudson's guess for the next morning. All of it is a guess, and labelled so.
