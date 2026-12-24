@@ -16,7 +16,7 @@ import { Board, device, network, scramble } from './js/reports.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url)), PORT = process.env.PORT || 8000;
 const PUBLIC = /^\/(index\.html|privacy\.html|live\.html|live\.jpg|style\.css|manifest\.json|icon\.png|logo\.svg|(js|data|vendor|voice)\/[\w.-]+)$/;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const cache = {};
 
 // One upstream request at most every 10 seconds, however many people are watching.

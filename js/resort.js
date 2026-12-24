@@ -3,12 +3,13 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { solidMaterial } from './parks.js';
 import { PLACE } from './monorail.js';
+import { mkStation } from './mkstation.js';
 
 export const SHOP = { x: 257.6, y0: 2210, y1: 2281, wide: 64, beams: [228, 232, 237, 242, 247, 252, 263, 268, 273, 278, 283] }; // where the monorails are kept, in metres from the resort's middle, and the beams inside
 
 const NEAR = 6000; // metres away from which it is drawn
-const TOPS = ['#e8edf2', '#7a5638', '#b8433a', '#3f6fb0', null, '#c9d2da']; // station roofs, in the order of the stations
-const TILT = [[1.9, '#f7f6f1'], [4.6, '#c9a878'], [3.4, '#fbfaf5', 1], [2.4, '#f7f4ea', 1], null, [1.5, '#eef1f3']]; // how high each station's roof rises, the colour of its edges, and whether it has a little tower
+const TOPS = ['#e8edf2', '#7a5638', '#b8433a', null, null, '#c9d2da']; // station roofs, in the order of the stations
+const TILT = [[1.9, '#f7f6f1'], [4.6, '#c9a878'], [3.4, '#fbfaf5', 1], null, null, [1.5, '#eef1f3']]; // how high each station's roof rises, the colour of its edges, and whether it has a little tower
 const BEAM = 1.5; // how tall the beam is
 
 export function createResort({ stations, draw, spurs, info, shapes }, { fog, uniforms, C, undelta }) {
@@ -37,6 +38,7 @@ export function createResort({ stations, draw, spurs, info, shapes }, { fog, uni
   /* the stations: a platform beside each beam, with a roof over it */
   const cover = [[], [], [], []], stops = {}; for (const p of Object.values(info)) { const t = track(shapes[p.shape]); p.seq.forEach((k, i) => { if (stations[k].shop) return; if (i || p.path === 'WX:NY' || p.path === 'WE:NY') { let j = t.s.findIndex(v => v >= p.at[i]); if (j < 0) j = t.q.length - 1; (stops[k + p.line] ||= { k, line: p.line, x: t.q[j].x, y: t.q[j].y, way: t.way(j), e: t.e[j] }); } }); }
   for (const S of Object.values(stops)) {
+    if (S.k === 'w3') continue; // the Magic Kingdom's has a file of its own
     const { x, y, way: [hx, hy], e, k, line } = S, t = lines[line], roof = TOPS[+k.slice(1)], mid = t.q.reduce((b, p, i) => Math.hypot(p.x - x, p.y - y) < Math.hypot(t.q[b].x - x, t.q[b].y - y) ? i : b, 0);
     const room = o => Math.min(...[-24, 0, 24].map(s => gap(x + hx * s + hy * o, y + hy * s - hx * o, t))), o = [5, -5].sort((a, b) => room(b) - room(a))[0], g = Math.sign(o), wide = Math.min(4.8, room(o) - 1); if (wide < 2) continue;
     const p = (i, out, h) => { const j = (mid + i + t.q.length - 1) % (t.q.length - 1), [ax, ay] = t.way(j); return at(t.q[j].x + ay * out * g, t.q[j].y - ax * out * g, h); }, top = e - .1, n = 5;
@@ -48,6 +50,9 @@ export function createResort({ stations, draw, spurs, info, shapes }, { fog, uni
         [pos, nor, col, lit] = kept; }
       if (i % 2) { const q = p(i, 1.4 + wide, 0), b = p(i, 1.4 + wide, 0); block(q[0] + O.x, -b[2] + O.y, hx, hy, .4, .4, 0, roof ? top + 4.4 : top, '#d8dce0'); } }
   }
+
+  const crowd = [[], [], [], []], into = b => f => { const kept = [pos, nor, col, lit]; [pos, nor, col, lit] = b; f(); [pos, nor, col, lit] = kept; };
+  mkStation({ quad, tri, block, lathe, at }, { ...stations.w3, way: stops.w3WDW_X.way, beams: [lines.WDW_R.q, lines.WDW_X.q], roofed: into(cover), folk: into(crowd) });
 
   /* the hotel the trains run through: two leaning walls, open at the ends */
   { const S = stops.w4WDW_R, X = lines.WDW_X.q.reduce((b, p) => Math.hypot(p.x - S.x, p.y - S.y) < Math.hypot(b.x - S.x, b.y - S.y) ? p : b), [hx, hy] = S.way, cx = (S.x + X.x) / 2, cy = (S.y + X.y) / 2, LONG = 74, FLOORS = 13, UP = 3.7, half = h => 30 - 15.5 * h / (FLOORS * UP), P = (s, o, h) => at(cx + hx * s + hy * o, cy + hy * s - hx * o, h), top = FLOORS * UP;
@@ -69,7 +74,7 @@ export function createResort({ stations, draw, spurs, info, shapes }, { fog, uni
   const solid = (pos, nor, col, lit) => { const g = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', pos, 3], ['normal', nor, 3], ['aC', col, 3], ['aL', lit, 1]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); return g; };
   const mat = solidMaterial({ uniforms, fog });
   const glass = mat.clone(); for (const k in uniforms) glass.uniforms[k] = uniforms[k]; glass.transparent = true; // station roofs turn to glass while a train is followed, or they would hide it
-  const mesh = new THREE.Group(), roofs = new THREE.Mesh(solid(...cover), glass), lid = mat.clone(), lids = new THREE.Mesh(solid(...shed), lid); for (const k in uniforms) lid.uniforms[k] = uniforms[k]; lid.transparent = true; mesh.add(new THREE.Mesh(solid(pos, nor, col, lit), mat), roofs, lids); roofs.renderOrder = lids.renderOrder = 9; for (const m of mesh.children) m.frustumCulled = false; mesh.position.set(O.x, 0, -O.y); mesh.visible = false;
-  return { mesh, frame({ dist, night, riding, peek }) { mesh.visible = dist < NEAR; mat.uniforms.uNight.value = glass.uniforms.uNight.value = lid.uniforms.uNight.value = night; lid.uniforms.uA.value += ((peek ? .1 : 1) - lid.uniforms.uA.value) * .08; lid.depthWrite = !peek; // the shop's roof fades while you look inside
+  const mesh = new THREE.Group(), folk = new THREE.Mesh(solid(...crowd), mat), roofs = new THREE.Mesh(solid(...cover), glass), lid = mat.clone(), lids = new THREE.Mesh(solid(...shed), lid); for (const k in uniforms) lid.uniforms[k] = uniforms[k]; lid.transparent = true; mesh.add(new THREE.Mesh(solid(pos, nor, col, lit), mat), folk, roofs, lids); roofs.renderOrder = lids.renderOrder = 9; for (const m of mesh.children) m.frustumCulled = false; mesh.position.set(O.x, 0, -O.y); mesh.visible = false;
+  return { mesh, frame({ dist, night, riding, peek, open }) { mesh.visible = dist < NEAR; folk.visible = open && dist < 900; mat.uniforms.uNight.value = glass.uniforms.uNight.value = lid.uniforms.uNight.value = night; lid.uniforms.uA.value += ((peek ? .1 : 1) - lid.uniforms.uA.value) * .08; lid.depthWrite = !peek; // the shop's roof fades while you look inside
      glass.uniforms.uA.value = riding ? .28 : 1; glass.depthWrite = !riding; } };
 }

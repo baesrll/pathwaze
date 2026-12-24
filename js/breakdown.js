@@ -8,6 +8,10 @@ export const WHY = [['A door sensor', 'A sensor says one of the doors isn’t sh
   ['Stuck brakes', 'The brakes came on by themselves and won’t let go.'], ['A computer problem', 'The computer lost track of the train ahead, so it stopped to be safe.'], ['A hot motor', 'One of the motors got too hot and shut itself off.']];
 export const MADE = 'Disney doesn’t say when a monorail breaks down, so these are made up.';
 
+// Small delays: a train waits at a station for a few minutes, and the ones behind it wait their turn. Made up as well
+export const SLOW = [['A big crowd', 'So many people are getting on that the train needs a little more time.'], ['A stroller in the door', 'A stroller was in the doorway, so the doors had to open again.'], ['A duck on the beam', 'A duck is sitting on the beam, and nobody wants to rush it.'],
+  ['A change of drivers', 'One driver is going home, and the next one is getting ready.'], ['A signal check', 'The crew is checking a signal before the train goes.'], ['A lost hat', 'Somebody’s hat fell next to the beam, and the crew is getting it.']];
+const HOLDS = 7; // how many a line has in a day
 const A_DAY = 4, MOVE = 8.5; // breakdowns a day, and metres a second to and from the shop
 const LINE = { WDW_X: { stops: 2, from: [0], home: 1 }, WDW_R: { stops: 5, from: [0, 1, 2], home: 3 } }; // stops in a lap, the stops after which one can break down, and where the Magic Kingdom comes
 export const LOOK = 18, FIXED = 170, LEAVE = 35; // seconds: from when it is in the shop until the crew has looked at it, until they know how it went, and from then until it may go out again
@@ -35,9 +39,9 @@ export function shopWays(net) {
 export function run(o) { // now and then the train ahead reaches the Magic Kingdom later than expected. Then the spare has to leave the shop later, so work the day out again
   for (let n = 0; ; n++) { const r = day(o); let ok = true; for (const x of r.told) { const need = x.after(); if (x.goes < need - 1 && n < 8) { x.T.push = need; ok = false; } } if (ok || n === 8) return r; }
 }
-function day({ line, runs, secs, units, first, shut, stay, who, troubles, way, busy }) {
+function day({ line, runs, secs, units, first, shut, stay, who, troubles, way, busy, holds = [] }) {
   const H = secs / units, GAP = .8 * H, K = LINE[line], N = K.stops, legs = [], where = []; runs.forEach((r, k) => r.arr.slice(1).forEach((a, i) => { legs.push(a - r.dep[i]); where.push([k, i]); }));
-  const U = Array.from({ length: units }, (_, u) => ({ u, who: { i: who[u] }, p: 0, ready: first + u * H + stay, arr: [first + u * H], dep: [], floor: [], halt: [], hold: null, list: [], done: false })), told = [], todo = troubles.slice();
+  const U = Array.from({ length: units }, (_, u) => ({ u, who: { i: who[u] }, p: 0, ready: first + u * H + stay, arr: [first + u * H], dep: [], floor: [], halt: [], hold: null, list: [], done: false })), told = [], todo = troubles.slice(), slow = [], late = holds.slice();
   const lead = x => U[(x.u + units - 1) % units], idx = (x, p) => (x.u ? p : p - N); // the train ahead, and which of its stops is the same one
   const begin = (x, p) => { const [k, i] = where[p % N]; if (!i && !x.cur?.fresh) { x.cur && (x.cur.next = true); x.cur = { k: Math.floor(p / N), r: runs[k], who: x.who, from: p, stops: runs[k].arr.length, unit: x.u }; x.list.push(x.cur); } if (x.cur) x.cur.fresh = false; };
   const outside = (leg, back = 0) => 1 - Math.min(.5, (260 + back) / (leg * 9.5)); // how far along a train stops to wait for the one at the next stop
@@ -47,6 +51,8 @@ function day({ line, runs, secs, units, first, shut, stay, who, troubles, way, b
     if (!where[p % N][1] && where[p % N][0] === 0 && !x.forced && x.arr[p] >= shut) { x.done = true; return; } // the day ends once a lap is finished
     if (!x.forced && !L.done && q >= 0) { if (L.dep[q] === undefined || L.arr[q + 1] === undefined || L.hold?.p === q) { x.ready = Math.max(x.ready, L.ready) + .5; return; } t = Math.max(t, L.dep[q] + GAP, L.arr[q + 1] - leg + 100, L.halt[q]?.wait ? L.halt[q].b + 25 - leg * outside(leg) : 0); } // not before the place to wait outside the next stop is free
     if (x.floor[p + 1]) t = Math.max(t, x.floor[p + 1] - leg); if (t > x.ready + .01) { x.ready = t; return; } // look again when it is time
+    const W = x.forced ? -1 : late.findIndex(h => h.t <= t && (h.unit === undefined || h.unit === x.u)); // a small delay: it stays where it is for a while
+    if (W >= 0) { const h = late.splice(W, 1)[0]; if (x.arr[p] < shut - 900 && told.every(r => t > r.bEnd + 60)) { const [k, i] = where[p % N]; slow.push({ ...h, line, a: t, b: t + h.secs, who: x.who, stop: runs[k].p.seq[i] }); x.ready = t + h.secs; return; } }
     begin(x, p); const back = x.forced ? 85 : 0; x.forced = false; // back: the one taking over may find another already waiting, so it stops a train's length behind it
     x.dep[p] = t; const T = todo[0];
     if (T?.back) { if (p % N === K.home - 1 && T.t <= t && x.arr[p] < shut - 1500) return swap(x, p, t, leg, todo.shift()); }
@@ -95,11 +101,17 @@ function day({ line, runs, secs, units, first, shut, stay, who, troubles, way, b
     told.push({ T, back: true, of: T.of, goes: send, after: () => (L.dep[q] === undefined ? 0 : L.dep[q] + gap), line, t1: send - 30, own, spare: T.of.own, send, inArr, inDep, bArr, bDep, bEnd, cur, stock: x.list.at(R ? -2 : -1) });
   }
   for (let guard = 0; guard < 2e5 && U.some(x => !x.done); guard++) { const x = U.filter(x => !x.done).sort((a, b) => a.ready - b.ready || a.u - b.u)[0]; x.hold ? pull(x) : go(x); }
-  return { units: U, told };
+  return { units: U, told, slow };
 }
 
 // When they happen on a day, spread between opening and closing. Two never overlap. mine: those someone asked for
 export function troublesOn(n, open, shut, roll, mine) {
   const a = open + 4500, step = (shut - 7200 - a) / A_DAY, own = mine.map(m => ({ ...m })), auto = Array.from({ length: A_DAY }, (_, i) => ({ t: a + step * (i + .15 + .6 * roll(i + 200, n)), line: roll(i + 230, n) < .5 ? 'WDW_X' : 'WDW_R', r: roll(i + 260, n) })).filter(x => !own.some(m => x.t > m.t - 1100 && x.t < m.t + 3000));
   const order = WHY.map((_, i) => [roll(i + 290, n), i]).sort((x, y) => x[0] - y[0]).map(x => x[1]); /* fate: how it goes in the shop. Back in service, fixed but not needed, or not today */ return [...auto, ...own].sort((x, y) => x.t - y.t).map((x, i) => { const f = roll(i + 380, n); return { why: order[i % order.length], fate: f < .68 ? 'back' : f < .82 ? 'ready' : 'night', ...x, n: i }; });
+}
+
+// The small delays of a day, spread over it and kept clear of the breakdowns. auto: the breakdowns nobody asked for. mine: the delays someone asked for
+export function holdsOn(n, open, shut, roll, auto, mine) {
+  const l = []; ['WDW_X', 'WDW_R', 'WDW_E'].forEach((line, j) => { const a = open + 1500, step = (shut - 3000 - a) / HOLDS; for (let i = 0; i < HOLDS; i++) { const k = 400 + j * 40 + i, t = a + step * (i + .1 + .8 * roll(k, n)); if (!auto.some(x => t > x.t - 900 && t < x.t + 2700)) l.push({ t, line, secs: 120 + 30 * Math.floor(roll(k + 150, n) * 7), why: Math.floor(roll(k + 300, n) * SLOW.length) }); } });
+  return [...l.filter(x => !mine.some(m => m.line === x.line && Math.abs(m.t - x.t) < 900 && x.t > m.t - 5)), ...mine].sort((a, b) => a.t - b.t);
 }

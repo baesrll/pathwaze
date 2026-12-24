@@ -22,6 +22,9 @@ const TALK = { // what he talks about: [the lines it starts with, what she asks,
   down: [/^mbstop-/, [], [['pen-r-down']]],
   cops: [/^cop-(hello|new)$/, ['pen-q-cops'], [['pen-r-cops']]],
   fact: [/^fun$/, ['pen-q-fact'], [['pen-r-fact'], ['pen-r-fact2', 'pal-r-fact2']]],
+  nova: [/^nova-ride/, [], [['pen-r-nova'], ['pen-r-nova2', 'pal-r-nova2']]],
+  delay: [/^delay-min/, [], [['pen-r-delay'], ['pen-r-delay2', 'pal-r-delay2']]],
+  merry: [/^merry-/, [], [['pen-r-merry'], ['pen-r-merry2']]],
   ride: [/^(ride|sride|disto|skyto|busride)-/, [], [['pen-r-ride']]],
 };
 const NOASK = /^cop-new$/, GUESTS = /^(pal|pen|dsp|gst|sn|blip)-/, used = new Map();

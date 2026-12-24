@@ -7,7 +7,7 @@ import { FEEDS, SITE as WEB, gather } from './site/js/feeds.js';
 import { createLive } from './live.js';
 
 const SITE = join(import.meta.dirname, 'site'), HOME = 'pathwaze://app/index.html';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 protocol.registerSchemesAsPrivileged([{ scheme: 'pathwaze', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 async function answer(request) {

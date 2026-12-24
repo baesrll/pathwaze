@@ -322,6 +322,7 @@ export function createScene(canvas, net, city) {
     const mn = L.sys === 'MN', sub = L.sys === 'SUB', mono = L.sys === 'WDW', own = mono ? 10.3 : mn ? 25.9 : sub ? L.car : 15.5, base = mono ? 2.7 : mn ? 3.2 : sub && L.car < 16 ? 2.7 : sub ? 3.05 : 2.9, wide = Math.max(base, w * (mono ? 1 + plain * .5 + z : sub ? .74 + z * .25 : (mn ? 1.2 : 1.5) + plain * .4 + z * 1.1)), grow = Math.min(2.4, Math.max(1, (wide / base) ** .6)), all = t.cars || L.cars;
     const cars = dist > 9000 ? (sub && dist > 24000 ? 1 : 3) : all, len = Math.max(all * own * (mn ? Math.min(grow, 1.5) : grow), wide * 2.6); return { mn, sub, mono, own, wide, grow, cars, len, car: len / cars, tall: Math.min(wide * 1.15, (mn ? 4.2 : 3.7) * (wide / base) ** .8) * (1 - plain * .6) };
   }
+  let novel = () => false, dressed = () => 0; // whether the monorail with this name has the design we made up
   let style = 'PA5', pulled = true; const OLD = ['PA5', 'PA4', 'PA1', 'TUBES'], pathKind = id => { if (style !== 'MIX') return KINDS[style]; let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return KINDS[OLD[((h ^ h >>> 7) >>> 0) % 4]]; }; // in a mix, each train keeps its type
   const api = {
     // stand on a platform: d is the side, NY or NJ. Nothing to stand on returns null
@@ -357,7 +358,8 @@ export function createScene(canvas, net, city) {
       const base = Math.max(75, view.dist * .032), k = q.t % 2 / 2; for (const m of [halo, glow]) m.position.set(q.x, q.h, q.z);
       glow.scale.setScalar(base); halo.scale.setScalar(base * (q.t ? 1 + k * .9 : 1)); halo.material.opacity = q.t ? 1 - k : 1;
     },
-    gate(q) { finish = q; }, // the line of the monorail race
+    nova(f, g) { novel = f; dressed = g; }, // and which Christmas clothes an original one wears, 0 for none
+     gate(q) { finish = q; }, // the line of the monorail race
     parade(p, t) { marching = p && { p, t }; }, // what goes by at the Magic Kingdom, if anything
     santa(t) { flying = t; }, // the time, on the days he is out
     fireworks(v) { bursting = v; }, // what is in the air, or nothing
@@ -410,7 +412,7 @@ export function createScene(canvas, net, city) {
       if (finish && !gate) { gate = createGate({ fog: FOG, uniforms: U, C }); florida.add(gate.group); } gate?.frame(there ? finish : null, night, H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)));
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = seen1 = { time: performance.now() / 1000, w, z, plain, dist: view.dist, view, cam };
-      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > (r.sys === 'SKY' ? 1500 : 900) : !there); if (resort) { resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id), peek: peeking }); parks.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); hotels.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); skyway?.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide, riding: view.dist < 900 && trains.some(t => t.follow === t.id && t.path.startsWith('SK')) }); skyway?.begin(); } poolMat.depthTest = !!eye;
+      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > (r.sys === 'SKY' ? 1500 : 900) : !there); if (resort) { resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id), peek: peeking, open: trains.some(t => t.path.startsWith('W')) }); parks.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); hotels.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); skyway?.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide, riding: view.dist < 900 && trains.some(t => t.follow === t.id && t.path.startsWith('SK')) }); skyway?.begin(); } poolMat.depthTest = !!eye;
       { // who has to move over for whom
         const follow = trains[0]?.follow, time = performance.now() / 1000, reach = view.dist * 1.5 + 900, list = [];
         if (look.dist < 60000 && !eye) for (const t of trains) {
@@ -426,7 +428,7 @@ export function createScene(canvas, net, city) {
         { // out of sight: skip the detail
           const q = api.at(t.path, t.s), d = Math.hypot(q.x - view.x, -q.z - view.y); if (d > view.dist * 1.2 + 400) { V.set(q.x, q.h, q.z).project(cam); if (Math.abs(V.x) > 1.3 || Math.abs(V.y) > 1.3 || V.z > 1) continue; }
         }
-        const pk5 = mono ? KINDS.MONO : L.sys ? 0 : pathKind(t.id), red = !/HUD|HAR/.test(t.line), sign = mn || mono ? 0 : sub ? BADGES.indexOf(t.line) : Math.max(0, SIGNS.indexOf(net.paths[t.path].seq.at(-1))), turn = t.line === 'JSQ_33_HOB' && reversal(t.path), entering = turn && t.s <= turn; t.s = api.fold(t, t.len);
+        const wear = mono && !novel(t.no) ? dressed(t.no) / 10 : 0, pk5 = mono ? novel(t.no) ? KINDS.NOVA : KINDS.MONO : L.sys ? 0 : pathKind(t.id), red = !/HUD|HAR/.test(t.line), sign = mn || mono ? 0 : sub ? BADGES.indexOf(t.line) : Math.max(0, SIGNS.indexOf(net.paths[t.path].seq.at(-1))), turn = t.line === 'JSQ_33_HOB' && reversal(t.path), entering = turn && t.s <= turn; t.s = api.fold(t, t.len);
         const end = entering ? turn - 22 : paths[t.path].s.at(-1), start = turn && !entering ? turn + 22 : 0, by = t.shift ? 0 : apart.side(t.id);
         for (let c = 0; c < cars; c++) {
           const s = t.s + (cars / 2 - c - .5) * len; if (s < 0 && c) break;
@@ -437,7 +439,7 @@ export function createScene(canvas, net, city) {
           E.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (flip ? Math.PI : 0), Math.atan(q.slope + up.slope) * (flip ? -1 : 1), 'YXZ'); Q.setFromEuler(E);
           const two = L.colors[1] && c % 2 ? C(L.colors[1]) : col;
           V.set(q.x, (mono && plain < 1 ? q.h - tall * .27 : q.h) + up.h, q.z); S.set(len * (mono ? 1.002 : .965 + plain * .055), tall, wide * lift); f.m.setMatrixAt(f.n, M.compose(V, Q, S));
-          f.look.setXYZW(f.n, two.r, two.g, two.b, kind); f.part.setXYZ(f.n, first ? 1 : last ? -1 : 0, own, sign); f.open.setX(f.n, yard ? (t.open || 0) * (flip ? -1 : 1) : 0); f.n++;
+          f.look.setXYZW(f.n, two.r, two.g, two.b, kind + wear); f.part.setXYZ(f.n, first ? 1 : last ? -1 : 0, own, sign); f.open.setX(f.n, yard ? (t.open || 0) * (flip ? -1 : 1) : 0); f.n++;
           if (plain < 1) {
             V.y = mono ? .1 : q.h; S.set(len * 1.06, 1, wide * lift * (eye ? 1.02 : 1.7)); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 0);
             if (first && night > .3 && !t.back) { const r = 60 * grow; V.set(q.x + Math.cos(E.y) * (len / 2 + r / 2), q.h + .1, q.z - Math.sin(E.y) * (len / 2 + r / 2)); S.set(r, 1, wide * 4); pool.setMatrixAt(np, M.compose(V, Q, S)); pk.setX(np++, 1); }
@@ -455,8 +457,8 @@ export function createScene(canvas, net, city) {
       }
       nj?.end({ plain, night: carMat.uniforms.uNight.value, body: carMat.uniforms.uBody.value });
       if (there && asleep.length && Math.hypot(view.x - PLACE.x - SHOP.x, view.y - PLACE.y - SHOP.y1) < 2500 + view.dist && view.dist < 3000) for (const t of asleep) if (t.beam !== undefined) for (let c = 0; c < 6; c++) { // the monorails that sleep in the shop, life size
-        const f = fleet[SHAPES[KINDS.MONO][c === 0 || c === 5 ? 1 : 0]], k = C(t.tint); if (f.n >= MAX) break; E.set(0, c === 5 ? -Math.PI / 2 : Math.PI / 2, 0, 'YXZ'); V.set(PLACE.x + SHOP.beams[t.beam], 6.5 - 3.7 * .27, -(PLACE.y + SHOP.y1 - 4 - 10.4 * (c + .5))); S.set(10.45, 3.7, 2.7);
-        f.m.setMatrixAt(f.n, M.compose(V, Q.setFromEuler(E), S)); f.look.setXYZW(f.n, k.r, k.g, k.b, KINDS.MONO); f.part.setXYZ(f.n, c === 0 ? 1 : c === 5 ? -1 : 0, 0, 0); f.open.setX(f.n++, 0);
+        const kind = novel(t.no) ? KINDS.NOVA : KINDS.MONO, f = fleet[SHAPES[kind][c === 0 || c === 5 ? 1 : 0]], k = C(t.tint), wear = kind === KINDS.MONO ? dressed(t.no) / 10 : 0; if (f.n >= MAX) break; E.set(0, c === 5 ? -Math.PI / 2 : Math.PI / 2, 0, 'YXZ'); V.set(PLACE.x + SHOP.beams[t.beam], 6.5 - 3.7 * .27, -(PLACE.y + SHOP.y1 - 4 - 10.4 * (c + .5))); S.set(10.45, 3.7, 2.7);
+        f.m.setMatrixAt(f.n, M.compose(V, Q.setFromEuler(E), S)); f.look.setXYZW(f.n, k.r, k.g, k.b, kind + wear); f.part.setXYZ(f.n, c === 0 ? 1 : c === 5 ? -1 : 0, 0, 0); f.open.setX(f.n++, 0);
       }
       for (const f of fleet) { f.m.count = f.n; f.m.visible = f.n > 0; if (f.n) for (const b of [f.m.instanceMatrix, f.look, f.part, f.open]) { b.clearUpdateRanges(); b.addUpdateRange(0, f.n * b.itemSize); b.needsUpdate = true; } } pool.count = np; pool.instanceMatrix.needsUpdate = pk.needsUpdate = true;
       if (yard) for (const d in yard) if (yard[d].dock) { const { t, mid } = yard[d].dock, n = t.cars || LINES[t.line].cars, kind = pathKind(t.id); yard[d].doors = people.doors(kind === KINDS.PA1 ? 'PA1' : kind === KINDS.TUBES ? 'TUBES' : '', mid(), t.len / n, n); }

@@ -430,3 +430,10 @@ a.act{display:flex;align-items:center;justify-content:center;text-decoration:non
 /* What Penny says is above her */
 body:not(.stream) #bot.duo p.hers{left:calc(var(--b)*.62)}.stream #bot.duo p.hers{right:calc(var(--b)*.74)}@media(orientation:portrait){.stream #bot.duo p.hers{max-width:64vw}}
 .cops .beacon{background:#1f6fe0}
+/* Nova */
+.nova img{display:block;width:100%;height:auto;margin:10px 0;border-radius:16px;background:linear-gradient(#5fa9e6,#cfe6f5 70%,#9cc27a 70%,#83ad62)}.nova .wear{margin-top:12px}
+.merry .wear button small{display:block;font-size:12px;font-weight:500;opacity:.85}.merry .link{margin-top:10px}
+/* Monorail delays */
+.late-row{display:flex;align-items:center;gap:10px;padding:10px 0}.late-row+.late-row{border-top:1px solid var(--line)}.late-row .stripe{flex:none}.late-row>span{flex:1;min-width:0}.late-row b{display:block}.late-row small{display:block;font-size:13px;line-height:1.4;color:var(--dim)}.late-row em{flex:none;padding:3px 10px;border-radius:10px;background:#17663a;color:#fff;font-style:normal;font-weight:700;font-size:13px}.late-row em.slow{background:#a34700}
+.late h3{margin:16px 0 4px;font-size:15px}.late-was{display:flex;gap:10px;margin:4px 0;font-size:14px}.late-was b{flex:none;width:5.2em}.late .act{margin-top:8px}#labels .flag.late{background:#a34700}
+.air-waits .air-row>b{flex:none;white-space:nowrap}

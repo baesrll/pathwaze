@@ -100,7 +100,7 @@ export async function createHotels({ fog, uniforms, C }, data, { x: OX, y: OY },
     const S = shaper(C, (a, b, h = 0) => [a, h, -b]), V = { pos: [], col: [], trim: [], win: [], ix: [] }, corner = (p, col, trim, u, v, kind) => { V.pos.push(...p); V.col.push(col); V.trim.push(trim); V.win.push(u, v, kind); return V.col.length - 1; };
     const quad = (a, b, c, d, col, trim, u0, u1, v0, v1, kind) => { const i = corner(a, col, trim, u0, v0, kind); corner(b, col, trim, u1, v0, kind); corner(c, col, trim, u1, v1, kind); corner(d, col, trim, u0, v1, kind); V.ix.push(i, i + 1, i + 2, i, i + 2, i + 3); }, at = S.at;
     H.b.forEach(([kind, floors, base, rings, [levels, flat, tris], mid, name], bi) => {
-      const near = `${mid[0]},${mid[1]}`; gone.set(near, 1); let L = LOOKS[key][kind]; const part = PARTS[Object.keys(PARTS).find(k => name.includes(k))];
+      const near = `${mid[0]},${mid[1]}`; gone.set(near, 1); if (kind === 'mk') return; /* it has a file of its own: mkstation.js */ let L = LOOKS[key][kind]; const part = PARTS[Object.keys(PARTS).find(k => name.includes(k))];
       if (!L) L = { wall: part?.[0] || '#e9d9a9', trim: part?.[1] || '#ffffff', roof: '#d3d5d6', pitch: 0, kind: BALCONY, bay: 4, edge: 1.5 };
       const i = L.group ? Math.abs(Math.round((mid[1] + 4000) / 210)) : bi, W = C(pick(L.wall, i)), T = C(L.trim), R = C(pick(L.roof, i)), LOW = C(L.low || pick(L.wall, i)), top = base + (L.walk ? 3.4 : L.tall || floors * UP + .5), loops = rings.map(r => { let x = 0, y = 0; const o = []; for (let j = 0; j < r.length; j += 2) o.push([(x += r[j]) / 10, (y += r[j + 1]) / 10]); return o; });
       const over = L.pitch ? .9 : 0, edge = L.edge || 0, eave = new Map(), put = (p, h) => at(p[0], p[1], h);

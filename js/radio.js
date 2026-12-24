@@ -10,7 +10,7 @@ import { LINES as SAID } from './lines.js';
 import { locate, LINES } from './trains.js';
 import { about, lineClosed } from './stream.js';
 import { HUBS } from './bus.js';
-import { WHY } from './breakdown.js';
+import { WHY, SLOW } from './breakdown.js';
 
 const AGAIN = 600, CLEAR = 240, MOST = 8; // seconds before something is reported again, and between all-clears; how many alerts are kept on the air
 const STOPPED = /(service|trains?)\b.{0,30}\bsuspend|suspend\w*\b.{0,30}\b(service|trains?)\b/i;
@@ -94,6 +94,12 @@ export function downCalls(x, asked) {
     ...(back ? [call('go', back.send - 4, back.send + 90, [[0, [of(x.own), 'dt-out']], [1, ['dc-copy3']]], { more: `Monorail ${x.own} is leaving the shop`, info: [['Takes over from', `Monorail ${back.rest}`]] }),
       call('again', back.inArr + 3, back.inArr + 100, [[0, [of(x.own), 'dt-in']], [3, ['hud-back']], [2, ['sd-yours']]], { more: `Monorail ${x.own} is back in service`, info: [['Going to rest', `Monorail ${back.rest}`]] })] : []),
   ].sort((a, b) => a.from - b.from);
+}
+
+// The calls about a small delay: when the train has to wait, and when it leaves
+export function holdCalls(h, line) {
+  const C = CHANNELS.WDW, of = 'dt-' + h.no.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `hold${h.key}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [[C.v, C.d, SHOP, HUDSON][d], k]), more: `${line} delayed about ${Math.round(h.secs / 60)} min`, info: [['Why', SLOW[h.why][0]], ['Train', `Monorail ${h.no}`]], go: 'home', ...more });
+  return [call('wait', h.a + 2, h.a + 70, [[0, [of, 'dt-hold-' + h.why]], [1, ['dc-hold']], ...(Math.round(h.a) % 2 ? [[3, ['hud-hold']]] : [])]), call('go', h.b + 3, h.b + 60, [[0, [of, 'dt-rolling']], [1, ['dc-rolling']]], { more: `Monorail ${h.no} is moving again` })];
 }
 
 export const outcome = x => ({ back: 'fixed, and going back in service', ready: 'fixed, and resting in the shop', night: 'not going back in service today' })[x.shop.fate];
