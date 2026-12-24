@@ -102,6 +102,12 @@ export function createSound() {
       if (!on || !ctx || ctx.state !== 'running') return; const t = Math.max(ctx.currentTime + .05, until), N = { news: [[523, 0], [523, .14], [784, .28, 1.1]], game: [[587, 0], [740, .13], [880, .26, .7]], fact: [[659, 0], [988, .12, .9]], win: [[523, 0], [659, .12], [784, .24], [1047, .36, 1.3], [1319, .36, 1.3]] }[kind];
       for (const [f, d, l = .35] of N) { bell(f, t + d, l, .15); bell(f / 2, t + d, l, .07); } until = t + N.at(-1)[1] + .6;
     },
+    boom(power, kind = 0) { // a firework bursting: a low thud, and a crackle after some of them
+      if (!on || !ctx || ctx.state !== 'running') return; const t = ctx.currentTime + .12 + Math.random() * .1, o = ctx.createOscillator(), g = ctx.createGain(), n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain(), p = Math.min(1, power);
+      o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(34, t + .3); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.42 * p, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .65); o.connect(g).connect(out); o.start(t); o.stop(t + .7);
+      n.buffer = hiss; f.type = 'lowpass'; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(160, t + .9); v.gain.setValueAtTime(.0001, t); v.gain.linearRampToValueAtTime(.34 * p, t + .01); v.gain.exponentialRampToValueAtTime(.001, t + 1.1); n.connect(f).connect(v).connect(out); n.start(t, Math.random() * .8, 1.15);
+      if (kind === 4) { const c = ctx.createBufferSource(), h = ctx.createBiquadFilter(), w = ctx.createGain(); c.buffer = hiss; h.type = 'highpass'; h.frequency.value = 2600; w.gain.setValueAtTime(0, t); for (let i = 0; i < 22; i++) { const k = t + .5 + Math.random() * 1.5; w.gain.setValueAtTime(.075 * p, k); w.gain.setValueAtTime(0, k + .012); } c.loop = true; c.connect(h).connect(w).connect(out); c.start(t); c.stop(t + 2.2); }
+    },
     level() { if (!on || !ctx || ctx.state !== 'running' || aloud) return null; const d = new Uint8Array(512); ear.getByteTimeDomainData(d); let m = 0; for (const x of d) m = Math.max(m, Math.abs(x - 128)); return Math.min(1, m / 62); }, // how loud he is, for his mouth
     log: [], // what has been said lately, newest last
     on: () => on, waiting: () => on && ctx.state !== 'running', talking: () => !!ctx && (ctx.currentTime < until || !!aloud),

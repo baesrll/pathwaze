@@ -8,7 +8,7 @@ export const RAIL = [
   { sys: 'BUS', slug: 'buses', tab: 'Buses', title: 'NJ Transit bus map', about: 'NJ Transit buses in Hudson County and Newark, and to Manhattan, on a 3D map with times at every stop.' },
   { sys: 'TAXI', slug: 'taxis', tab: 'Taxis', title: 'NYC taxi map', about: 'Yellow taxis on New York’s real streets in 3D, with about what each ride costs. Example rides: taxis don’t share where they are.' },
   { sys: 'MN', slug: 'metro-north', tab: 'Metro-North', title: 'Metro-North train map', about: 'Metro-North trains on a live 3D map, from Grand Central to the Hudson Valley and Connecticut.' },
-  { sys: 'WDW', slug: 'monorail', tab: 'Monorail', title: 'Disney Monorail map', about: 'Walt Disney World’s monorails on a 3D map, with estimated times, and ride wait times in the parks.' },
+  { sys: 'WDW', slug: 'monorail', tab: 'Monorail', title: 'Disney Monorail map', about: 'Walt Disney World’s monorails on a 3D map, with typical times, and ride wait times in the parks.' },
   { sys: 'SKY', slug: 'skyliner', tab: 'Skyliner', title: 'Disney Skyliner map', about: 'Walt Disney World’s Skyliner gondolas on a 3D map: real cables, towers and stations, cabins to ride along in, and ride wait times.' },
   { sys: 'DIB', slug: 'disney-buses', tab: 'Disney Buses', title: 'Disney World bus map', about: 'Walt Disney World’s buses on a 3D map: every hotel, the four parks and Disney Springs, with estimated times and ride wait times.' },
 ];

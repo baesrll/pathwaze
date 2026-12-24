@@ -5,6 +5,7 @@ import { createResort, SHOP } from './resort.js';
 import { createParks } from './parks.js';
 import { createHotels } from './hotels.js';
 import { createSkyway } from './gondola.js';
+import { createFireworks } from './fireworks.js';
 import { createTractor, LONG as TRACTOR } from './tractor.js';
 import { createPeople } from './people.js';
 import { createFleet, material } from './njcars.js';
@@ -14,6 +15,7 @@ import { carShapes, carMaterial, glowMaterial, KINDS, SHAPES, SIGNS, BADGES } fr
 
 const PALS = {
   dark: { sky: '#2b2c58', land: '#23274a', water: '#0d1534', park: '#1f3b45', major: '#555c94', minor: '#363c69', rail: '#4a5080', bld: '#363d6e', shade: '#12162f', under: '#0b0d1e', casing: '#0a0d1f', ink: '#0a0d1f', train: '#ffffff', ring: '#ffffff', pane: '#ffcb80', lit: 1, glow: .34 },
+  show: { sky: '#0a0d20', land: '#141a33', water: '#0a1230', park: '#13282f', major: '#3a4170', minor: '#252b4c', rail: '#333960', bld: '#2a3058', shade: '#0d1024', under: '#0b0d1e', casing: '#0a0d1f', ink: '#0a0d1f', train: '#ffffff', ring: '#ffffff', pane: '#ffcb80', lit: 1, glow: .34 }, // the dark palette, darker still: a sky for fireworks
   light: { sky: '#dce6ea', land: '#ece8de', water: '#9cc3da', park: '#c4d9b3', major: '#ffffff', minor: '#faf8f2', rail: '#c8c2b4', bld: '#fffefa', shade: '#a39d90', under: '#0b0d1e', casing: '#ffffff', ink: '#16181d', train: '#16181d', ring: '#16181d', pane: '#7f97aa', lit: .45, glow: .2 },
 };
 const C = h => new THREE.Color(h).convertLinearToSRGB(); // shaders below write sRGB directly
@@ -27,7 +29,7 @@ export function createScene(canvas, net, city) {
   gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.autoClear = false;
   const world = new THREE.Scene(), over = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(38, 1, 10, 600000);
-  const U = { uSky: { value: C('#fff') }, uFog: { value: new THREE.Vector2(1, 2) }, uUnder: { value: 0 }, uDeep: { value: C('#000') }, uW: { value: 10 }, uSlim: { value: 1 }, uEx: { value: 0 }, uSpot: { value: new THREE.Vector4(0, 0, 1, 0) } };
+  const U = { uSky: { value: C('#fff') }, uFog: { value: new THREE.Vector2(1, 2) }, uUnder: { value: 0 }, uDeep: { value: C('#000') }, uW: { value: 10 }, uSlim: { value: 1 }, uEx: { value: 0 }, uSpot: { value: new THREE.Vector4(0, 0, 1, 0) }, uFlash: { value: new THREE.Vector3() } };
 
   /* ground: flat layers painted in order, no depth */
   const tint = {};
@@ -227,11 +229,11 @@ export function createScene(canvas, net, city) {
     const xs = p.map(q => q.x), ys = p.map(q => q.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let all = 0, hit = 0; if (skyway?.covers(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (hotels.has(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (parks.clear(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true;
     for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const x = x0 + w * (i + .5) / 9, y = y0 + h * (j + .5) / 9; if (!inside([x, y], p)) continue; all++; if (parks.covers(b.at[0] + x / 2 - PLACE.x, b.at[1] + y / 2 - PLACE.y)) hit++; } return hit > all * .24;
   }, florida);
-  let tractor = null, towing = null, towSpot = null, parks = null, hotels = null, skyway = null, asleep = [], peeking = false;
+  let sparks = null, bursting = null, tractor = null, towing = null, towSpot = null, parks = null, hotels = null, skyway = null, asleep = [], peeking = false;
   async function addResort(R, { ground, streets }, buildings, tracks, stay, sky) {
     const own = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.street), 3, true), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; await rest();
     skyway = createSkyway(sky, { fog: FOG, uniforms: U, C, undelta, over, shadow }, PLACE); florida.add(skyway.group); // shown once the ground under it has loaded
-    tractor = createTractor({ fog: FOG, uniforms: U, C }); tractor.renderOrder = 8; florida.add(tractor);
+    sparks = createFireworks({ uniforms: U }, PLACE); florida.add(sparks.group); tractor = createTractor({ fog: FOG, uniforms: U, C }); tractor.renderOrder = 8; florida.add(tractor);
     parks = await createParks({ fog: FOG, uniforms: U, C, tracks }, PLACE, rest); florida.add(parks.group); hotels = await createHotels({ fog: FOG, uniforms: U, C }, stay, PLACE, rest); florida.add(hotels.group); for (const b of buildings) land3(b); await rest();
     const made = createResort(R, { fog: FOG, uniforms: U, C, undelta }); florida.add(made.mesh); resort = { ...made, x: R.stations.w3.x, y: R.stations.w3.y - 1500, own };
   }
@@ -352,6 +354,7 @@ export function createScene(canvas, net, city) {
       const base = Math.max(75, view.dist * .032), k = q.t % 2 / 2; for (const m of [halo, glow]) m.position.set(q.x, q.h, q.z);
       glow.scale.setScalar(base); halo.scale.setScalar(base * (q.t ? 1 + k * .9 : 1)); halo.material.opacity = q.t ? 1 - k : 1;
     },
+    fireworks(v) { bursting = v; }, // what is in the air, or nothing
     tow(w) { towing = w; }, tractor: () => towSpot, // the work tractor: what it is doing, and where it was last drawn
     park(l) { asleep = l; }, peek(v) { peeking = v; }, // the monorails in the shop, and whether its roof is off
     crews(l) { if (l.length) crews ||= createCrews({ over, material, street: berth }); crews?.set(l); }, crewAt: id => crews?.at(id),
@@ -395,6 +398,7 @@ export function createScene(canvas, net, city) {
       carMat.uniforms.uPlain.value = plain; carMat.uniforms.uNight.value = eye ? .7 : night; carMat.uniforms.uBody.value.copy(C(under > .5 ? '#ffffff' : pal.train)); poolMat.uniforms.uNight.value = night; poolMat.uniforms.uA.value = 1 - plain;
       const spotk = focus && models.ready(focus) && view.dist < 1100 && (models.open(focus) || U.uEx.value > .15) ? focus : null, yard = spotk ? docks(trains, spotk, dt, still, !!eye) : null; if (!spotk && ajar.size) { ajar.clear(); slid.clear(); }
       crews?.frame({ dist: view.dist, t: still ? 0 : performance.now() / 1000, night, show: s => !eye && !there && drawn(s) });
+      sparks?.frame(there ? bursting : null, H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)));
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = seen1 = { time: performance.now() / 1000, w, z, plain, dist: view.dist, view, cam };
       for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > (r.sys === 'SKY' ? 1500 : 900) : !there); if (resort) { resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id), peek: peeking }); parks.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); hotels.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); skyway?.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide, riding: view.dist < 900 && trains.some(t => t.follow === t.id && t.path.startsWith('SK')) }); skyway?.begin(); } poolMat.depthTest = !!eye;

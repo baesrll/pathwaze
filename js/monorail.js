@@ -9,8 +9,23 @@ export const TRAINS = [['Red', '#d8252c'], ['Coral', '#f0736a'], ['Orange', '#f4
 export const NEW = [['Magenta', '#d81b8c'], ['Lavender', '#b9a0f2'], ['Mint', '#8ff0c4'], ['Sky', '#6cc9f7'], ['Navy', '#22357f'], ['Copper', '#a9552a']], ALL = [...TRAINS, ...NEW];
 export const newOut = date => { const d = new Date(utcOf(date)).getUTCDay(); return d === 0 || d === 6; }; // date: a service day, so Sunday's trains still run after midnight
 // Park hours: the Magic Kingdom's opening and closing, then EPCOT's, Hollywood Studios' and Animal Kingdom's, in hours after midnight. The usual ones, and those reported for the 2026 holidays.
-const USUAL = [9, 22, 9, 21, 9, 21, 8, 18], PARKS = { 1223: [8, 23], 1224: [8, 23], 1225: [8, 23], 1226: [8, 23], 1227: [8, 23, , , 8.5], 1228: [8, 23, , , 8.5], 1229: [8, 23, , , 8.5], 1230: [8, 24, , , 8.5], 1231: [8, 25, 9, 25], 101: [9, 23], 102: [9, 23] }, HOLIDAYS = [20261223, 20270102];
+const USUAL = [9, 22, 9, 21, 9, 21, 8, 18], PARKS = { 1223: [8, 23], 1224: [8, 23], 1225: [8, 23], 1226: [8, 23], 1227: [8, 23, , , 8.5], 1228: [8, 23, , , 8.5], 1229: [8, 23, , , 8.5], 1230: [8, 24, , , 8.5], 1231: [8, 25, 9, 25], 101: [9, 23], 102: [9, 23], 103: [9, 23, , , 8.5, , , 18], 104: [9, 23, , , , , , 19], 105: [9, 22, , , , , , 18], 106: [9, 21, , , , , , 18], 107: [9, 22, 10, , , , , 18], 108: [9, 22, , , , , , 19], 109: [9, 22, 10] }, HOLIDAYS = [20261223, 20270109];
 export const parkHours = date => { const on = +date >= HOLIDAYS[0] && +date <= HOLIDAYS[1], h = USUAL.map((h, i) => on && (PARKS[+date % 1e4]?.[i] ?? (i === 7 ? 20 : 0)) || h); return { M: h.slice(0, 2), E: h.slice(2, 4), H: h.slice(4, 6), A: h.slice(6) }; };
+export const posted = date => +date >= HOLIDAYS[0] && +date <= HOLIDAYS[1]; // whether a day's hours are the ones Disney posted, or only the usual ones
+// Each park right now: is it open, until when, and otherwise when it opens next. Times are in seconds, h is the hour on the clock
+export function parksAt(t) {
+  const today = serviceDay(t), next = serviceDay(t + 86400), at = (date, h) => dayStart(utcOf(date)) + h * 3600, H = parkHours(today), N = parkHours(next);
+  return ['M', 'E', 'H', 'A'].map(k => { const [a, b] = H[k], open = t >= at(today, a) && t < at(today, b), early = t < at(today, a), h = open ? b : early ? a : N[k][0]; return { k, open, h, at: at(open || early ? today : next, h), later: !open && !early }; });
+}
+// When the monorail to the Magic Kingdom stops tonight, or starts again, by Disney's rule below. The EPCOT Line keeps its own hours
+export function monoHours(t) {
+  const one = (date, l) => hours(date)[l].map(h => ({ h, at: dayStart(utcOf(date)) + h * 3600 })), of = l => { const [a, b] = one(serviceDay(t), l); return t < a.at ? { ...a, open: false } : t < b.at ? { ...b, open: true } : { ...one(serviceDay(t + 86400), l)[0], open: false }; };
+  return { main: of('WDW_R'), epcot: of('WDW_E') };
+}
+// What Hudson says about it, as clips: which parks are open, and when the others open
+export function hoursWords(t, said) {
+  const l = parksAt(t), m = monoHours(t).main, on = l.filter(p => p.open), say = p => [`hrs-${p.k}-${p.open ? 'c' : 'o'}${Math.floor(p.h * 10)}`]; return [[on.length === 4 ? 'hrs-open' : on.length ? 'hrs-some' : 'hrs-all'], ...(on.length ? on : l).map(say), [`hrs-mono-${m.open ? 'c' : 'o'}${Math.floor(m.h * 10)}`]].filter(([k]) => said[k]);
+}
 // Disney's rule: from half an hour before the parks open to an hour after the Magic Kingdom shuts, or two after EPCOT
 export const hours = date => { const { M: [a, b], E: [c, d] } = parkHours(date); return { WDW_R: [a - .5, b + 1], WDW_X: [a - .5, b + 1], WDW_E: [c - .5, d + 2] }; };
 // The day a train belongs to: those running after midnight are still part of the evening before

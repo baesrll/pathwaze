@@ -89,7 +89,7 @@ On a tall screen the bottom part stays clear for a chat. Move the mouse or tap t
 - **The Live page:** `/live` on the website plays the show. When the YouTube channel is live it offers the YouTube video first; the rest of the time, the same show straight from the map. The **YouTube Live** buttons open the channel. The channel is set in `js/feeds.js`: `CHANNEL` is its address, `YOUTUBE` its ID, which starts with `UC`. The site's server checks once a minute at most whether it is live (`/api/live`), and every five minutes when the next one is scheduled. Visitors' browsers ask YouTube for nothing before they press play. The ID is public; the stream key is not and never belongs here.
 - **Scheduled streams:** schedule them in [YouTube Studio](https://studio.youtube.com/channel/UCXCf1wRIx53qP7kHBNGAhpw/livestreaming). A public one shows up on the Live page as **Next live**, and the Windows app can go live at that time by itself. Unlisted and private ones can't be seen.
 - **OBS, TikTok LIVE Studio and similar:** add your site's address with `?stream` at the end as a browser or link source, for example 1080 by 1920. `?stream=path`, `subway`, `njt`, `buses`, `taxis`, `metronorth`, `disney` or `all` picks what to show, and `&radio=on` turns the AI radio on.
-- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
+- **Keys:** `N` next train, `A` automatic on or off, `S` sound, `K` train type, `T` light or dark, `B` Hudson on or off, `O` Hudson's outfit, `V` visit a station, `P` stay live on the platforms, `F` fun fact, `X` fireworks, `R` AI radio, `M` all trains, PATH only, subway only, Metro-North only or Disney only, `Esc` exit
 - **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
 - **NJ buses only:** Hudson rides NJ Transit's buses, a different route each time, and prefers streets with 3D buildings. He says the route, counts the buses and calls the big terminals and malls. Buses follow the timetable and say "Scheduled" unless live positions are coming in.
@@ -148,6 +148,20 @@ The Taxis tab shows yellow cabs between 38 well-known places, with about what th
 - **Every taxi is an example.** Taxis don't share where they are. The rides follow the quickest way over real one-way streets, with more of them at busy hours.
 - **Fares are about right, not exact.** They use the city's published rates: $3 to start, 70¢ for each fifth of a mile or minute, the surcharges, and $70 between Manhattan and JFK. Tolls and tip are left out. The rates are in `quote` in `js/cab.js`.
 - `tools/taxis.py` builds `data/cab.json` from the streets in [Overture Maps](https://overturemaps.org), which include OpenStreetMap.
+
+## Fireworks
+
+`js/fireworks.js` sets fireworks off over the Magic Kingdom and EPCOT, on the page (**Light up the castle**, **Light up EPCOT**) and in the stream (the Fireworks button, or `X`). The page turns dark for the show and goes back after it.
+
+- **When.** In the stream Hudson goes over by himself when one of Disney's shows is due to start, and again for its end. `nights` holds the show times reported for December 23 to January 1; other nights use the usual ones. On other dark evenings he puts on a short show of his own about every 25 minutes, and says it is his.
+- **What.** The start times are Disney's. The fireworks are our own drawing, not a copy of any show, with no Disney music. `compose` writes each show from a seed, so everyone sees the same one.
+- **If a show moves.** Weather and Disney can change them. Update `nights` when the calendar does.
+
+## Park hours
+
+`PARKS` in `js/monorail.js` has the hours reported through January 9, 2027, then the usual ones. The page lists them with the monorail's, and Hudson reads them out: which parks are closed, when each opens and about when the monorail stops. The monorail's closing times are worked out from the parks': an hour after the Magic Kingdom, and two after EPCOT.
+
+**What is called live.** On the Disney pages only the ride waits are live, and the tag says so. Trains, buses and cabins are marked "typical times", because Disney doesn't share where they are.
 
 ## Rides and crowds
 

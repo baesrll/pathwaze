@@ -7,7 +7,7 @@ import { slot, factAt } from './facts.js';
 import { HUBS } from './bus.js';
 import { rideOf } from './waits.js';
 
-const EVERY = { count: 100, soon: 130, go: 70, away: 45, busy: 210, metro: 230, mgo: 160, mbusy: 330, alert: 240, metroAlert: 420, sub: 260, subAlert: 440, rider: 170, season: 600, mono: 90, monoEst: 150, dis: 130, disEst: 240, sky: 260, skyHigh: 200, bus: 280, cab: 260, rides: 200 }; // seconds before the same subject comes back
+const EVERY = { count: 100, soon: 130, go: 70, away: 45, busy: 210, metro: 230, mgo: 160, mbusy: 330, alert: 240, metroAlert: 420, sub: 260, subAlert: 440, rider: 170, season: 600, mono: 90, monoEst: 900, dis: 130, disEst: 1500, sky: 260, skyHigh: 200, bus: 280, cab: 260, rides: 200, hours: 420 }; // seconds before the same subject comes back
 export const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); // Metro-North stations go by name
 const cut = s => { s = s.replace(/\s+/g, ' ').trim(); return s.length > 170 ? s.slice(0, 168).replace(/\s+\S*$/, '') + '…' : s; };
 export const words = a => cut(a.title || a.text);
@@ -38,7 +38,8 @@ export function createHost(app, bot) { // see main.js for what it is given
     disEst() { return app.far() && app.disney().length && [['dis-est']]; },
     sky() { return app.far() && app.sky().length > 9 && [['sky-now']]; },
     skyHigh() { const tr = !wide && app.ride(); if (tr?.sys !== 'SKY') return; const l = locate(tr, now()); return !l.stopped && l.f > .25 && l.f < .7 && [['sky-high']]; },
-    rides() { return app.far() && app.dig?.(null, true); }, // how crowded one of the parks is, and what is down there
+    hours() { return app.far() && app.hours?.(); }, // when the parks open and shut
+    rides() { return app.far() && !app.shut?.() && app.dig?.(null, true); }, // how crowded one of the parks is, and what is down there
     bus() { const n = Math.round(app.buses().length / 50) * 50; return n && [[`bus-${n}`]]; },
     cab() { const tr = !wide && app.ride(); return tr?.sys === 'TAXI' && [['cab-way']]; },
     season() { const k = 'season-' + app.season(); return LINES[k] && [[k]]; },
@@ -84,7 +85,7 @@ export function createHost(app, bot) { // see main.js for what it is given
     on: () => on,
     start() { // keep talking for as long as the stream view is open
       if (on) return; const t = now(); on = true; ride = null; live = null; ending = null; held = false; quietAt = t - 2; bot.show(); queue = [hello()];
-      last = { hi: t }; for (const [k, s] of Object.entries({ count: 14, go: 30, alert: 44, soon: 62, metro: 84, mgo: 104, busy: 122, mbusy: 142, sub: 52, subAlert: 185, bus: 112, mono: 12, monoEst: 26, dis: 60, disEst: 88, sky: 118, skyHigh: 20, rider: 72, away: 40, metroAlert: 160, season: 90 })) last[k] = t + s - EVERY[k]; // the first time round
+      last = { hi: t }; for (const [k, s] of Object.entries({ count: 14, go: 30, alert: 44, soon: 62, metro: 84, mgo: 104, busy: 122, mbusy: 142, sub: 52, subAlert: 185, bus: 112, mono: 12, monoEst: 26, dis: 60, disEst: 88, sky: 118, hours: app.shut?.() ? 16 : 150, skyHigh: 20, rider: 72, away: 40, metroAlert: 160, season: 90 })) last[k] = t + s - EVERY[k]; // the first time round
       queue.push(...holiday());
     },
     stop() { on = false; opening = null; queue = []; ending = null; bot.hide(); },
@@ -95,7 +96,7 @@ export function createHost(app, bot) { // see main.js for what it is given
     skip() { queue = []; bot.quiet(); quietAt = now() - 2.4; }, // the picture changed: drop what he was saying
     brief(done, park) { // one round of news, then he leaves. park: only about the rides there
       const t = now(); if (on) return; on = true; held = false; live = app.live(); last = {}; ride = null; bot.show(); quietAt = t - 9; last = Object.fromEntries(Object.keys(EVERY).map(k => [k, t + 1e6]));
-      const tr = app.ride(); ride = tr ? { k: tr.path, v: tr.v } : null; if (app.far() && park) { queue = [hello(), ...(real(app.dig(park)) || [['dig-none']]), ['crowd-est']]; ending = () => { api.stop(); done?.(); }; return; } if (app.far()) { const rides = real(app.dig?.(null, true)) || [], bus = app.page() === 'DIB', any = app.disney().length, x = app.trouble?.(); queue = app.page() === 'SKY' ? [hello(), ['sky-hi'], [app.sky().length ? 'sky-now' : app.resting?.() ? 'sky-rest' : 'sky-shut'], ...(app.sky().length ? [['sky-est']] : []), ...rides, ['fun'], [factAt(slot(t), true)]] : bus ? [hello(), ['dis-hi'], [any ? 'dis-now' : 'dis-shut'], ...(any ? [['dis-est']] : []), ...rides, ['fun'], [factAt(slot(t), true)]] : [hello(), ['mono-hi'], ...says.mono(), ...(app.mono().length ? says.monoEst() : []), ...(x ? real(app.downSays(x)) || [] : app.mono().length ? [['mbsay-fine']] : []), ...rides]; ending = () => { api.stop(); done?.(); }; return; } queue = [hello(), ...holiday(), ...['count', 'soon', 'go', 'busy', 'alert', 'metro', 'metroAlert', 'sub', 'subAlert'].flatMap(k => { const l = real(says[k](t)) || [], list = k === 'alert' ? app.alerts() : k === 'metroAlert' ? app.metroAlerts() : k === 'subAlert' && app.subAlerts(); return l[0]?.[1] && list ? list.slice(0, k === 'alert' ? 3 : 1).flatMap((a, i) => [[i ? 'another' : l[0][0], reading(a)], ...more(a, k === 'alert' ? 'PATH' : k === 'subAlert' ? 'SUB' : 'MN').slice(0, i ? 1 : 2)]) : l; }), ...app.riders().slice(0, 2).flatMap(r => real(r.say) || []), ['fun'], [factAt(slot(t))], ['bye']];
+      const tr = app.ride(); ride = tr ? { k: tr.path, v: tr.v } : null; if (app.far() && park) { queue = app.shut?.() ? [hello(), ...real(app.hours())] : [hello(), ...(real(app.dig(park)) || [['dig-none']]), ['crowd-est']]; ending = () => { api.stop(); done?.(); }; return; } if (app.far()) { const rides = app.shut?.() ? real(app.hours()) || [] : real(app.dig?.(null, true)) || [], bus = app.page() === 'DIB', any = app.disney().length, x = app.trouble?.(); queue = app.page() === 'SKY' ? [hello(), ['sky-hi'], [app.sky().length ? 'sky-now' : app.resting?.() ? 'sky-rest' : 'sky-shut'], ...(app.sky().length ? [['sky-est']] : []), ...rides, ['fun'], [factAt(slot(t), true)]] : bus ? [hello(), ['dis-hi'], [any ? 'dis-now' : 'dis-shut'], ...(any ? [['dis-est']] : []), ...rides, ['fun'], [factAt(slot(t), true)]] : [hello(), ['mono-hi'], ...says.mono(), ...(app.mono().length ? says.monoEst() : []), ...(x ? real(app.downSays(x)) || [] : app.mono().length ? [['mbsay-fine']] : []), ...rides]; ending = () => { api.stop(); done?.(); }; return; } queue = [hello(), ...holiday(), ...['count', 'soon', 'go', 'busy', 'alert', 'metro', 'metroAlert', 'sub', 'subAlert'].flatMap(k => { const l = real(says[k](t)) || [], list = k === 'alert' ? app.alerts() : k === 'metroAlert' ? app.metroAlerts() : k === 'subAlert' && app.subAlerts(); return l[0]?.[1] && list ? list.slice(0, k === 'alert' ? 3 : 1).flatMap((a, i) => [[i ? 'another' : l[0][0], reading(a)], ...more(a, k === 'alert' ? 'PATH' : k === 'subAlert' ? 'SUB' : 'MN').slice(0, i ? 1 : 2)]) : l; }), ...app.riders().slice(0, 2).flatMap(r => real(r.say) || []), ['fun'], [factAt(slot(t))], ['bye']];
       ending = () => { api.stop(); done?.(); };
     },
   };

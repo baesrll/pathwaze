@@ -133,7 +133,7 @@ export function shaper(C, at) {
 export const near0 = (i, j) => { const v = Math.sin(i * 12.99 + j * 78.23) * 43758.55; return v - Math.floor(v); };
 export const solidMaterial = ({ uniforms, fog }, flood = '.30+.26*s') => new THREE.ShaderMaterial({ uniforms: { ...uniforms, uNight: { value: 0 }, uA: { value: 1 } }, side: THREE.DoubleSide,
   vertexShader: `attribute vec3 aC; attribute float aL; varying vec3 vC,vN; varying float vD,vL; void main(){ vC=aC; vN=normal; vL=aL; vec4 p=modelViewMatrix*vec4(position,1.); vD=-p.z; gl_Position=projectionMatrix*p; }`,
-  fragmentShader: `uniform float uNight,uA; varying vec3 vC,vN; varying float vL; ${fog} void main(){ vec3 n=normalize(gl_FrontFacing?vN:-vN); float s=max(0.,dot(n,normalize(vec3(-.45,.9,.55)))); vec3 c=vC*mix(.62+.44*s,${flood},uNight); c=mix(c,c*vec3(.86,.9,1.18),uNight); c=mix(c,vec3(1.,.84,.55),vL*uNight*.9); gl_FragColor=vec4(fog(c),uA); }` });
+  fragmentShader: `uniform float uNight,uA; uniform vec3 uFlash; varying vec3 vC,vN; varying float vL; ${fog} void main(){ vec3 n=normalize(gl_FrontFacing?vN:-vN); float s=max(0.,dot(n,normalize(vec3(-.45,.9,.55)))); vec3 c=vC*mix(.62+.44*s,${flood},uNight); c=mix(c,c*vec3(.86,.9,1.18),uNight); c=mix(c,vec3(1.,.84,.55),vL*uNight*.9)+vC*uFlash*(.45+.55*max(0.,n.y)); gl_FragColor=vec4(fog(c),uA); }` }); // uFlash: the light of fireworks
 
 /* ---------- Magic Kingdom ---------- */
 function magic(S, T) {
