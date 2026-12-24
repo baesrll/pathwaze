@@ -301,12 +301,12 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 a.row{color:inherit;text-decoration:none}.railroads .row em{font-size:26px;color:var(--dim)}@media(hover:hover){a.row:hover b{text-decoration:underline;text-underline-offset:3px}}
 .card>h2+:is(.tally,.routes,.line,.tabs){margin-top:12px}
 /* laptops: Alerts, Reports and About move down into the blue strip */
-@media(min-width:1350px) and (max-width:1709px){#theme span,#date{display:none}#rails{margin-right:auto}#rails a{padding:0 9px}#menu{position:absolute;right:8px;top:calc(100% + 1px);height:46px;margin:0;align-items:center;z-index:2}#menu button{color:#c9d3ea}#menu [aria-current]{color:#fff}#ticker{padding-right:430px}}
+@media(min-width:1350px) and (max-width:2099px){#theme span,#date{display:none}#rails{margin-right:auto}#rails a{padding:0 9px}#menu{position:absolute;right:8px;top:calc(100% + 1px);height:46px;margin:0;align-items:center;z-index:2}#menu button{color:#c9d3ea}#menu [aria-current]{color:#fff}#ticker{padding-right:430px}}
 /* small windows: the railroads take a line of their own */
 @media(min-width:721px) and (max-width:1349px){body{grid-template-rows:112px 46px minmax(0,1fr) auto}#top{flex-wrap:wrap;row-gap:0;align-content:stretch}#rails{order:9;flex-basis:100%;height:46px;margin:0 -10px}#rails a{padding:0 10px}}
 @media(min-width:721px) and (max-width:940px){#menu{display:none}#brand{margin-right:auto}}
 @media(min-width:721px) and (max-width:1349px) and (max-height:480px){body{grid-template-rows:90px 34px minmax(0,1fr) auto}#rails{height:38px}}
-@media(min-width:1350px) and (max-width:1709px) and (max-height:480px){#menu{height:34px}#menu button{height:34px}#menu a{height:28px}}
+@media(min-width:1350px) and (max-width:2099px) and (max-height:480px){#menu{height:34px}#menu button{height:34px}#menu a{height:28px}}
 @media(max-width:720px){#rails{display:none}}
 /* the monorails: yesterday's, and the week ahead */
 .stripes{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0 0;font-weight:600}.stripes span{display:inline-flex;align-items:center;gap:7px}.stripes i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 30%,transparent)}.stripes small{color:var(--dim)}.ran h3{margin:14px 0 0}
@@ -359,3 +359,6 @@ html:has(.livepage){overflow:auto}.livepage{display:block;height:auto;overflow:v
 .waits .which{margin-top:22px}.full{display:flex;align-items:center;gap:12px;margin:6px 0 0}.full>b{font:700 26px/1.1 var(--head)}.waits h3{margin-top:18px}.waits .act{display:flex;align-items:center;gap:12px;height:auto;padding:10px 14px;background:var(--soft);color:var(--ink);text-align:left}.waits .act svg{flex:none;width:42px;height:42px}.waits .act b,.waits .act small{display:block}.waits .act small{font-size:14px;font-weight:400}
 .downs span small{display:block;font-weight:400;font-size:14px;color:var(--dim)}.rides .off{background:var(--ink);color:var(--card);font-size:18px}
 .chip{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border-radius:11px;background:var(--soft);font-size:15px;font-weight:600}.air-crowd{margin:.1em 0 .3em}.air-crowd b{display:inline}
+/* Hudson on X */
+#menu a[hidden]{display:none}#menu #xlink{background:#14171c;color:#fff;box-shadow:inset 0 0 0 1px #ffffff40}#menu #xlink::before{content:none}.xcard a.told{display:block;font-weight:400;color:inherit;text-decoration:none}.xcard .act{display:flex;align-items:center;justify-content:center;margin-top:10px;text-decoration:none}
+@media(min-width:1350px) and (max-width:2099px){#top:has(#xlink:not([hidden]))~#ticker{padding-right:512px}}@media(min-width:941px) and (max-width:1120px){#xlink span{display:none}#menu #xlink{padding:0 12px}}

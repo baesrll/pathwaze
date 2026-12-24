@@ -183,6 +183,17 @@ Computer voices play a dispatcher and the trains, with a channel each for PATH, 
 - "Copy that" is only for show.
 - `js/radio.js` decides what is said, `js/calls.js` holds the words, and `js/sound.js` makes the radio sound. The voices were made with Kokoro.
 
+## Hudson on X (Twitter)
+
+`poster.js` posts official alerts to an X account. It runs on the server every three minutes and stays off until these four secrets are set in the Cloudflare dashboard (never in this repository): `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`. The app at X needs **Read and write** permission before its access token is made.
+
+- **What is posted:** new alerts from PATH, and suspensions and line-wide delays on the subway and Metro-North. Planned work, elevators, single late trains, rider reports, NJ Transit and the pretend monorail breakdowns are not.
+- **How many:** at most 20 a day, 10 of them ordinary delays, and nothing twice. X charges for each post, and much more for one with a link, so posts have no links. The limits are at the top of the file.
+- **Is it working?** `/api/x` says: `off` or `missing` (secrets not there), `starting`, `ok`, `keys` (X didn't accept them), `readonly` (no permission to post), `credits` (none left), `limit`, `refused` or `down`.
+- **On the site:** once connected, a **Follow on X** button and a card with the last posts appear by themselves. They are plain links; nothing from X loads on the page.
+
+X asks for automated accounts to carry its “Automated” label and to say in the bio who runs them.
+
 ## Police scanner
 
 The NYPD transit radio button opens [Broadcastify's own page](https://www.broadcastify.com/listen/feed/1189) for that feed.
@@ -212,7 +223,7 @@ The audio isn't played inside Pathwaze.
 - `js/alerts.js` reading the railroads' alerts and getting them ready to be read aloud
 - `js/pages.js` the pages and their addresses
 - `js/monorail.js` and `js/disbus.js` Disney's monorails and buses, `js/busart.js` the eight bus themes, `js/waits.js` the ride waits, `js/rides.js` what is down and how crowded it is, `js/hotels.js` the hotels
-- `js/njt.js` NJ Transit's trains and light rail, `js/bus.js` its buses, `js/njcars.js` what the trains and buses look like, `js/lightrail.js` the light rail cars, `relay.js` the login for its live feeds
+- `js/njt.js` NJ Transit's trains and light rail, `js/bus.js` its buses, `js/njcars.js` what the trains and buses look like, `js/lightrail.js` the light rail cars, `relay.js` the login for its live feeds, `poster.js` the posts on X
 - `js/mnr.js` Metro-North timetable and live feed, `js/subway.js` the same for the subway, `js/cars.js` 3D train models
 - `worker.js`, `server.mjs` the feed relay and the reports, on Cloudflare and on Node
 - `data/` tracks, buildings, water and streets, from OpenStreetMap through Overture Maps

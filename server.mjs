@@ -6,6 +6,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { NjtRelay, ASK } from './relay.js';
+import { XPoster } from './poster.js';
 import { gatherWaits } from './js/waits.js';
 import { RideDay } from './js/rides.js';
 import { channel } from './js/tube.js';
@@ -44,11 +45,15 @@ async function reports(req) {
 const onAir = channel(YOUTUBE, async (u, more) => (await fetch(u, { headers: { 'accept-language': 'en', ...more } })).text());
 // NJ Transit's feeds, with the login from the environment: NJT_USERNAME=... NJT_PASSWORD=... node server.mjs
 const kept = new Map(), njt = new NjtRelay(process.env, { get: async k => kept.get(k), put: async (k, v) => void kept.set(k, v) });
+// Alerts on X, when its four keys are in the environment. What was posted is kept in memory until the server stops
+const said = new Map(), x = new XPoster(process.env, { get: async k => said.get(k), put: async (k, v) => void said.set(k, structuredClone(v)) }, async path => JSON.parse(Buffer.from(await relay(path)).toString()));
+if (!x.missing.length) { const go = () => x.run().catch(e => console.warn(e.message)); go(); setInterval(go, 180000); }
 http.createServer(async (req, res) => {
   const send = (code, type, body) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache' }); res.end(body); };
   try {
     const path = new URL(req.url, 'http://x').pathname;
     if (path === '/api/live') return send(200, 'application/json', JSON.stringify(await onAir()));
+    if (path === '/api/x') return send(200, 'application/json', JSON.stringify(await x.see()));
     if (path === '/api/waits') return send(200, 'application/json', JSON.stringify(await waits()));
     if (path === '/api/reports') { const a = await reports(req); return send(a.status, 'application/json', JSON.stringify(a)); }
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(path)?.[1]; if (nj && Object.hasOwn(ASK, nj)) { const { status, body } = await njt.get(nj), raw = body instanceof Uint8Array; return send(status, raw ? 'application/x-protobuf' : 'application/json', raw ? body : JSON.stringify(body)); }

@@ -7,8 +7,10 @@
   "assets": { "directory": "./", "binding": "ASSETS" }, // the binding lets worker.js send the same page for /subway, /path and the rest
   // Hudson reading alerts aloud: Cloudflare's speech model, and a place to keep the day's recordings. Riders' reports have a place of their own
   "ai": { "binding": "AI" },
-  "durable_objects": { "bindings": [{ "name": "VOICE", "class_name": "Voice" }, { "name": "REPORTS", "class_name": "Reports" }, { "name": "NJT", "class_name": "NjTransit" }, { "name": "RIDES", "class_name": "Rides" }] },
+  "durable_objects": { "bindings": [{ "name": "VOICE", "class_name": "Voice" }, { "name": "REPORTS", "class_name": "Reports" }, { "name": "NJT", "class_name": "NjTransit" }, { "name": "RIDES", "class_name": "Rides" }, { "name": "POSTER", "class_name": "Poster" }] },
+  // POSTER posts alerts on X. Its four keys go in the dashboard as secrets: X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET. Without them it does nothing.
+  "triggers": { "crons": ["*/3 * * * *"] },
   // NJT keeps the NJ Transit sign-in. The login itself goes in the dashboard, as the secrets NJT_USERNAME and NJT_PASSWORD.
-  // Railwaze (NJ Transit) used a Durable Object here; v2 removes it. v3 adds Hudson's voice, v4 riders' reports, v5 NJ Transit's sign-in, v6 the diary of Disney's rides. Cloudflare needs every step kept.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NjtFeed"] }, { "tag": "v2", "deleted_classes": ["NjtFeed"] }, { "tag": "v3", "new_sqlite_classes": ["Voice"] }, { "tag": "v4", "new_sqlite_classes": ["Reports"] }, { "tag": "v5", "new_sqlite_classes": ["NjTransit"] }, { "tag": "v6", "new_sqlite_classes": ["Rides"] }]
+  // Railwaze (NJ Transit) used a Durable Object here; v2 removes it. v3 adds Hudson's voice, v4 riders' reports, v5 NJ Transit's sign-in, v6 the diary of Disney's rides, v7 the posts on X. Cloudflare needs every step kept.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NjtFeed"] }, { "tag": "v2", "deleted_classes": ["NjtFeed"] }, { "tag": "v3", "new_sqlite_classes": ["Voice"] }, { "tag": "v4", "new_sqlite_classes": ["Reports"] }, { "tag": "v5", "new_sqlite_classes": ["NjTransit"] }, { "tag": "v6", "new_sqlite_classes": ["Rides"] }, { "tag": "v7", "new_sqlite_classes": ["Poster"] }]
 }
