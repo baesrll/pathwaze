@@ -94,15 +94,15 @@ export function createBot({ sound, still, place }) {
     log: [], shown: () => !el.hidden, busy: () => busy, box: () => el,
     show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { if (!fig) { fig = figure(canvas); fig.wear(outfit); fig.headset(gear); } } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
     hide() { api.quiet(); api.friend(false); el.hidden = true; },
-    quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); fig?.listen(false); fig?.act(null); el.classList.remove('gag'); sound.cutBot(); }, // stop in the middle of a line
+    quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); fig?.listen(false); fig?.headset(gear); fig?.act(null); el.classList.remove('gag'); sound.cutBot(); }, // stop in the middle of a line
     // He listens to the AI radio: what it says is shown in place of his own words. Resolves to false when it is cut short.
     async radio(calls) {
-      const mine = ++turn; busy = true; fig?.listen(true);
-      for (const { who: name, text, secs, play } of calls) {
+      const mine = ++turn; busy = true; fig?.listen(true); if (calls.some(c => c.own)) fig?.headset(true); // own: he is the one talking, so his mouth moves
+      for (const { who: name, text, secs, play, own } of calls) {
         const r = await play(); if (mine !== turn) return false; if (r?.late > .05) { await wait(r.late); if (mine !== turn) return false; }
-        who.textContent = `AI radio, ${name}`; words.textContent = text; cap.classList.add('on', 'radio'); await wait(r ? r.secs + .25 : Math.max(2, secs + .8)); if (mine !== turn) return false;
+        who.textContent = own ? 'Hudson, on the radio' : `AI radio, ${name}`; words.textContent = text; hers = false; cap.classList.remove('hers'); cap.classList.add('on'); cap.classList.toggle('radio', !own); fig?.listen(!own); from = performance.now(); till = own ? from + (r ? r.secs : secs) * 1000 : 0; await wait(r ? r.secs + .25 : Math.max(2, secs + .8)); if (mine !== turn) return false;
       }
-      busy = false; fig?.listen(false); cap.classList.remove('on'); return true;
+      busy = false; fig?.listen(false); fig?.headset(gear); cap.classList.remove('on'); return true;
     },
     // A blooper, from start to finish. Resolves to false when it is cut short.
     async sketch(id, take) {

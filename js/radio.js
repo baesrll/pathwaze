@@ -75,18 +75,35 @@ export function rideChanges(was, now, t) {
   } return out;
 }
 
-// The calls about a pretend breakdown, each with the time it belongs to. asked: when someone here asked for it
+const HUDSON = 'Hudson', SHOP = 'Shop dispatch';
+// The calls about a breakdown, and Hudson talking with the dispatcher and the shop about it, each with the time it belongs to. asked: when someone here asked for it
 export function downCalls(x, asked) {
-  const C = CHANNELS.WDW, of = n => 'dt-' + n.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `down${x.id}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [d ? C.d : C.v, k]), more: `Monorail ${x.own} broke down`, info: [['Why', WHY[x.why][0]], ['Replacement', `Monorail ${x.spare}`], ['Help', 'The work tractor']], go: 'home', ...more });
+  const C = CHANNELS.WDW, of = n => 'dt-' + n.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `down${x.id}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [[C.v, C.d, SHOP, HUDSON][d], k]), more: `Monorail ${x.own} broke down`, info: [['Why', WHY[x.why][0]], ['Replacement', `Monorail ${x.spare}`], ['Help', 'The work tractor']], go: 'home', ...more });
+  const S = x.shop, back = S.ret, low = x.own.toLowerCase(), n = Math.round(x.t1) % 3, mins = Math.round((x.tow.hook - x.tow.ts) / 60); // who talks: 0 a train, 1 the dispatcher, 2 the shop, 3 Hudson
   return [
     ...(asked ? [call('slow', asked, x.t1 - 6, [[0, [of(x.own), 'dt-slow']], [1, ['dc-watch']]], { more: `Monorail ${x.own} is about to break down` })] : []),
-    call('stop', x.t1 + 2, x.t1 + 90, [[0, [of(x.own), 'dt-why-' + x.why]], [1, ['dc-wait']]], { hot: true, calm: false, say: ['mbwhy-' + x.why] }),
-    call('tow', x.tow.ts - 4, x.tow.ts + 90, [[1, ['dc-tow']], [0, [x.tow.late ? 'dt-meet' : 'dt-tow']]], { say: ['mbsay-tractor'] }),
-    call('sent', x.send - 6, x.send + 90, [[1, ['dc-send']], [0, [of(x.spare), 'dt-out']]]),
+    call('stop', x.t1 + 2, x.t1 + 90, [[0, [of(x.own), 'dt-why-' + x.why]], [1, ['dc-wait']], [3, ['hud-okay']], [1, ['dc-fine' + (n ? n + 1 : '')]]], { hot: true, calm: false, say: ['mbwhy-' + x.why] }),
+    call('tow', x.tow.ts - 4, x.tow.ts + 90, [[1, ['dc-tow']], [0, [x.tow.late ? 'dt-meet' : 'dt-tow']], ...(!x.tow.late && CALLS['dc-tow-' + mins] ? [[3, ['hud-long']], [1, ['dc-tow-' + mins]]] : [])], { say: ['mbsay-tractor'] }),
+    call('sent', x.send - 6, x.send + 90, [[1, ['dc-send']], [2, ['sd-send-' + x.spare.toLowerCase()]], [0, [of(x.spare), 'dt-out']]]),
     x.tow.late ? call('limp', x.t2, x.t2 + 90, [[0, [of(x.own), 'dt-creep']], [1, ['dc-slow']]]) : call('hook', x.tow.hook, x.tow.hook + 90, [[0, ['dt-hook']], [1, ['dc-slow']]], { say: ['mbsay-hook'] }),
     call('in', x.inArr + 3, x.inArr + 100, [[0, [of(x.spare), 'dt-in']], [1, ['dc-moving']]]),
-    call('shop', x.bDep - 4, x.bDep + 90, [[0, [of(x.own), 'dt-shop']], [1, ['dc-fix']]], { say: ['mbsay-pull'] }),
+    call('shop', x.bDep - 4, x.bDep + 90, [[0, [of(x.own), 'dt-shop']], [1, ['dc-fix']], [3, ['hud-care']], [2, ['sd-always']]], { say: ['mbsay-pull'] }),
+    // the shop: what was wrong, and later whether it goes back in service today
+    call('look', S.look, S.look + 90, [[2, ['sd-here-' + low]], [3, ['hud-found']], [2, ['sd-why-' + x.why]], [3, ['hud-again']], [2, ['sd-call']]], { more: `Monorail ${x.own} is in the shop` }),
+    call('call', S.call, S.call + 130, S.fate === 'back' ? [[2, ['sd-back-' + low]], [3, [n ? 'hud-great' : 'hud-quick']], [2, ['sd-room']], [1, ['dc-room']]] : S.fate === 'night' ? [[2, ['sd-night-' + low]], [2, ['sd-part']], [3, ['hud-well']]] : [[2, ['sd-ready-' + low]], [3, ['hud-nap']]], { more: `Monorail ${x.own}: ${outcome(x)}`, info: [['Why', WHY[x.why][0]]] }),
+    ...(back ? [call('go', back.send - 4, back.send + 90, [[0, [of(x.own), 'dt-out']], [1, ['dc-copy3']]], { more: `Monorail ${x.own} is leaving the shop`, info: [['Takes over from', `Monorail ${back.rest}`]] }),
+      call('again', back.inArr + 3, back.inArr + 100, [[0, [of(x.own), 'dt-in']], [3, ['hud-back']], [2, ['sd-yours']]], { more: `Monorail ${x.own} is back in service`, info: [['Going to rest', `Monorail ${back.rest}`]] })] : []),
   ].sort((a, b) => a.from - b.from);
+}
+
+export const outcome = x => ({ back: 'fixed, and going back in service', ready: 'fixed, and resting in the shop', night: 'not going back in service today' })[x.shop.fate];
+// Hudson calls in himself. x: the breakdown he asks about, or null to ask how things are going
+export function askCall(x, t, running, pick = Math.random) {
+  const C = CHANNELS.WDW, S = x?.shop, own = x?.own.toLowerCase(), back = S?.ret, desk = !x || t < x.bEnd;
+  const say = !x ? [[3, 'hud-hi'], ...(running ? [[1, 'dc-all-' + (1 + Math.floor(pick() * 3))], [3, 'hud-thanks']] : [[1, 'dc-closed'], [3, 'hud-night']])]
+    : desk ? [[3, 'hud-any'], [1, 'dc-is-' + (t < (x.tow.late ? x.t2 : x.tow.hook) ? 'wait' : t < x.bArr ? (x.tow.late ? 'limp' : 'pull') : t < x.bDep ? 'off' : 'shop')], [3, 'hud-thanks']]
+    : [[3, 'hud-how-' + own], ...(t < S.call ? [[2, 'sd-why-' + x.why], [2, 'sd-working']] : back ? [[2, t < back.send ? 'sd-back-' + own : t < back.inArr ? 'sd-road' : 'sd-run']] : [[2, S.fate === 'night' ? 'sd-tonight' : 'sd-rest']]), [3, 'hud-thanks']];
+  return { id: 'ask' + t, sys: 'WDW', calm: true, say: [], turns: say.map(([d, k]) => [[C.v, C.d, SHOP, HUDSON][d], [k]]), more: x ? `About Monorail ${x.own}` : 'Hudson called the dispatcher', go: 'home' };
 }
 
 // A train calling in from where it is right now, with the dispatcher's answer
@@ -112,7 +129,7 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
   let page = null; const ready = () => { for (const s of channels()) sound.tuneIn(CHANNELS[s].t + '-copy'); }; // have the voices ready
   const secs = turns => turns.reduce((n, [, k]) => n + k.reduce((a, x) => a + CALLS[x][1] + .1, .6), 0);
   function note(c) { const t = now(); for (const [who, keys] of c.turns) api.log.push({ t, sys: c.sys, who, text: wording(keys), hot: !!c.say && !c.soft, train: c.train }); if (c.more) Object.assign(api.log.at(-c.turns.length), { more: c.more, info: c.info, go: c.go }); api.log = api.log.slice(-12); app.changed(); }
-  async function air(c) { note(c); return bot.radio(c.turns.map(([who, keys]) => ({ who, text: wording(keys), secs: secs([[who, keys]]) - .6, play: () => sound.transmit(keys, c.sys) }))); }
+  async function air(c) { note(c); return bot.radio(c.turns.map(([who, keys]) => ({ who, text: wording(keys), secs: secs([[who, keys]]) - .6, own: who === HUDSON, play: () => (who === HUDSON ? sound.speak(keys[0]).then(late => ({ late, secs: CALLS[keys[0]][1] })) : sound.transmit(keys, c.sys)) }))); }
   async function step() {
     if (!on || working || document.hidden) return; const t = now(); if (!app.free() || bot.busy() || sound.talking()) return void (quiet = t); if (t - quiet < 1.4) return;
     if (page !== app.page()) { page = app.page(); used = []; next = Math.min(next, t + 3); ready(); } // another railroad's page, so another channel

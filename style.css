@@ -380,3 +380,5 @@ a.act{display:flex;align-items:center;justify-content:center;text-decoration:non
 .trio{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.trio .act{flex:1 1 30%;margin:0;min-width:104px;padding-inline:8px;text-align:center;justify-content:center}#labels .flag.march{background:#8a2f7a}.dawn h3{margin-bottom:4px}
 .air-row.air-tints{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:.2em .8em;margin:.3em 0;font-weight:600}.air-tints b{font:inherit;min-width:4.2em;margin:0}.air-tints span{display:inline-flex;align-items:center;gap:.35em}.air-tints i{width:.75em;height:.75em;border-radius:50%;box-shadow:0 0 0 1px #ffffff55}
 @media(max-width:720px){body:not(.stream) #bot.duo{--b:92px}body:not(.stream) #bot.duo p{position:static;margin:0 0 26px 2px;max-width:calc(100vw - 196px)}}
+.act-tag.shop{background:#1c6b3a}.air-news.hot.mend{background:#14532d}.air-news.mend .facts div{grid-template-columns:7em 1fr}
+.told.act-it.mend{border-left-color:#1c6b3a}

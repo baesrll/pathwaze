@@ -1,7 +1,7 @@
 // Walt Disney World's monorail. Nobody publishes where its trains are, so these run to a pattern: Disney's rule for opening hours, applied
 // to usual park hours, and typical ride times. Everything here is an estimate and the page always says so.
 import { dayStart, nyParts, ymd } from './mnr.js';
-import { shopWays, run, troublesOn } from './breakdown.js';
+import { shopWays, run, troublesOn, LOOK, FIXED } from './breakdown.js';
 import { shopPaths, shopRuns, OUTSIDE } from './shopruns.js';
 
 // The twelve real trains, each named after its stripe. Which nine are out, and where, is a guess for each day that leans on the trains people have spotted.
@@ -74,7 +74,8 @@ export function monorail(net) {
       const i = LINE.indexOf(l), o = days[l] = run({ line: l, ...laps[l], units: OUT[l], first: t0 + HOURS[l][0] * 3600, shut: t0 + HOURS[l][1] * 3600, stay: STAY[l], who: nine.slice(i * 3, i * 3 + 3), troubles: troubles.filter(x => x.line === l), way: ways[l], busy }); news.push(...o.told);
       if (l === 'WDW_X') for (const x of o.units) x.arr.forEach((a, p) => { if (p % 2) busy.push(a - 62); });
     }
-    news.sort((a, b) => a.t1 - b.t1); const queue = rest.slice(); for (const x of news) { x.spare.i = queue.shift(); queue.push(x.own.i); } // the shop fixes one, and it waits there for its next turn
+    news.sort((a, b) => a.t1 - b.t1); const queue = rest.slice(); const sick = new Set(), rested = news.filter(x => x.back), next = () => queue.splice(Math.max(0, queue.findIndex(i => !sick.has(i))), 1)[0]; // sick: those that stay in the shop for the day
+    for (const x of news) if (x.back) queue.push(x.own.i); else { x.spare.i = next(); x.ret = rested.find(r => r.of === x.T); if (!x.ret) queue.push(x.own.i); if (x.T.fate === 'night') sick.add(x.own.i); } // the shop fixes one. It goes back out, or waits there for its next turn
     for (const l in days) for (const x of days[l].units) { // from stops to trips
       let was = null; const N = l === 'WDW_X' ? 2 : 5, link = tr => { if (was) { was.then = tr.id; was.end = tr.v; } was = tr; };
       for (const c of x.list) {
@@ -91,7 +92,8 @@ export function monorail(net) {
     for (const x of units) { x.id = 'w' + x.line.at(-1) + x.u; x.was = lastly[x.id]; x.next = first[x.id]; x.end = ALL.findIndex(a => a[0] === x.was.no); if (x.line === 'WDW_E') { x.first = x.next.v; x.last = x.was.arr.at(-1); } }
     const shop = shopRuns({ units, laps, info, turn: night.turn, link: night.link, rests: rest.length, busy, berths: KEEP });
     for (const x of units) { const go = (legs, who, tag) => legs.map((g, i) => add(x.line, x.u, tag + i, info[g.path], g.arr[0], g.arr, g.dep, who, { empty: true, halts: g.halts })), a = shop.starts.get(x), b = shop.ends.get(x), A = go(a.legs, x.own, 'a'), B = go(b.legs, x.end, 'z'); [...A, x.next].reduce((p, n) => { p.then = n.id; p.end = n.v; return n; }); [x.was, ...B].reduce((p, n) => { p.then = n.id; p.end = n.v; return n; }); for (const tr of B) tr.home = true; for (const tr of A) tr.fresher = true; B.at(-1).end = b.at + 1; moves.out.push({ i: x.own, line: x.line, spot: a.spot, at: a.at }); moves.home.push({ i: x.end, spot: b.spot, at: b.at, from: B[0].v, ids: B.map(t => t.id) }); }
-    const day = { moves, out, news: news.map(x => ({ line: x.line, why: x.why, own: ALL[x.own.i][0], spare: ALL[x.spare.i][0], from: seqs[x.path][x.stop], to: seqs[x.path][x.stop + 1], t1: x.t1, send: x.send, inArr: x.inArr, inDep: x.inDep, t2: x.t2, bArr: x.bArr, bDep: x.bDep, bEnd: x.bEnd, path: x.path, tow: x.tow, id: x.cur.id, stock: x.stock.id, asked: !!x.asked, key: `${date}-${Math.round(x.t1)}` })), nine, rest };
+    const name = w => ALL[w.i][0], shopOf = x => { const r = x.ret, call = x.bEnd + FIXED; return { look: x.bEnd + LOOK, call, fate: r ? 'back' : x.T.fate === 'night' ? 'night' : 'ready', ret: r ? { rest: name(r.own), line: r.line, send: r.send, inArr: r.inArr, inDep: r.inDep, bArr: r.bArr, bDep: r.bDep, bEnd: r.bEnd, id: r.stock.id, restId: r.cur.id } : null, over: r ? r.bEnd : call }; };
+    const day = { moves, out, turns: news.map(x => ({ t1: x.t1, own: x.own.i, spare: x.spare.i, back: !!x.back })), news: news.filter(x => !x.back).map(x => ({ shop: shopOf(x), line: x.line, why: x.why, own: ALL[x.own.i][0], spare: ALL[x.spare.i][0], from: seqs[x.path][x.stop], to: seqs[x.path][x.stop + 1], t1: x.t1, send: x.send, inArr: x.inArr, inDep: x.inDep, t2: x.t2, bArr: x.bArr, bDep: x.bDep, bEnd: x.bEnd, path: x.path, tow: x.tow, id: x.cur.id, stock: x.stock.id, asked: !!x.asked, key: `${date}-${Math.round(x.t1)}` })), nine, rest };
     if (cache.size > 3) cache.clear(); cache.set(date, day); return day;
   }
   const day = u => whole(u).out, today = t => whole(utcOf(serviceDay(t)));
@@ -100,8 +102,8 @@ export function monorail(net) {
     // the trains in the shop at a moment, each with its beam: those that rest that day, and the others once their day is over. There are eleven beams, one of them for the work tractors,
     // so at night the rest stay at the stations. Which train stands where is a guess
     asleep(t) {
-      const { nine, rest, news, moves } = today(t), out = new Set(this.between(t, t + 1).map(x => x.no)), who = n => ALL.findIndex(x => x[0] === n), here = rest.slice(), work = nine.slice();
-      news.forEach((x, i) => { if (t > x.t1) { const k = work.indexOf(who(x.own)); here[0] = who(x.own); work[k] = who(x.spare); if (t > (news[i + 1]?.t1 ?? 1e12) - 1800) here.push(here.shift()); } }); // the next one to go out stands on the beam that leads outside
+      const { nine, rest, turns, moves } = today(t), out = new Set(this.between(t, t + 1).map(x => x.no)), here = rest.slice(), work = nine.slice();
+      const first = x => { while (x && here[0] !== x.spare && here.includes(x.spare)) here.push(here.shift()); }; first(turns[0]); turns.forEach((x, i) => { if (t > x.t1) { const k = work.indexOf(x.own); here[0] = x.own; work[k] = x.spare; if (t > (turns[i + 1]?.t1 ?? 1e12) - 1800) first(turns[i + 1]); } }); // the next one to go out stands on the beam that leads outside
       const one = (i, spot, spare) => { const j = OUTSIDE.indexOf(spot); return { no: ALL[i][0], tint: ALL[i][1], spare: !!spare, ...(typeof spot === 'number' ? { beam: spot } : { path: `WXS${spot}:NY`, s: info[`WXS${spot}:NY`].at[1], outside: j + 1 }) }; }, l = here.map((i, k) => one(i, KEEP[k], k < 3));
       for (const m of moves.out) if (t < m.at) l.push(one(m.i, m.spot)); for (const m of moves.home) if (t >= m.at) l.push(one(m.i, m.spot)); return l.filter(x => !out.has(x.no));
     },
@@ -121,7 +123,8 @@ export function monorail(net) {
     leaving: t => today(t).moves.out.map(m => ({ no: ALL[m.i][0], tint: ALL[m.i][1], at: m.at })).sort((a, b) => a.at - b.at),
     // pretend breakdowns: the whole day's, the one going on now, and asking for one
     troubles: t => today(t).news, trouble: t => today(t).news.find(x => t >= x.t1 && t < x.bEnd + 90) || null,
-    may(t) { const h = hours(serviceDay(t)).WDW_R, t0 = dayStart(utcOf(serviceDay(t))); return t > t0 + h[0] * 3600 + 1500 && t < t0 + h[1] * 3600 - 3600 && !today(t).news.some(x => t > x.t1 - 60 && t < x.bEnd + 420); },
+    story: t => today(t).news.find(x => t >= x.t1 && t < x.shop.over + 60) || null, // the same, until the shop is done with it: it is back in service, or it stays
+    may(t) { const h = hours(serviceDay(t)).WDW_R, t0 = dayStart(utcOf(serviceDay(t))); return t > t0 + h[0] * 3600 + 1500 && t < t0 + h[1] * 3600 - 3600 && !today(t).news.some(x => t > x.t1 - 60 && t < Math.max(x.bEnd + 420, x.shop.over + 90)); },
     // id: the train someone tapped, which stops wherever it is. Without one, whichever can stop first
     ask(t, id) { if (!this.may(t)) return null; const [, on, unit] = /^w([XR])(\d)/.exec(id || '') || []; if (id && !on) return null; const date = serviceDay(t), was = asked[date] || [], n = was.length, best = (on ? ['WDW_' + on] : ['WDW_X', 'WDW_R']).map(line => { asked[date] = [...was, { t: t + 26, line, r: 0, why: Math.floor(roll(n + 320, t) * 6), asked: true, ...(on ? { unit: +unit } : {}) }]; cache.delete(date); return [today(t).news.find(x => x.asked && x.t1 >= t + 5)?.t1 ?? 1e12, asked[date]]; }).sort((a, b) => a[0] - b[0])[0]; asked[date] = best[1]; cache.delete(date); return today(t).news.find(x => x.asked && x.t1 >= t + 5) || null; },
     picks, parks: parkHours, line: u => LINE[Math.floor(u / 3)],

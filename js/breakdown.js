@@ -10,6 +10,7 @@ export const MADE = 'Disney doesn’t say when a monorail breaks down, so these 
 
 const A_DAY = 4, MOVE = 8.5; // breakdowns a day, and metres a second to and from the shop
 const LINE = { WDW_X: { stops: 2, from: [0], home: 1 }, WDW_R: { stops: 5, from: [0, 1, 2], home: 3 } }; // stops in a lap, the stops after which one can break down, and where the Magic Kingdom comes
+export const LOOK = 18, FIXED = 170, LEAVE = 35; // seconds: from when it is in the shop until the crew has looked at it, until they know how it went, and from then until it may go out again
 const KINGDOM = 3; // among the stations
 // the work tractor: metres a second, seconds to speed up and slow down, how far ahead of the shop's own train it starts, and from the middle of a train to the middle of a tractor on its end
 const TOW = { v: 11, ease: 22, door: 40, off: 36.5 }, drive = d => Math.abs(d) / TOW.v + TOW.ease;
@@ -48,7 +49,8 @@ function day({ line, runs, secs, units, first, shut, stay, who, troubles, way, b
     if (x.floor[p + 1]) t = Math.max(t, x.floor[p + 1] - leg); if (t > x.ready + .01) { x.ready = t; return; } // look again when it is time
     begin(x, p); const back = x.forced ? 85 : 0; x.forced = false; // back: the one taking over may find another already waiting, so it stops a train's length behind it
     x.dep[p] = t; const T = todo[0];
-    if (T && (T.unit === undefined ? K.from.includes(p % N) : T.unit === x.u) && x.arr[p] < shut - 1800 && (x.who.i !== undefined || told.length > 2 || T.asked) && T.t <= t + leg * .68) return breaks(x, p, t, leg, todo.shift());
+    if (T?.back) { if (p % N === K.home - 1 && T.t <= t && x.arr[p] < shut - 1500) return swap(x, p, t, leg, todo.shift()); }
+    else if (T && (T.unit === undefined ? K.from.includes(p % N) : T.unit === x.u) && x.arr[p] < shut - 1800 && (x.who.i !== undefined || told.length > 2 || T.asked) && (!x.who.mended || T.asked) && T.t <= t + leg * .68) return breaks(x, p, t, leg, todo.shift());
     x.arr[p + 1] = t + leg; x.hold = { p, leg, f: outside(leg, back) }; x.ready = t + leg * .8;
   }
   function pull(x) { // almost at the next stop: wait outside when the train ahead is still there
@@ -73,10 +75,24 @@ function day({ line, runs, secs, units, first, shut, stay, who, troubles, way, b
     x.halt[p] = { f, a: t1, b: t2 }; arr.forEach((a, i) => { x.arr[p + 1 + i] = a; if (i < deps.length) x.dep[p + 1 + i] = deps[i]; });
     // B: when it is already past the Magic Kingdom, it has to finish this lap and go round to there again, which is a trip of its own
     const cur = x.cur, own = x.who; if (late) x.list.push(x.cur = { k: B / N, r: runs[0], who: own, from: B, stops: runs[0].arr.length, unit: x.u }); x.cur.broke = { p: B, home, bArr, bDep, bEnd, late: { arr: arr.slice(B - p), dep: deps.slice(B - p) }, whole: R };
-    x.arr[home] = inArr; x.dep[home] = undefined; x.who = spare; x.p = home; x.ready = inDep; x.forced = true; x.list.push(x.cur = { spare: true, who: spare, v: t1 + 25, send, inArr, unit: x.u, no: T.n, next: true });
-    if (R) x.list.push(x.cur = { k: Math.floor(home / N), r: runs[0], who: spare, from: home, stops: 3, part: K.home, unit: x.u, fresh: true }); // the rest of the lap
-    U[(x.u + 1) % units].floor[home + (x.u + 1 === units ? N : 0)] = bDep + (R ? 62 : 160);
+    takeOver(x, home, spare, { v: t1 + 25, send, inArr, inDep, bDep, no: T.n }); if (T.fate === 'back') { const r = T.ret ||= { back: true, n: T.n + 'r' }; Object.assign(r, { t: bEnd + FIXED + LEAVE, of: T }); todo.unshift(r); T.own = own; } // once it is fixed it goes back out, before anything else happens
     const q = idx(x, home); told.push({ ...T, T, goes: late ? send : ts, tow: { ts, hook, late, segs, end: bEnd + 20 }, after: () => (L.dep[q] === undefined ? 0 : L.dep[q] + (late ? (R ? 112 - meet : 45 - way.secs) : (R ? 112 : 10) - reach)), path: runs[run].p.path, stop, line, t1, f, leg: p % N, own, spare, send, inArr, inDep, t2, bArr, bDep, bEnd, cur, stock: x.list.at(R ? -2 : -1) });
+  }
+  function takeOver(x, home, who, { v, send, inArr, inDep, bDep, no }) { // from the Magic Kingdom on, another train does what this one did
+    const R = line === 'WDW_R'; x.arr[home] = inArr; x.dep[home] = undefined; x.who = who; x.p = home; x.ready = inDep; x.forced = true; x.list.push(x.cur = { spare: true, who, v, send, inArr, unit: x.u, no, next: true });
+    if (R) x.list.push(x.cur = { k: Math.floor(home / N), r: runs[0], who, from: home, stops: 3, part: K.home, unit: x.u, fresh: true }); // the rest of the lap
+    U[(x.u + 1) % units].floor[home + (x.u + 1 === units ? N : 0)] = bDep + (R ? 62 : 160);
+  }
+  // The fixed one goes back in service. It takes over at the Magic Kingdom from whichever train gets there next, and that one goes to rest in the shop
+  function swap(x, p, dep, leg, T) {
+    const L = lead(x), home = p + 1, R = line === 'WDW_R', meet = way.secs * (1 - way.turn / (way.at[1] - way.at[0])), [run, stop] = where[p % N], AT = runs[run].p.at, q = idx(x, home), own = x.who, gap = R ? 112 - meet : 45 - way.secs;
+    let ahead = -1e9; if (!L.done && q >= 0) ahead = L.dep[q] ?? (L.arr[q] ?? L.dep[q - 1] + legs[(q - 1 + N) % N]) + stay;
+    let send = Math.max(T.t, T.push || 0, dep + (R ? -185 : 5), ahead + gap); while (R && clash(send + meet)) send += 4;
+    const inArr = send + way.secs, inDep = inArr + stay, f = Math.min(outside(leg, 60), R ? 1 : 1 - (way.turn + 150) / (AT[stop + 1] - AT[stop])), far = (1 - f) * leg * 1.25 + 8; let bArr = dep + leg; // it waits outside while the other one is still there
+    if (bArr < inDep + 40) { const a = dep + leg * f + 6, b = Math.max(a + 6, inDep + 40 - far); x.halt[p] = { f, a, b, wait: true }; bArr = b + far; }
+    let bDep = bArr + 90; while (R && clash(bDep + way.secs - meet)) bDep += 4; const bEnd = bDep + way.secs; x.cur.broke = { p, home, bArr, bDep, bEnd, late: { arr: [bArr], dep: [] }, whole: R }; const cur = x.cur;
+    T.of.own.mended = true; takeOver(x, home, T.of.own, { v: send - 30, send, inArr, inDep, bDep, no: T.n });
+    told.push({ T, back: true, of: T.of, goes: send, after: () => (L.dep[q] === undefined ? 0 : L.dep[q] + gap), line, t1: send - 30, own, spare: T.of.own, send, inArr, inDep, bArr, bDep, bEnd, cur, stock: x.list.at(R ? -2 : -1) });
   }
   for (let guard = 0; guard < 2e5 && U.some(x => !x.done); guard++) { const x = U.filter(x => !x.done).sort((a, b) => a.ready - b.ready || a.u - b.u)[0]; x.hold ? pull(x) : go(x); }
   return { units: U, told };
@@ -85,5 +101,5 @@ function day({ line, runs, secs, units, first, shut, stay, who, troubles, way, b
 // When they happen on a day, spread between opening and closing. Two never overlap. mine: those someone asked for
 export function troublesOn(n, open, shut, roll, mine) {
   const a = open + 4500, step = (shut - 7200 - a) / A_DAY, own = mine.map(m => ({ ...m })), auto = Array.from({ length: A_DAY }, (_, i) => ({ t: a + step * (i + .15 + .6 * roll(i + 200, n)), line: roll(i + 230, n) < .5 ? 'WDW_X' : 'WDW_R', r: roll(i + 260, n) })).filter(x => !own.some(m => x.t > m.t - 1100 && x.t < m.t + 3000));
-  const order = WHY.map((_, i) => [roll(i + 290, n), i]).sort((x, y) => x[0] - y[0]).map(x => x[1]); return [...auto, ...own].sort((x, y) => x.t - y.t).map((x, i) => ({ why: order[i % order.length], ...x, n: i }));
+  const order = WHY.map((_, i) => [roll(i + 290, n), i]).sort((x, y) => x[0] - y[0]).map(x => x[1]); /* fate: how it goes in the shop. Back in service, fixed but not needed, or not today */ return [...auto, ...own].sort((x, y) => x.t - y.t).map((x, i) => { const f = roll(i + 380, n); return { why: order[i % order.length], fate: f < .68 ? 'back' : f < .82 ? 'ready' : 'night', ...x, n: i }; });
 }
