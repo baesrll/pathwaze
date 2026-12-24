@@ -8,6 +8,8 @@ import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { NjtRelay, ASK } from './relay.js';
 import { gatherWaits } from './js/waits.js';
 import { RideDay } from './js/rides.js';
+import { XPoster } from './xposter.js';
+import { CallLog, LIST, parseCalls } from './js/deputies.js';
 import { channel } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
 import { Board, device, network, scramble } from './js/reports.js';
@@ -31,6 +33,15 @@ function waits() {
   if (!waited || Date.now() - waited.at > 240000) { const list = gatherWaits(async u => { const r = await fetch(u, { headers: { accept: 'application/json', 'user-agent': 'wait-times-relay/1.0' }, signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('answered ' + r.status); return r.json(); }); waited = { at: Date.now(), list: list.then(({ parks }) => ({ parks: diary.note(parks, Date.now() / 1000).add(parks) })) }; waited.list.catch(() => {}); list.catch(() => { if (waited) waited.at -= 200000; }); }
   return waited.list;
 }
+// Alerts on X, when its four keys are in the environment. What was posted is kept in memory until the server stops
+const told = new Map(), x = new XPoster(process.env, { get: async k => told.get(k), put: async (k, v) => void told.set(k, structuredClone(v)) }, async path => JSON.parse(Buffer.from(await relay(path)).toString()));
+if (!x.missing.length) { const go = () => x.run().catch(e => console.warn(e.message)); go(); setInterval(go, 180000); }
+// The sheriff's calls around Walt Disney World, asked for every minute and a half at most
+const callLog = new CallLog(); let called = 0, calling = null;
+async function calls() {
+  if (Date.now() - called > 90000) { called = Date.now(); calling = fetch(LIST, { headers: { accept: 'text/xml', 'user-agent': 'calls-relay/1.0' }, signal: AbortSignal.timeout(10000) }).then(async r => { if (!r.ok) throw new Error('answered ' + r.status); callLog.note(parseCalls(await r.text()), Date.now() / 1000); }); calling.catch(() => (called -= 60000)); }
+  try { await calling; } catch (e) { if (!callLog.d.seen) throw e; } return callLog.see();
+}
 // Riders' reports, kept in memory until the server stops
 const board = new Board(), salt = crypto.randomUUID();
 async function reports(req) {
@@ -48,8 +59,10 @@ http.createServer(async (req, res) => {
   const send = (code, type, body) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache' }); res.end(body); };
   try {
     const path = new URL(req.url, 'http://x').pathname;
+    if (path === '/api/x') return send(200, 'application/json', JSON.stringify(await x.see()));
     if (path === '/api/live') return send(200, 'application/json', JSON.stringify(await onAir()));
     if (path === '/api/waits') return send(200, 'application/json', JSON.stringify(await waits()));
+    if (path === '/api/calls') return send(200, 'application/json', JSON.stringify(await calls()));
     if (path === '/api/reports') { const a = await reports(req); return send(a.status, 'application/json', JSON.stringify(a)); }
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(path)?.[1]; if (nj && Object.hasOwn(ASK, nj)) { const { status, body } = await njt.get(nj), raw = body instanceof Uint8Array; return send(status, raw ? 'application/x-protobuf' : 'application/json', raw ? body : JSON.stringify(body)); }
     if (FEEDS[path]) return send(200, BINARY.has(path) ? 'application/x-protobuf' : 'application/json', await relay(path));

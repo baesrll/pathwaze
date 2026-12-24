@@ -3,8 +3,10 @@
 import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { Board, device, network, scramble } from './js/reports.js';
 import { NjtRelay, ASK as NJT } from './relay.js';
+import { XPoster } from './xposter.js';
 import { gatherWaits } from './js/waits.js';
 import { RideDay, florida } from './js/rides.js';
+import { CallLog, LIST, parseCalls } from './js/deputies.js';
 import { channel } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
 import { pathAlerts, metroAlerts, subwayAlerts, reading, spoken, nameOf } from './js/alerts.js';
@@ -52,11 +54,28 @@ async function waits(env) {
   return new Response(JSON.stringify(await waited.list), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' } });
 }
 
+// The sheriff's calls around Walt Disney World. Without the diary only what is open now is passed on
+const sheriff = async () => { const r = await fetch(LIST, { headers: { accept: 'text/xml', 'user-agent': 'calls-relay/1.0' }, cf: { cacheTtl: 90, cacheEverything: true }, signal: AbortSignal.timeout(10000) }); if (!r.ok) throw new Error('the sheriff answered ' + r.status); return parseCalls(await r.text()); };
+let called = null;
+async function calls(env) {
+  if (!called || Date.now() - called.at > 45000) { const c = called = { at: Date.now(), list: env.RIDES ? env.RIDES.get(env.RIDES.idFromName('calls')).fetch('https://calls/').then(r => { if (!r.ok) throw new Error('no calls: ' + r.status); return r.json(); }) : sheriff().then(l => { const g = new CallLog(); g.note(l, Date.now() / 1000); return g.see(); }) }; c.list.catch(() => { if (called === c) c.at -= 25000; }); }
+  return json(await called.list);
+}
+
 // Whether the YouTube channel is live, and its next scheduled stream. Asked once a minute at most
 const onAir = channel(YOUTUBE, async (u, more) => { const r = await fetch(u, { headers: { 'accept-language': 'en', 'user-agent': 'Mozilla/5.0 (compatible; live-check/1.0)', ...more }, cf: { cacheTtl: 60, cacheEverything: true } }); if (!r.ok) throw new Error('answered ' + r.status); return r.text(); });
 const live = async () => new Response(JSON.stringify(await onAir()), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=30' } });
 
+// Hudson's posts on X: the account's name and the last few, shared for half a minute between everyone
+let xs = null;
+async function onX(env) {
+  if (!env.POSTER) return json({ on: false, state: 'off' }); if (!xs || Date.now() - xs.at > 30000) { const got = env.POSTER.get(env.POSTER.idFromName('hudson')).fetch('https://x/').then(r => r.json()); xs = { at: Date.now(), got }; got.catch(() => (xs = null)); }
+  try { return json(await xs.got); } catch (e) { console.warn(e.message); return json({}, 502); }
+}
+
 export default {
+  // every three minutes, set in wrangler.jsonc. Without the keys for X there is nothing to do
+  async scheduled(event, env, ctx) { if (env.POSTER && env.X_API_KEY) ctx.waitUntil(env.POSTER.get(env.POSTER.idFromName('hudson')).fetch('https://x/', { method: 'POST' })); },
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
     if (pathname === '/api/voice') {
@@ -65,7 +84,9 @@ export default {
       catch (e) { console.warn(e.message); return new Response('Voice unavailable', { status: 502 }); }
     }
     if (pathname === '/api/live') return live();
+    if (pathname === '/api/x') return onX(env);
     if (pathname === '/api/waits') try { return await waits(env); } catch (e) { console.warn(e.message); return new Response('Wait times unavailable', { status: 502 }); }
+    if (pathname === '/api/calls') try { return await calls(env); } catch (e) { console.warn(e.message); return new Response('Calls unavailable', { status: 502 }); }
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(pathname)?.[1];
     if (nj) { if (!env.NJT || !Object.hasOwn(NJT, nj)) return new Response('Not found', { status: 404 }); try { return await njt(nj, env); } catch (e) { console.warn(e.message); return new Response('Feed unavailable', { status: 502 }); } }
@@ -136,21 +157,34 @@ export class NjTransit {
   }
 }
 
+// One copy that posts alerts on X, so that no alert is ever posted twice.
+export class Poster {
+  constructor(ctx, env) { this.x = new XPoster(env, ctx.storage, path => relay(path).then(r => r.json())); }
+  async fetch(request) { if (request.method === 'POST') await this.x.run(); return Response.json(await this.x.see()); }
+}
+
 // The diary of the rides: it looks at the waits every five minutes while the parks are open, so it knows when a ride stopped even if nobody
-// was watching the page. It rests at night, and when nobody has opened a Disney page for a day and a half.
+// was watching the page. It rests at night, and when nobody has opened a Disney page for a day and a half. A second copy, called 'calls', keeps
+// the day's list of the sheriff's calls the same way.
 export class Rides {
   constructor(ctx) {
     this.store = ctx.storage; this.last = null; this.busy = null;
-    ctx.blockConcurrencyWhile(async () => { this.day = new RideDay(await this.store.get('day')); this.last = await this.store.get('last') || null; this.asked = await this.store.get('asked') || 0; });
+    ctx.blockConcurrencyWhile(async () => { this.day = new RideDay(await this.store.get('day')); this.last = await this.store.get('last') || null; this.asked = await this.store.get('asked') || 0; this.log = new CallLog(await this.store.get('log')); });
   }
+  hear() { return this.busy ||= (async () => { const l = await sheriff(), t = Date.now() / 1000; if (this.log.note(l, t) || t - (this.wrote || 0) > 1500) { this.wrote = t; await this.store.put('log', this.log.d); } })().finally(() => (this.busy = null)); }
   look() { return this.busy ||= (async () => { const { parks } = await lines(), t = Date.now() / 1000; this.last = { t, parks: { ...this.last?.parks, ...parks } }; this.day.note(parks, t); await this.store.put({ day: this.day.d, last: this.last }); })().finally(() => (this.busy = null)); }
-  async fetch() {
-    const t = Date.now() / 1000; if (t - this.asked > 3600) { this.asked = t; await this.store.put('asked', t); } if (!await this.store.getAlarm()) await this.store.setAlarm(Date.now() + 3e5);
+  async fetch(request) {
+    const t = Date.now() / 1000; if (t - this.asked > 3600) { this.asked = t; await this.store.put('asked', t); }
+    if (new URL(request.url).hostname === 'calls') {
+      if (!await this.store.getAlarm()) { await this.store.put('job', 'calls'); await this.store.setAlarm(Date.now() + 3e5); }
+      if (t - this.log.d.seen > 100) try { await this.hear(); } catch (e) { if (!this.log.d.seen) return new Response(e.message, { status: 502 }); console.warn(e.message); } return Response.json(this.log.see());
+    }
+    if (!await this.store.getAlarm()) await this.store.setAlarm(Date.now() + 3e5);
     if (!this.last || t - this.last.t > 290) try { await this.look(); } catch (e) { if (!this.last) return new Response('no waits', { status: 502 }); console.warn(e.message); }
     return Response.json({ parks: this.day.add(this.last.parks) });
   }
   async alarm() {
-    const t = Date.now() / 1000, { hour } = florida(t); if (t - this.asked > 129600) return; const open = hour > 6.8 && hour < 26;
+    const t = Date.now() / 1000, { hour } = florida(t); if (t - this.asked > 129600) return; if (await this.store.get('job') === 'calls') { await this.store.setAlarm(Date.now() + 3e5); try { await this.hear(); } catch (e) { console.warn(e.message); } return; } const open = hour > 6.8 && hour < 26;
     await this.store.setAlarm(Date.now() + (open ? 3e5 : 18e5)); if (open) try { await this.look(); } catch (e) { console.warn(e.message); }
   }
 }

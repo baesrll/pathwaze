@@ -11,3 +11,4 @@ relay.js
 wrangler.jsonc
 apps
 .github
+xposter.js

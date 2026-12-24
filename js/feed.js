@@ -1,3 +1,4 @@
+import { readCalls } from './deputies.js';
 import { parseRidepath, parseRazza } from './trains.js';
 import { parseLive } from './mnr.js';
 import { parseSubway } from './subway.js';
@@ -58,6 +59,10 @@ export async function pollNJT() { try { const j = await getJSON(jersey('trains')
 export async function njtAlerts() { try { const j = await getJSON(jersey('alerts')); return Array.isArray(j.rows) ? jerseyAlerts(j.rows) : null; } catch { return null; } }
 // Ride wait times at Walt Disney World -> { M: { at, rides }, ... }, or null when they can't be read
 export async function pollWaits() { try { const j = await getJSON((NATIVE ? SITE + '/' : '') + 'api/waits'); return j.parks && typeof j.parks === 'object' ? j.parks : null; } catch { return null; } }
+// Hudson's account on X, once it is connected: { handle, posts }
+export async function pollX() { try { const j = await getJSON((NATIVE ? SITE + '/' : '') + 'api/x'); return j.on && /^\w{1,15}$/.test(j.handle || '') ? { handle: j.handle, posts: (j.posts || []).filter(p => /^\d+$/.test(p.id) && typeof p.text === 'string') } : null; } catch { return null; } }
+// The sheriff's calls around Walt Disney World, or null
+export async function pollCalls() { try { return readCalls(await getJSON((NATIVE ? SITE + '/' : '') + 'api/calls')); } catch { return null; } }
 export async function pollBuses() { // -> parseLive()'s list of vehicles, or null
   try { const r = await fetch(jersey('buses'), { cache: 'no-store', signal: AbortSignal.timeout(20000) }); if (!r.ok || /json/.test(r.headers.get('content-type'))) return null; return parseLive(new Uint8Array(await r.arrayBuffer())); } catch { return null; }
 }

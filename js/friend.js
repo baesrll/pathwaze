@@ -1,5 +1,6 @@
 // Penny, Hudson's friend: a robot from Penn Station, who drops by to talk with him and to watch the parades. She is our own drawing, and her voice is computer-made like his.
 import * as THREE from '../vendor/three.module.min.js';
+import { today } from './outfits.js';
 
 // What the two of them talk about, line by line: pal- is Hudson, pen- is Penny
 export const MEET = ['pal-hi', 'pen-hi', 'pal-hi2', 'pen-hi2'];
@@ -33,6 +34,9 @@ export function createFriend(canvas) {
   const spring = new THREE.Group(); spring.position.set(.2, .3, 0); cap.add(spring); put(spring, new THREE.CylinderGeometry(.02, .028, .42, 10), steel, 0, .2); const lamp = put(spring, new THREE.SphereGeometry(.105, 20, 16), light, 0, .46); put(body, new THREE.CylinderGeometry(.2, .26, .24, 24), steel, 0, -.18);
   const fc = document.createElement('canvas'); fc.width = 300; fc.height = 172; const g = fc.getContext('2d'), tex = new THREE.CanvasTexture(fc); tex.colorSpace = THREE.SRGBColorSpace; put(head, new THREE.PlaneGeometry(1.32, .757), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }), 0, .56, .95).renderOrder = 3;
   const arm = x => { const a = new THREE.Group(); a.position.set(x * .5, -.52, .05); all.add(a); put(a, new THREE.CapsuleGeometry(.105, .48, 8, 18), coral, 0, -.3); put(a, new THREE.CylinderGeometry(.125, .125, .07, 24), gold, 0, -.56); put(a, new THREE.SphereGeometry(.15, 24, 18), shell, 0, -.7); return a; }, L = arm(-1), R = arm(1);
+  // and the hat of the season
+  const tall = (c, trim, ball, tilt) => { const h = new THREE.Group(); h.position.set(-.08, 1.24, 0); h.rotation.z = tilt; h.visible = false; head.add(h); put(h, new THREE.ConeGeometry(.52, .98, 40), M(c, { roughness: .75 }), 0, .5); const r = put(h, new THREE.TorusGeometry(.52, .115, 14, 44), M(trim, { roughness: .95 }), 0, .02); r.rotation.x = Math.PI / 2; put(h, new THREE.SphereGeometry(.15, 24, 18), M(ball, { roughness: .95 }), 0, 1.02); return h; };
+  const hats = { santa: tall('#0f8a5b', '#ffffff', '#ffffff', .2), newyear: tall('#8b5cf6', '#ffcf4a', '#ffcf4a', .16) };
   let mouth = 0, talk = 0, blink = 1.4, wave = 0, joy = 0, up = 0, hop = 0;
   function face(t, happy) {
     g.clearRect(0, 0, 300, 172); const c = '#ffb59f'; g.fillStyle = g.strokeStyle = c; g.lineCap = 'round'; const shut = blink < .13, look = Math.sin(t * .9 + 2) * 6;
@@ -41,6 +45,7 @@ export function createFriend(canvas) {
   }
   return {
     size() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return; gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); },
+    wear(name) { const s = name === 'florida' ? today(Date.now()) : name; for (const k in hats) hats[k].visible = k === s; cap.visible = !hats[s]; },
     greet() { wave = 2.6; }, cheer() { joy = 4; },
     draw(t, dt, speaking, level, still, listening) { // listening: Hudson is talking, so she looks at him
       const m = still ? 0 : 1; mouth += ((speaking ? Math.min(1, level) : 0) - mouth) * Math.min(1, dt * 22); talk += ((speaking ? 1 : 0) - talk) * Math.min(1, dt * 5); wave = Math.max(0, wave - dt); joy = Math.max(0, joy - dt); hop += ((joy > 0 ? 1 : 0) - hop) * Math.min(1, dt * 8); up += ((wave > 0 ? 1 : 0) - up) * Math.min(1, dt * 9); blink -= dt; if (blink < 0) blink = 1.8 + Math.random() * 3;

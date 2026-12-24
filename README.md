@@ -183,13 +183,23 @@ When the monorail closes, `js/shopruns.js` sends its trains to the shop one afte
 
 ## Penny
 
-Hudson's friend, a robot from Penn Station (`js/friend.js`). They talk with each other, joke with the AI dispatcher and ask people in the parks how they are doing. The people and their answers are made up, with AI voices, and labelled so. In the stream: `d` parade, `j` Hudson and Penny, `i` ask people, `w` tomorrow's monorails.
+Hudson's friend, a robot from Penn Station (`js/friend.js`). She stands next to him whenever he is on screen, asks him what comes next and says something about his answer (`js/duo.js`). She never tells news herself. **Penny: With Hudson / Away** on the page, or **Penny on** in the stream, keeps her home. They also talk with each other, joke with the AI dispatcher and ask people in the parks how they are doing. The people and their answers are made up, with AI voices, and labelled so. In the stream: `d` parade, `j` Hudson and Penny, `i` ask people, `w` tomorrow's monorails.
 
 ## Park hours
 
 `PARKS` in `js/monorail.js` has the hours reported through January 9, 2027, then the usual ones. The page lists them with the monorail's, and Hudson reads them out: which parks are closed, when each opens and about when the monorail stops. The monorail's closing times are worked out from the parks': an hour after the Magic Kingdom, and two after EPCOT.
 
 **What is called live.** On the Disney pages only the ride waits are live, and the tag says so. Trains, buses and cabins are marked "typical times", because Disney doesn't share where they are.
+
+## Sheriff's calls
+
+The Disney pages list the calls the Orange County Sheriff's Office is on around Walt Disney World. They come from its own public list, [Calls for Service](https://www.ocso.com/calls-for-service/), which changes every minute. The idea is from the [WDW Active Crime map](https://wdwactivecrime.com/map), an independent site, which the page links to. None of its data is used.
+
+- Only the sheriff's sector S6, which is Disney's. The server asks every minute and a half at most, and keeps the last day in its `Rides` storage (a copy named `calls`).
+- Each call shows its kind, its area and its time. The street number is never shown, and the list names nobody.
+- Calls about a death, a child, abuse, sex offences or somebody who may hurt themselves are left out (`js/deputies.js`).
+- A call isn't proof of a crime, and both the page and Hudson say so. Nobody jokes about these.
+- **Hudson, read them out loud** goes through them while the map moves along. In the stream he tells new ones as they come in.
 
 ## Rides and crowds
 
@@ -224,6 +234,17 @@ Computer voices play a dispatcher and the trains, with a channel each for PATH, 
 - When something is reported, Hudson says so, reads the alert out, and explains what the reason means, how much extra time to plan and what else to take. At Disney he names the ride and the wait.
 - "Copy that" is only for show.
 - `js/radio.js` decides what is said, `js/calls.js` holds the words, and `js/sound.js` makes the radio sound. The voices were made with Kokoro.
+
+## Hudson on X (Twitter)
+
+`xposter.js` posts official alerts to [@Themikemichael1](https://x.com/Themikemichael1), and to no other account. It runs on the server every three minutes and stays off until these four secrets are set in the Cloudflare dashboard (never in this repository): `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`. The app at X needs **Read and write** permission before its access token is made.
+
+- **What is posted:** new alerts from PATH, and suspensions and line-wide delays on the subway and Metro-North. Planned work, elevators, single late trains, rider reports, NJ Transit, the sheriff's calls and the made-up monorail breakdowns are not.
+- **How many:** at most 10 a day, 5 of them ordinary delays, and nothing twice. X charges for each post, and much more for one with a link, so posts have no links. The limits are at the top of the file.
+- **Is it working?** `/api/x` says: `off` or `missing` (secrets not there), `starting`, `ok`, `keys` (X didn't accept them), `other` (the keys belong to another account), `readonly` (no permission to post), `credits` (none left), `limit`, `refused` or `down`.
+- **On the site:** once connected, a card shows the last posts. It has plain links; nothing from X loads on the page.
+
+X asks for automated accounts to carry its “Automated” label and to say in the bio who runs them.
 
 ## Posters for X (Twitter)
 

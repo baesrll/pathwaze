@@ -79,7 +79,7 @@ export function pieces(s, most = 92) {
 }
 export function createBot({ sound, still, place }) {
   const el = document.createElement('div'); el.id = 'bot'; el.hidden = true; el.innerHTML = '<p role="status"><small></small><span></span></p><canvas class="pal" aria-label="Penny, his robot friend" hidden></canvas><canvas class="him" aria-label="Hudson, the robot conductor"></canvas>'; document.body.append(el);
-  const cap = el.querySelector('p'), words = el.querySelector('span'), who = el.querySelector('small'), canvas = el.querySelector('.him'), side = el.querySelector('.pal'); let pal = null, hers = false, fig = null, last = 0, busy = false, outfit = 'conductor', gear = false, from = 0, till = 0, turn = 0, w = 0;
+  const cap = el.querySelector('p'), words = el.querySelector('span'), who = el.querySelector('small'), canvas = el.querySelector('.him'), side = el.querySelector('.pal'); let stays = false, pal = null, hers = false, fig = null, last = 0, busy = false, outfit = 'conductor', gear = false, from = 0, till = 0, turn = 0, w = 0;
   function loop(ms) {
     if (el.hidden) return; requestAnimationFrame(loop); if (ms - last < 30) return; const dt = Math.min(.1, (ms - last) / 1000), t = ms / 1000; last = ms;
     if (canvas.clientWidth * 1e4 + canvas.clientHeight !== w) { w = canvas.clientWidth * 1e4 + canvas.clientHeight; fig.size(); if (pal && !side.hidden) pal.size(); }
@@ -87,13 +87,14 @@ export function createBot({ sound, still, place }) {
   }
   const wait = s => new Promise(r => setTimeout(r, s * 1000));
   const api = {
-    wear(name) { outfit = name; fig?.wear(name); }, cheer: () => { fig?.cheer(); if (!side.hidden) pal?.cheer(); }, mood: v => fig?.mood(v), headset(v) { gear = v; fig?.headset(v); },
+    wear(name) { outfit = name; fig?.wear(name); pal?.wear(name); }, cheer: () => { fig?.cheer(); if (!side.hidden) pal?.cheer(); }, mood: v => fig?.mood(v), headset(v) { gear = v; fig?.headset(v); },
+    stays(v) { stays = v; api.friend(v); }, // whether she stands next to him all the time
     friend(v) { // Penny comes and stands next to him, or leaves
-      if (v === !side.hidden || v && el.hidden) return; if (v && !pal) try { pal = createFriend(side); } catch (e) { return console.warn(e.message); } side.hidden = !v; el.classList.toggle('duo', v); w = 0; if (v) pal.greet();
+      v ||= stays && !el.hidden; if (v === !side.hidden || v && el.hidden) return; if (v && !pal) try { pal = createFriend(side); pal.wear(outfit); } catch (e) { return console.warn(e.message); } side.hidden = !v; el.classList.toggle('duo', v); w = 0; if (v) pal.greet();
     }, visiting: () => !side.hidden,
     log: [], shown: () => !el.hidden, busy: () => busy, box: () => el,
-    show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { if (!fig) { fig = figure(canvas); fig.wear(outfit); fig.headset(gear); } } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
-    hide() { api.quiet(); api.friend(false); el.hidden = true; },
+    show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { if (!fig) { fig = figure(canvas); fig.wear(outfit); fig.headset(gear); } } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; if (stays) api.friend(true); requestAnimationFrame(loop); },
+    hide() { api.quiet(); el.hidden = true; api.friend(false); },
     quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); fig?.listen(false); fig?.headset(gear); fig?.act(null); el.classList.remove('gag'); sound.cutBot(); }, // stop in the middle of a line
     // He listens to the AI radio: what it says is shown in place of his own words. Resolves to false when it is cut short.
     async radio(calls) {
@@ -118,7 +119,7 @@ export function createBot({ sound, still, place }) {
     // note.show: a place he has no recording for is only written
       const mine = ++turn, [line, secs] = LINES[key], text = note?.show ? `${line} ${note.show}` : bit?.text || line, penny = key.startsWith('pen-'); if (note?.show) note = null; busy = true; if (note) sound.fetchAlert(note); const radio = key.startsWith('dsp-') && await sound.transmit([key]), late = radio ? radio.late : await sound.speak(key); if (mine !== turn) return; // how long until it is heard
       if (late > .05) await wait(late); if (mine !== turn) return;
-      api.log = [...api.log, key].slice(-60); const other = OTHERS[key.split('-')[0]]; bit?.begin?.(); if (penny) api.friend(true); hers = penny; who.textContent = key.startsWith('dsp-') ? 'AI dispatch' : other ? `${other}, an AI voice` : bit?.begin ? 'Blooper' : penny ? 'Penny' : side.hidden ? '' : 'Hudson'; cap.classList.toggle('hers', penny); cap.classList.toggle('radio', !!other); fig?.listen(!!other); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = other ? 0 : from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); if (key === 'pen-hi' || key === 'pen-par-hi' || key === 'pen-bye') pal?.greet(); await wait(secs + (note ? .3 : bit ? bit.gap : .9)); if (mine !== turn) return;
+      api.log = [...api.log, key].slice(-60); const other = OTHERS[key.split('-')[0]]; bit?.begin?.(); if (penny) api.friend(true); hers = penny; who.textContent = key.startsWith('dsp-') ? 'AI dispatch' : other ? `${other}, an AI voice` : bit?.begin ? 'Blooper' : penny ? 'Penny' : side.hidden ? '' : 'Hudson'; cap.classList.toggle('hers', penny); cap.classList.toggle('radio', !!other); fig?.listen(!!other); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = other ? 0 : from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); if (key.startsWith('pen-r-hello') || key === 'pen-hi' || key === 'pen-par-hi' || key === 'pen-bye') pal?.greet(); await wait(secs + (note ? .3 : bit ? bit.gap : .9)); if (mine !== turn) return;
       if (note) {
         const r = await sound.readAlert(note); if (mine !== turn) return; if (r?.late > .05) { await wait(r.late); if (mine !== turn) return; }
         const time = r ? r.secs : Math.max(4.5, note.length / 14), all = pieces(note); if (r) { from = performance.now(); till = from + time * 1000; }

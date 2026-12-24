@@ -6,6 +6,7 @@ import { aside, details } from './why.js';
 import { slot, factAt } from './facts.js';
 import { HUBS } from './bus.js';
 import { rideOf } from './waits.js';
+import { duet } from './duo.js';
 
 const EVERY = { count: 100, soon: 130, go: 70, away: 45, busy: 210, metro: 230, mgo: 160, mbusy: 330, alert: 240, metroAlert: 420, sub: 260, subAlert: 440, rider: 170, season: 600, mono: 90, monoEst: 900, dis: 130, disEst: 1500, sky: 260, skyHigh: 200, bus: 280, cab: 260, rides: 200, hours: 420, santa: 540 }; // seconds before the same subject comes back
 export const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); // Metro-North stations go by name
@@ -14,7 +15,7 @@ export const words = a => cut(a.title || a.text);
 
 export function createHost(app, bot) { // see main.js for what it is given
   const turn = { alert: 0, metroAlert: 0, subAlert: 0, rider: 0 }, heard = new Set(), at = (k, a) => a[turn[k] % a.length], pick = (k, a) => reading(at(k, a)), more = (a, s) => aside(details(a, app.stops?.(s)), LINES).map(k => [k]); // one alert at a time, each in its turn
-  let on = false, queue = [], last = {}, held = false, ride = null, wide = false, live = null, quietAt = 0, ending = null, opening = null;
+  let on = false, queue = [], last = {}, held = false, ride = null, wide = false, live = null, quietAt = 0, ending = null, opening = null, fresh = false;
   const { now } = app;
 
   const last1 = x => app.name(app.seq(x).at(-1)), busiest = list => { const n = {}; for (const x of list) n[x.line] = (n[x.line] || 0) + 1; const [a, b] = Object.entries(n).sort((p, q) => q[1] - p[1]); return a && a[1] > 1 && a[1] > (b?.[1] || 0) && a[0]; };
@@ -48,6 +49,7 @@ export function createHost(app, bot) { // see main.js for what it is given
   const real = list => list && list.every(x => LINES[x[0]]) ? list : null; // a number too big for any line is left unsaid
   const length = list => list.reduce((s, [k, n]) => s + LINES[k][1] + (n?.length ? n.length / 13 + 3 : 1), 0);
 
+  const both = (list, o) => (app.penny?.() ? duet(list, { secs: k => LINES[k][1], now: now(), ...o }) : list), left = l => app.room() - .5 - length(l); // with what Penny says to him
   const OF = { PATH: ['count', 'soon', 'go', 'busy', 'alert'], MN: ['metro', 'mgo', 'mbusy', 'metroAlert'], SUB: ['sub', 'subAlert'], NJT: ['njt'], BUS: ['bus'], TAXI: ['cab'], WDW: ['mono', 'monoEst', 'dis', 'disEst', 'sky', 'skyHigh', 'rides'] }, off = k => { const o = app.far() ? 'WDW' : app.only?.(); if (o === 'WDW' && k === 'away') return false; return !!OF[o] && Object.keys(OF).some(s => s !== o && OF[s].includes(k)); }; // when the stream shows one railroad only
   function news(t) { // things that just happened come first
     const tr = !wide && app.ride(), l = tr?.sys || app.far() ? live : app.live(); if (live !== null && l !== live) { live = l; return [[l ? 'back' : 'est']]; } if (!tr?.sys && !app.far() && live === null && last.hi && t - last.hi > 5) { live = l; return [[l ? 'live' : 'est']]; }
@@ -72,8 +74,9 @@ export function createHost(app, bot) { // see main.js for what it is given
   async function step() {
     if (!on || document.hidden || bot.busy() || app.radioing?.()) return; const t = now();
     if (app.talking()) return void (quietAt = t); if (t - quietAt < (queue.length ? 0 : ending ? .2 : 3)) return;
-    if (!queue.length && opening) { const f = opening; opening = null; queue = held ? [] : real(f()) || []; }
-    if (!queue.length) { if (ending) { const f = ending; ending = null; return f(); } queue = next(t) || []; if (!queue.length) return; }
+    if (!queue.length && opening) { const f = opening; opening = null; queue = held ? [] : both(real(f()) || [], { gap: 60 }); }
+    if (fresh) { fresh = false; queue = both(queue, { gap: 60 }); }
+    if (!queue.length) { if (ending) { const f = ending; ending = null; return f(); } queue = next(t) || []; if (!queue.length) return; queue = both(queue, { room: left(queue), some: true }); }
     if (length([queue[0]]) > app.room()) return; // the station announcement comes first
     const [k, note, bit] = queue.shift(); await bot.say(k, note, bit); quietAt = now();
   }
@@ -85,18 +88,18 @@ export function createHost(app, bot) { // see main.js for what it is given
   const api = {
     on: () => on,
     start() { // keep talking for as long as the stream view is open
-      if (on) return; const t = now(); on = true; ride = null; live = null; ending = null; held = false; quietAt = t - 2; bot.show(); queue = [hello()];
+      if (on) return; const t = now(); on = true; ride = null; live = null; ending = null; held = false; quietAt = t - 2; bot.show(); queue = [hello()]; fresh = true;
       last = { hi: t }; for (const [k, s] of Object.entries({ count: 14, go: 30, alert: 44, soon: 62, metro: 84, mgo: 104, busy: 122, mbusy: 142, sub: 52, subAlert: 185, bus: 112, mono: 12, monoEst: 26, dis: 60, disEst: 88, sky: 118, hours: app.shut?.() ? 16 : 150, skyHigh: 20, santa: 210, rider: 72, away: 40, metroAlert: 160, season: 90 })) last[k] = t + s - EVERY[k]; // the first time round
       queue.push(...holiday());
     },
-    stop() { on = false; opening = null; queue = []; ending = null; bot.hide(); },
+    stop() { on = fresh = false; opening = null; queue = []; ending = null; bot.hide(); },
     wide(v, silent) { wide = v; if (v) { ride = null; if (on && !silent && !queue.length) queue = [['wide']]; } },
     hold(v) { held = v; }, pending: () => queue.length > 0, // during a game or breaking news he only says what he is told to
     greet(f) { opening = f; }, // something to add to the hello, decided when it is time to say it
-    tell(list, subject) { if (!on) return; queue = real(list) || []; if (subject) last[subject] = now(); },
+    tell(list, subject) { if (!on) return; queue = both(real(list) || [], { gap: 90 }); if (subject) last[subject] = now(); },
     skip() { queue = []; bot.quiet(); quietAt = now() - 2.4; }, // the picture changed: drop what he was saying
     brief(done, park) { // one round of news, then he leaves. park: only about the rides there
-      const t = now(); if (on) return; on = true; held = false; live = app.live(); last = {}; ride = null; bot.show(); quietAt = t - 9; last = Object.fromEntries(Object.keys(EVERY).map(k => [k, t + 1e6]));
+      const t = now(); if (on) return; on = fresh = true; held = false; live = app.live(); last = {}; ride = null; bot.show(); quietAt = t - 9; last = Object.fromEntries(Object.keys(EVERY).map(k => [k, t + 1e6]));
       const tr = app.ride(); ride = tr ? { k: tr.path, v: tr.v } : null; if (app.far() && park) { queue = app.shut?.() ? [hello(), ...real(app.hours())] : [hello(), ...(real(app.dig(park)) || [['dig-none']]), ['crowd-est']]; ending = () => { api.stop(); done?.(); }; return; } if (app.far()) { const rides = app.shut?.() ? real(app.hours()) || [] : real(app.dig?.(null, true)) || [], bus = app.page() === 'DIB', any = app.disney().length, x = app.trouble?.(); queue = app.page() === 'SKY' ? [hello(), ['sky-hi'], [app.sky().length ? 'sky-now' : app.resting?.() ? 'sky-rest' : 'sky-shut'], ...(app.sky().length ? [['sky-est']] : []), ...rides, ['fun'], [factAt(slot(t), true)]] : bus ? [hello(), ['dis-hi'], [any ? 'dis-now' : 'dis-shut'], ...(any ? [['dis-est']] : []), ...rides, ['fun'], [factAt(slot(t), true)]] : [hello(), ['mono-hi'], ...says.mono(), ...(app.mono().length ? says.monoEst() : []), ...(x ? real(app.downSays(x)) || [] : app.mono().length ? [['mbsay-fine']] : []), ...rides]; ending = () => { api.stop(); done?.(); }; return; } queue = [hello(), ...holiday(), ...['count', 'soon', 'go', 'busy', 'alert', 'metro', 'metroAlert', 'sub', 'subAlert'].flatMap(k => { const l = real(says[k](t)) || [], list = k === 'alert' ? app.alerts() : k === 'metroAlert' ? app.metroAlerts() : k === 'subAlert' && app.subAlerts(); return l[0]?.[1] && list ? list.slice(0, k === 'alert' ? 3 : 1).flatMap((a, i) => [[i ? 'another' : l[0][0], reading(a)], ...more(a, k === 'alert' ? 'PATH' : k === 'subAlert' ? 'SUB' : 'MN').slice(0, i ? 1 : 2)]) : l; }), ...app.riders().slice(0, 2).flatMap(r => real(r.say) || []), ['fun'], [factAt(slot(t))], ['bye']];
       ending = () => { api.stop(); done?.(); };
     },
