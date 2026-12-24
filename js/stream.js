@@ -108,13 +108,18 @@ export function createStream(app) { // see main.js for what it is given
     const again = scenes.has(x.id); scenes.set(x.id, now()); clear(); show = { kind: 'active', x, from: now() }; cut(() => { setWide(!x.stop, true); app.arrive(x.id); app.layout(); }); app.host.hold(true); app.sound.sting('news'); app.host.tell(onScene(x, again)); app.bot.mood(true); el.classList.add('alarm'); app.tint('#d92a20');
   }
   /* A pretend monorail breakdown: Hudson goes to the one that stopped, then to the one that takes over, and back when it moves again */
-  const STEPS = [['stop', x => x.t1 + 2, 'own', 0, 2], ['sent', x => x.send, 'spare', 3], ['limp', x => x.t2 + 5, 'own', 3], ['shop', x => x.bDep, 'own', 3]];
+  const low = s => s.toLowerCase(), STEPS = [['stop', x => x.t1 + 2, 'own'], ['tow', x => x.tow.ts, 'tow', () => 'mbsay-tractor'], ['sent', x => x.send, 'spare', x => 'mbsend-' + low(x.spare)], ['hook', x => x.tow.late ? Infinity : x.tow.hook + 3, 'own', () => 'mbsay-hook'], ['in', x => x.inArr + 2, 'spare', x => 'mbin-' + low(x.spare)], ['limp', x => x.tow.late ? x.t2 + 5 : Infinity, 'own', () => 'mbsay-limp'], ['shop', x => x.bDep, 'own', () => 'mbsay-pull']], stepsOf = x => STEPS.slice().sort((a, b) => a[1](x) - b[1](x));
+  const OFTEN = { WDW: 1500, both: 2700 }; let plan = null; // plan: the breakdown the show asked for itself. How often it does, in seconds
+  const staying = () => !!plan && now() < Math.max(plan.inArr, plan.tow.late ? 0 : plan.tow.hook) + 45; // wait in Florida until the other one has taken over, and the tractor has the broken one
+  function trick(tr) { // riding a monorail, and it is time for one to break down
+    if (!auto || !OFTEN[only] || tr?.sys !== 'WDW' || tr.empty || plan && now() - plan.t1 < OFTEN[only] || app.trouble() || !app.mayDown()) return false; const x = app.askDown(); if (!x) return false; plan = x; if (x.own !== tr.no) cut(() => { setWide(false); app.follow(x.id); }); return true;
+  }
   function wrong() {
     const x = app.ready('WDW') && (only === 'WDW' || only === 'both' && app.far()) && app.trouble(), t = now(); if (!x) return null;
-    const i = STEPS.findLastIndex(s => t >= s[1](x)), k = i < 0 ? null : STEPS[i]; if (!k) return null; const met = STEPS.some(s => downs.has(x.key + s[0])); if (downs.has(x.key + k[0]) || !app.downTrain(x, met ? k[2] : 'own') || met && t - k[1](x) > 100 || !met && t > x.bDep) return null; return { x, k, met, i };
+    const all = stepsOf(x), i = all.findLastIndex(s => t >= s[1](x)), k = i < 0 ? null : all[i]; if (!k) return null; const met = STEPS.some(s => downs.has(x.key + s[0])); if (downs.has(x.key + k[0]) || !app.downTrain(x, met ? k[2] : 'own') || met && t - k[1](x) > 100 || !met && t > x.bDep) return null; return { x, k, met, i };
   }
   function breakdown({ x, k, met, i }) {
-    STEPS.slice(0, i + 1).forEach(s => downs.add(x.key + s[0])); const who = met ? k[2] : 'own', said = app.downSays(x, now()); clear(); show = { kind: 'down', x, who, from: now() }; cut(() => { setWide(false); app.follow(app.downTrain(x, who)); app.layout(); }); app.host.hold(true); if (!met) app.sound.sting('news'); app.host.tell(met ? said.slice(3) : said); if (!met) { app.bot.mood(true); el.classList.add('alarm'); app.tint('#a34700'); }
+    stepsOf(x).slice(0, i + 1).forEach(s => downs.add(x.key + s[0])); const who = met ? k[2] : 'own', said = met ? [[k[3](x)]] : app.downSays(x, now()); clear(); show = { kind: 'down', x, who, from: now() }; cut(() => { setWide(false); who === 'tow' ? app.toTow() : app.follow(app.downTrain(x, who)); app.layout(); }); app.host.hold(true); if (!met) app.sound.sting('news'); const mine = show, c = bot && app.downCall(x, met ? k[0] : 'stop'), tell = () => show === mine && app.host.tell(said); if (c) setTimeout(() => show === mine && app.radio.call(c).then(tell), 900); else tell(); /* the radio first, then Hudson */ if (!met) { app.bot.mood(true); el.classList.add('alarm'); app.tint('#a34700'); }
   }
   /* A look around a station: the street first, then down to the platforms. */
   function visit() {
@@ -143,9 +148,9 @@ export function createStream(app) { // see main.js for what it is given
   function next(byHand) {
     if (cam) { const k = show?.cam ? show.k : null; if (platform(app.soonest(k))) return keys(); cam = false; }
     if (show) clear(); let step;
-    if (only === 'WDW') { // Florida has a tour of its own
+    if (only === 'WDW' || only === 'both' && staying() && app.far()) { // Florida has a tour of its own
       for (let i = 0; i < FLORIDA.length; i++) {
-        const s = FLORIDA[count++ % FLORIDA.length]; if (s === 'wide') { if (byHand) continue; break; } if (s === 'sight' ? sight() : s === 'waits' && waits()) return; const x = inFlorida(s) && open(s) && choose(s); if (!x) continue;
+        const s = FLORIDA[count++ % FLORIDA.length]; if (s === 'wide') { if (byHand || only !== 'WDW') continue; break; } if (s === 'sight' ? sight() : s === 'waits' && waits()) return; const x = inFlorida(s) && open(s) && choose(s); if (!x) continue;
         seen = [...seen, x.id].slice(-6); return cut(() => { setWide(false); app.follow(x.id); });
       }
       return cut(() => overview());
@@ -180,7 +185,7 @@ export function createStream(app) { // see main.js for what it is given
   const api = {
     full: false, free: () => on && bot && !show && !waitingNews.length, on: () => on, hosted: () => on && bot, wide: () => on && wide, radioOk: () => on && bot && !waitingNews.length && (!show || show.kind === 'station' && show.cam), touring: () => on && ['station', 'sight', 'waits', 'active'].includes(show?.kind), only: () => (on ? only : 'both'), boxes: () => [card, $('.air-top'), ...(bot ? [app.botBox()] : [])],
     async start({ sound = true, full = true, wish, radio } = {}) {
-      if (on) return; if (wish) only = wish; only = app.far() && !paused ? 'WDW' : only === 'WDW' ? 'both' : only; paused = false; been = {}; rode.clear(); if (only === 'both' || only === 'WDW') app.loadMonorail(); if (only === 'both' || only === 'BUS') app.loadBuses(); if (only === 'both' || only === 'TAXI') app.loadCabs(); on = true; auto = true; count = 0; seen = []; wide = false; first = !app.live(); el.hidden = false; document.body.classList.add('stream'); app.layout(); wake(); awake(); setWide(false); show = null; known = {}; waitingNews = []; scenes.clear(); heard.clear(); downs.clear(); lastGame = now() - GAME + FIRST_GAME; facts = slot(now()); extra = 1;
+      if (on) return; if (wish) only = wish; only = app.far() && !paused ? 'WDW' : only === 'WDW' ? 'both' : only; paused = false; been = {}; rode.clear(); if (only === 'both' || only === 'WDW') app.loadMonorail(); if (only === 'both' || only === 'BUS') app.loadBuses(); if (only === 'both' || only === 'TAXI') app.loadCabs(); on = true; auto = true; count = 0; seen = []; wide = false; first = !app.live(); el.hidden = false; document.body.classList.add('stream'); app.layout(); wake(); awake(); setWide(false); show = null; known = {}; waitingNews = []; scenes.clear(); heard.clear(); downs.clear(); plan = null; lastGame = now() - GAME + FIRST_GAME; facts = slot(now()); extra = 1;
       const go = sound ? app.sound.set(true) : 0; if (full && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().then(() => (api.full = true)).catch(() => {});
       await go; if (!on) return; host(); if (bot && only !== 'PATH') app.host.greet(() => (on && only === 'WDW' ? [['dis-tour']] : on && only === 'both' ? [[open('WDW') || !app.ready('WDW') && app.monorailHours() ? 'tour-all' : 'tour-three']] : [])); try { if (bot && (radio ?? localStorage.getItem('pathwaze-radio') === 'on')) setTimeout(() => { if (on) { app.radio.start(); keys(); } }, 9000); } catch {} if (app.radio.on()) app.bot.headset(true); const t = app.tracked(); if (t && visible(t, now())) { since = now(); cut(() => app.follow(t.id)); } else if (app.live()) next(true); else { overview(); app.settle(); since = now() - WIDE + 6; } keys(); api.tick(); // a few seconds for the live times to arrive
     },
@@ -207,9 +212,10 @@ export function createStream(app) { // see main.js for what it is given
       if (!show && age > 4 && quiet()) { const x = called(); if (x) { scene1(x); return api.tick(); } }
       if (show?.kind === 'down') {
         const { x, from } = show; put(card, `<div class="air-news hot broke"><p class="air-kind"><i class="beacon"></i>Monorail down<span>Pretend</span></p><b>Monorail ${esc(x.own)}</b><p>${esc(app.phase(x, t))}.</p><p class="air-row" ${app.style(x.line)}><s></s><span>${esc(app.lineName(x.line))}</span></p><dl class="facts">${app.downInfo(x).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="air-about">Made up. Disney doesn’t say when a monorail breaks down.</p></div>`);
-        const more = t - from > 6 && quiet() && wrong(); if (more) { breakdown(more); return api.tick(); } if (t - from > (show.who === 'spare' ? 34 : 20) && quiet() && !(t < x.send && x.send - t < 45) || t - from > 150) resume(); return;
+        const more = t - from > 6 && quiet() && wrong(); if (more) { breakdown(more); return api.tick(); } if (t - from > (show.who === 'own' ? 20 : 34) && quiet() && !stepsOf(x).some(s => s[1](x) > t && s[1](x) - t < 45) || t - from > 150) resume(); return;
       }
       if (!show && age > 4 && quiet()) { const x = wrong(); if (x) { breakdown(x); return api.tick(); } }
+      if (here && age > 9 && quiet() && trick(tr)) return;
       if (show?.kind === 'news') {
         const { a, s, line, hot, from, info } = show, body = words(a), more = a.title && a.text && a.text !== a.title ? words({ text: a.text }) : '';
         put(card, `<div class="air-news${hot ? ' hot' : ''}"><p class="air-kind">${hot ? 'Breaking news' : 'New alert'}<span>${CALLED[s]}</span></p><b>${codes(body)}</b>${more ? `<p>${codes(more)}</p>` : ''}${line ? `<p class="air-row" ${app.style(line)}><s></s><span>${esc(app.lineName(line))}</span></p>` : ''}${info.length ? `<dl class="facts">${info.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}</div>`);
@@ -250,7 +256,7 @@ export function createStream(app) { // see main.js for what it is given
       } else if (only !== 'both' && only !== 'PATH') { const n = outOf(only).length, b = only === 'WDW' ? outOf('DIB').length : 0, y = only === 'WDW' ? outOf('SKY').length : 0; put(card, `<div class="air-all"><p class="air-stop"><small>Right now</small><b>${!app.ready(only) ? 'Loading' : `${n} ${only === 'WDW' ? 'monorail' : only === 'SUB' ? 'subway train' : only === 'NJT' ? 'NJ Transit train' : only === 'BUS' ? 'NJ Transit bus' : only === 'TAXI' ? 'example taxi' : 'Metro-North train'}${n === 1 ? '' : only === 'BUS' ? 'es' : 's'}${b ? `, ${b} bus${b === 1 ? '' : 'es'}` : ''}${y ? `, ${y} Skyliner cabins` : ''}`}</b></p>${only === 'WDW' ? `<p class="air-hint">Walt Disney World, Florida. Estimated: no live times exist${n || b ? '' : '. Trains run from about 8:30 am to 11 pm'}</p>` : ''}</div>${seen1(t)}`); }
       else put(card, `<div class="air-all"><p class="air-stop"><small>Right now</small><b>${out.length} PATH train${out.length === 1 ? '' : 's'}</b></p>${wait.slice(0, innerHeight > innerWidth ? 2 : 3).map(x => `<p class="air-row" ${app.style(x.line)}><s></s><span>${esc(app.name(app.seq(x)[0]))} to ${esc(app.dest(x))}</span><b>${Math.max(1, Math.round((x.dep[0] - t) / 60))} min</b></p>`).join('')}</div>${seen1(t)}`);
       if (first && live) { first = false; return next(true); }
-      if (!auto || app.sound.talking() || app.busy()) return;
+      if (!auto || app.sound.talking() || app.busy()) return; if (plan && t < plan.t1 + 4 && here && tr.no === plan.own) return; // it is about to stop
       if (GUESSING && age > 12 && (only === 'both' || only === 'PATH') && t - lastGame > GAME && play()) return;
       if (!here ? age > WIDE : age > LONGEST || (age > HOLD && !locate(tr, t).stopped && tr.arr[locate(tr, t).next] - t > 20) || !tr.then && t > tr.arr.at(-1) + 12) next();
     },

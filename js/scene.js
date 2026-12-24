@@ -5,6 +5,7 @@ import { createResort, SHOP } from './resort.js';
 import { createParks } from './parks.js';
 import { createHotels } from './hotels.js';
 import { createSkyway } from './gondola.js';
+import { createTractor, LONG as TRACTOR } from './tractor.js';
 import { createPeople } from './people.js';
 import { createFleet, material } from './njcars.js';
 import { createCrews } from './street.js';
@@ -226,10 +227,11 @@ export function createScene(canvas, net, city) {
     const xs = p.map(q => q.x), ys = p.map(q => q.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let all = 0, hit = 0; if (skyway?.covers(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (hotels.has(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (parks.clear(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true;
     for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const x = x0 + w * (i + .5) / 9, y = y0 + h * (j + .5) / 9; if (!inside([x, y], p)) continue; all++; if (parks.covers(b.at[0] + x / 2 - PLACE.x, b.at[1] + y / 2 - PLACE.y)) hit++; } return hit > all * .24;
   }, florida);
-  let parks = null, hotels = null, skyway = null, asleep = [], peeking = false;
+  let tractor = null, towing = null, towSpot = null, parks = null, hotels = null, skyway = null, asleep = [], peeking = false;
   async function addResort(R, { ground, streets }, buildings, tracks, stay, sky) {
     const own = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.street), 3, true), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; await rest();
     skyway = createSkyway(sky, { fog: FOG, uniforms: U, C, undelta, over, shadow }, PLACE); florida.add(skyway.group); // shown once the ground under it has loaded
+    tractor = createTractor({ fog: FOG, uniforms: U, C }); tractor.renderOrder = 8; florida.add(tractor);
     parks = await createParks({ fog: FOG, uniforms: U, C, tracks }, PLACE, rest); florida.add(parks.group); hotels = await createHotels({ fog: FOG, uniforms: U, C }, stay, PLACE, rest); florida.add(hotels.group); for (const b of buildings) land3(b); await rest();
     const made = createResort(R, { fog: FOG, uniforms: U, C, undelta }); florida.add(made.mesh); resort = { ...made, x: R.stations.w3.x, y: R.stations.w3.y - 1500, own };
   }
@@ -350,6 +352,7 @@ export function createScene(canvas, net, city) {
       const base = Math.max(75, view.dist * .032), k = q.t % 2 / 2; for (const m of [halo, glow]) m.position.set(q.x, q.h, q.z);
       glow.scale.setScalar(base); halo.scale.setScalar(base * (q.t ? 1 + k * .9 : 1)); halo.material.opacity = q.t ? 1 - k : 1;
     },
+    tow(w) { towing = w; }, tractor: () => towSpot, // the work tractor: what it is doing, and where it was last drawn
     park(l) { asleep = l; }, peek(v) { peeking = v; }, // the monorails in the shop, and whether its roof is off
     crews(l) { if (l.length) crews ||= createCrews({ over, material, street: berth }); crews?.set(l); }, crewAt: id => crews?.at(id),
     you(p) { you.visible = !!p; if (p) you.position.set(p.x, 0, -p.y); },
@@ -405,7 +408,7 @@ export function createScene(canvas, net, city) {
       }
       for (const t of trains) {
         if (eye && !t.shift) continue; // standing on a platform: only the trains of this station
-        const L = LINES[t.line]; if (FLORIDA.has(L.sys) !== there) continue; if (L.sys === 'SKY') { skyway?.draw(t, look, api.at(t.path, t.s), { slow: t.slow, still }); continue; } if (t.car) { nj?.draw(t, look); continue; }
+        const L = LINES[t.line]; if (FLORIDA.has(L.sys) !== there) continue; if (L.sys === 'SKY') { const q = api.at(t.path, t.s); skyway?.draw(t, look, q, { slow: t.slow, still, close: Math.hypot(q.x - view.x, -q.z - view.y) < 260 }); continue; } if (t.car) { nj?.draw(t, look); continue; }
         const { mn, sub, mono, own, wide, grow, cars, car: len, tall } = size(L, t, look), lift = t.id === t.follow ? 1.12 : 1, col = C(t.tint || L.colors[0]); t.len = len * cars;
         { // out of sight: skip the detail
           const q = api.at(t.path, t.s), d = Math.hypot(q.x - view.x, -q.z - view.y); if (d > view.dist * 1.2 + 400) { V.set(q.x, q.h, q.z).project(cam); if (Math.abs(V.x) > 1.3 || Math.abs(V.y) > 1.3 || V.z > 1) continue; }
@@ -429,6 +432,14 @@ export function createScene(canvas, net, city) {
         }
       }
       skyway?.end({ plain, night });
+      if (tractor) { // the work tractor: out on the beam, on the end of the train it pulls, or on its own beam in the shop
+        towSpot = null; const { len, tall, wide } = size(LINES.WDW_X, { cars: 6 }, look), k = len / 61.8, w = there && towing, t = w && trains.find(x => x.no === w.no && LINES[x.line].sys === 'WDW'), off = t ? t.len / 2 + (TRACTOR / 2 + .75) * k : 0; tractor.visible = false; tractor.material.uniforms.uNight.value = night;
+        if (w && (t || !w.hooked)) {
+          const path = w.hooked ? t.path : w.path, s = w.hooked ? t.s + w.end(path) * off : t && t.path === path ? Math.max(w.s, t.s + off) : w.s, q = api.at(path, s), a = api.at(path, s + 5), b = api.at(path, s - 5), out = /F:/.test(path) || !/S:/.test(path) && w.x.line === 'WDW_X'; // out: whether the way it left the shop is the way this path goes. It never turns round
+          tractor.visible = true; tractor.position.set(q.x, q.h, q.z); tractor.rotation.set(0, Math.atan2(-(a.z - b.z), a.x - b.x) + (out ? Math.PI : 0), Math.atan(q.slope) * (out ? -1 : 1), 'YXZ'); tractor.scale.set(k, tall / 3.7, wide / 2.7); towSpot = { ...q, path, s, hooked: w.hooked };
+          if (plain < 1 && np < MAX) { V.set(q.x, .1, q.z); S.set(TRACTOR * k * 1.06, 1, wide * 1.4); pool.setMatrixAt(np, M.compose(V, Q.setFromEuler(E.set(0, tractor.rotation.y, 0, 'YXZ')), S)); pk.setX(np++, 0); }
+        } else if (!w && there && view.dist < 3000) { tractor.visible = true; tractor.position.set(PLACE.x + SHOP.beams[10], 6.5, -(PLACE.y + SHOP.y1 - 10)); tractor.rotation.set(0, -Math.PI / 2, 0); tractor.scale.set(1, 1, 1); }
+      }
       nj?.end({ plain, night: carMat.uniforms.uNight.value, body: carMat.uniforms.uBody.value });
       if (there && asleep.length && Math.hypot(view.x - PLACE.x - SHOP.x, view.y - PLACE.y - SHOP.y1) < 2500 + view.dist && view.dist < 3000) for (const t of asleep) for (let c = 0; c < 6; c++) { // the monorails that sleep in the shop, life size
         const f = fleet[SHAPES[KINDS.MONO][c === 0 || c === 5 ? 1 : 0]], k = C(t.tint); if (f.n >= MAX) break; E.set(0, c === 5 ? -Math.PI / 2 : Math.PI / 2, 0, 'YXZ'); V.set(PLACE.x + SHOP.beams[t.beam], 6.5 - 3.7 * .27, -(PLACE.y + SHOP.y1 - 4 - 10.4 * (c + .5))); S.set(10.45, 3.7, 2.7);

@@ -5,8 +5,8 @@ import { parkHours } from './monorail.js';
 
 export const FAST = 4.9, EVERY = 10; // 11 miles an hour out on the cable, and seconds from one cabin to the next: a guess, since nobody says
 const PICK = .8; // how quickly a cabin speeds up as it leaves a station, metres a second every second
-// Eight plain colors. Which cabin has which is made up
-export const COLORS = [['Red', '#d8322f'], ['Yellow', '#f6c21c'], ['Blue', '#2f6fd0'], ['Orange', '#f07f23'], ['Green', '#3f9e4d'], ['Purple', '#7b4bb0'], ['Light blue', '#53b7dc'], ['Pink', '#e0679b']];
+// Eight colors, each with a picture of its own (cabinart.js). Which cabin has which is made up
+export const COLORS = [['Red', '#d8322f'], ['Yellow', '#f6c21c'], ['Blue', '#2c3fb0'], ['Orange', '#f07f23'], ['Green', '#3f9e4d'], ['Purple', '#7b4bb0'], ['Light blue', '#53b7dc'], ['Pink', '#e0679b']];
 const NAMES = { SK_H: 'SKH', SK_P: 'SKP', SK_E: 'SKE' };
 // Shut for its yearly checkup, first and last day. From news reports
 export const REST = [[20270124, 20270130]];

@@ -1,5 +1,5 @@
 // AI radio: computer-made voices for a dispatcher and the trains, on a channel for each railroad, with Hudson listening in.
-// Nothing here is made up and nothing is the railroads' own radio. A train only calls in from where the map has it, and trouble is only
+// Nothing is the railroads' own radio, and only one thing is made up: the monorail's pretend breakdowns, which are marked as pretend. A train only calls in from where the map has it, and trouble is only
 // reported when there is a service alert, or when more than one rider has seen something. Disney has no alerts to read, and its places are
 // estimates: its channels pass on the real ride waits instead.
 import { CALLS } from './calls.js';
@@ -10,6 +10,7 @@ import { LINES as SAID } from './lines.js';
 import { locate, LINES } from './trains.js';
 import { about, lineClosed } from './stream.js';
 import { HUBS } from './bus.js';
+import { PRETEND, WHY } from './breakdown.js';
 
 const AGAIN = 600, CLEAR = 240, MOST = 8; // seconds before something is reported again, and between all-clears; how many alerts are kept on the air
 const STOPPED = /(service|trains?)\b.{0,30}\bsuspend|suspend\w*\b.{0,30}\b(service|trains?)\b/i;
@@ -74,6 +75,20 @@ export function rideChanges(was, now, t) {
   } return out;
 }
 
+// The calls about a pretend breakdown, each with the time it belongs to. asked: when someone here asked for it
+export function downCalls(x, asked) {
+  const C = CHANNELS.WDW, of = n => 'dt-' + n.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `down${x.id}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [d ? C.d : C.v, k]), more: `Pretend: Monorail ${x.own} broke down`, info: [['Why', WHY[x.why][0]], ['Replacement', `Monorail ${x.spare}`], ['Help', 'The work tractor']], go: 'home', ...more });
+  return [
+    ...(asked ? [call('slow', asked, x.t1 - 6, [[0, [of(x.own), 'dt-slow']], [1, ['dc-watch']]], { more: `Pretend: Monorail ${x.own} is about to break down` })] : []),
+    call('stop', x.t1 + 2, x.t1 + 90, [[0, [of(x.own), 'dt-why-' + x.why]], [1, ['dc-wait']]], { hot: true, calm: false, say: ['mbsay-pretend', 'mbwhy-' + x.why] }),
+    call('tow', x.tow.ts - 4, x.tow.ts + 90, [[1, ['dc-tow']], [0, [x.tow.late ? 'dt-meet' : 'dt-tow']]], { say: ['mbsay-tractor'] }),
+    call('sent', x.send - 6, x.send + 90, [[1, ['dc-send']], [0, [of(x.spare), 'dt-out']]]),
+    x.tow.late ? call('limp', x.t2, x.t2 + 90, [[0, [of(x.own), 'dt-creep']], [1, ['dc-slow']]]) : call('hook', x.tow.hook, x.tow.hook + 90, [[0, ['dt-hook']], [1, ['dc-slow']]], { say: ['mbsay-hook'] }),
+    call('in', x.inArr + 3, x.inArr + 100, [[0, [of(x.spare), 'dt-in']], [1, ['dc-moving']]]),
+    call('shop', x.bDep - 4, x.bDep + 90, [[0, [of(x.own), 'dt-shop']], [1, ['dc-fix']]], { say: ['mbsay-pull'] }),
+  ].sort((a, b) => a.from - b.from);
+}
+
 // A train calling in from where it is right now, with the dispatcher's answer
 export function checkIn({ sys, trains, all, seq, name, not = [], t, pick = Math.random }) {
   const C = CHANNELS[sys], list = trains.map(x => {
@@ -93,7 +108,7 @@ export const wording = keys => keys.map(k => CALLS[k][0]).join(' ');
 export function createRadio(app, bot, sound) { // see main.js for what it is given
   let on = false, working = false, since = 0, next = 0, quiet = 0, clear = 0, turn = 0, used = [], first = 0; const told = new Map(), known = new Set(), { now } = app;
   const picks = {}, able = () => Object.keys(CHANNELS).filter(app.tuned), channel = () => { const k = picks[app.page()] ?? app.page(); return CHANNELS[k] ? k : 'all'; }; // each page starts on its own railroad's channel
-  const channels = () => { const k = app.streaming() ? 'all' : channel(); return able().filter(s => k === 'all' || k === s); }, news = s => CHANNELS[s].far ? parkNews({ sys: s, t: now(), ...app.parks() }) : reported({ sys: s, alerts: app.alerts(s), riders: app.riders(), stops: app.stops(s), t: now() });
+  const channels = () => { const k = app.streaming() ? 'all' : channel(); return able().filter(s => k === 'all' || k === s); }, news = s => CHANNELS[s].far ? [...(s === 'WDW' && !app.streaming() ? app.down() : []), ...parkNews({ sys: s, t: now(), ...app.parks() })] : reported({ sys: s, alerts: app.alerts(s), riders: app.riders(), stops: app.stops(s), t: now() });
   let page = null; const ready = () => { for (const s of channels()) sound.tuneIn(CHANNELS[s].t + '-copy'); }; // have the voices ready
   const secs = turns => turns.reduce((n, [, k]) => n + k.reduce((a, x) => a + CALLS[x][1] + .1, .6), 0);
   function note(c) { const t = now(); for (const [who, keys] of c.turns) api.log.push({ t, sys: c.sys, who, text: wording(keys), hot: !!c.say && !c.soft, train: c.train }); if (c.more) Object.assign(api.log.at(-c.turns.length), { more: c.more, info: c.info, go: c.go }); api.log = api.log.slice(-12); app.changed(); }
@@ -105,7 +120,7 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
     if (due && t >= first) {
       let extra = []; const fresh = !known.has(due.id), late = t - since > 60, react = fresh && (late || known.size < 3), room = app.room(); if (room < secs(due.turns) + (react ? 12 : 1)) return; working = true;
       try {
-        if (react && late && !due.soft) await bot.say('radio-wait'); if (turn !== mine) return; if (!await air(due)) return; told.set(due.id, now()); known.add(due.id); if (turn === mine) extra = app.aired?.(due, react) || []; first = now() + 5;
+        if (react && late && !due.soft && !due.calm) await bot.say('radio-wait'); if (turn !== mine) return; if (!await air(due)) return; told.set(due.id, now()); known.add(due.id); if (turn === mine) extra = app.aired?.(due, react) || []; first = now() + 5;
         if (react && turn === mine) { bot.mood(due.hot); for (const [i, k] of due.say.entries()) if (SAID[k] && !(await bot.say(k, SAID[due.say[i + 1]] ? null : due.say[i + 1]) && turn === mine)) break; for (const [k, n] of extra) if (turn !== mine || !(await bot.say(k, n))) break; if (turn === mine) bot.mood(false); }
       } finally { working = false; next = Math.max(next, now() + 6); }
       return;
@@ -124,6 +139,7 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
     log: [], on: () => on, channel, items: () => channels().flatMap(news), reached: () => channels().every(s => app.alerts(s)),
     tune(k) { picks[app.page()] = k; turn++; used = []; if (on) { bot.quiet(); next = now() + 1; } ready(); },
     told: id => told.has(id), // has it been on the air?
+    async call(c) { working = true; try { return await air(c); } finally { working = false; next = Math.max(next, now() + 6); } }, // one call, even while the radio is off
     skip(id) { known.add(id); told.set(id, now()); }, // Hudson has just told everyone about it himself
     async start() { if (on) return; on = true; working = false; turn++; const t = now(); since = t; next = t + 3; clear = t - CLEAR + 25; first = t + 2; quiet = t; told.clear(); known.clear(); used = []; bot.show(); bot.headset(true); ready(); const mine = turn; working = true; try { for (let i = 0; bot.busy() && turn === mine && i < 50; i++) await new Promise(r => setTimeout(r, 200)); if (turn === mine && !bot.busy()) await bot.say(channels().every(s => CHANNELS[s].far) ? 'radio-fla' : channels().includes('BUS') && channels().length === 1 ? 'radio-list' : 'radio-on'); } finally { if (turn === mine) working = false; } }, // after what he was saying
     stop() { if (!on) return; on = false; turn++; working = false; bot.quiet(); bot.mood(false); bot.headset(false); app.changed(); },

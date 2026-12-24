@@ -282,7 +282,7 @@ article{padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-
 :is(.mono,.spotcard) .wear button{display:inline-flex;align-items:center;gap:7px}:is(.mono,.spotcard) .wear i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 30%,transparent)}:is(.mono,.spotcard) .wear small{opacity:.75}.mono .wear button:disabled{opacity:.5;cursor:default}
 
 /* AI radio */
-.airwaves h2 em,.down h2 em{margin-left:9px;padding:3px 9px;border-radius:99px;background:var(--soft);color:var(--dim);font:600 13px/1.3 Inter,system-ui,sans-serif;letter-spacing:0;vertical-align:4px}.down .row{grid-template-columns:22px minmax(0,1fr)}.down .row small{display:block}
+.airwaves h2 em,.down h2 em{margin-left:9px;padding:3px 9px;border-radius:99px;background:var(--soft);color:var(--dim);font:600 13px/1.3 Inter,system-ui,sans-serif;letter-spacing:0;vertical-align:4px}.down .row{grid-template-columns:22px minmax(0,1fr)}.down .row small{display:block}.tapdown span{display:block}
 .airwaves .state{margin:14px 0 4px;font-weight:600}.airwaves .state.hot{color:var(--red)}
 .call{padding:10px 0;border-top:1px solid var(--line)}.call p{margin:2px 0 0;font-weight:600}.call small{color:var(--dim)}.call .more{font-weight:400}.call.hot small{color:var(--red);font-weight:600}
 #bot p small{display:block;margin-bottom:3px;font-size:.78em;font-weight:600;color:#ffb35c}#bot p small:empty{display:none}#bot p.radio{box-shadow:inset 0 0 0 2px #ffb35c}
@@ -348,7 +348,7 @@ html:has(.livepage){overflow:auto}.livepage{display:block;height:auto;overflow:v
 .act-it .link{margin:8px 0 0;padding:0}.act-now .note{margin-top:12px}
 #labels .flag{display:flex;align-items:center;gap:7px;height:30px;padding:0 11px 0 9px;border:2px solid #fff;border-radius:15px;background:#1d4fc4;color:#fff;font:700 14px/1 Inter,sans-serif;text-shadow:none;white-space:nowrap;box-shadow:0 2px 8px #0007}#labels .flag.fire{background:#c4201a}
 .flag i,.beacon{display:inline-block;width:10px;height:10px;border-radius:5px;background:#fff;animation:beacon 1.4s ease-in-out infinite}.beacon{width:.55em;height:.55em;margin-right:.45em}
-#labels .flag.broke{background:#a34700}.down .row .stripe{flex:none;margin-right:2px}.down .facts div{grid-template-columns:6.4em 1fr}.down .act+.act{margin-top:8px}
+#labels .flag.broke{background:#a34700}#labels .flag.tow{background:#b3141b}.down .row .stripe{flex:none;margin-right:2px}.down .facts div{grid-template-columns:6.4em 1fr}.down .act+.act{margin-top:8px}
 @keyframes beacon{50%{opacity:.25;transform:scale(.7)}}@media(prefers-reduced-motion:reduce){.flag i,.beacon{animation:none}}
 .air-news.hot.police{background:#173f9e}.air-news.hot.broke{background:#8f3f00}.air-news.broke .facts div{grid-template-columns:7em 1fr}
 .air-news .air-about{margin-top:.7em!important;font-size:.85em!important;opacity:.85}

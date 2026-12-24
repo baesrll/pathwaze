@@ -1546,4 +1546,7 @@ export const LINES = {
   "mbstop-mint": ["Uh oh! Monorail Mint just broke down. It’s stopped on the beam, between two stations.", 4.74],
   "mbstop-navy": ["Uh oh! Monorail Navy just broke down. It’s stopped on the beam, between two stations.", 4.96],
   "mbstop-sky": ["Uh oh! Monorail Sky just broke down. It’s stopped on the beam, between two stations.", 4.83],
+  "mbsay-hook": ["The tractor is hooked up! It’s pulling the monorail to the Magic Kingdom, so everybody can get off.", 5.17],
+  "mbsay-pull": ["It’s empty now, so the tractor is taking it to the shop to get fixed.", 3.5],
+  "mbsay-tractor": ["See the red tractor? It’s on its way to get the monorail that broke down.", 3.81],
 };

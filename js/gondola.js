@@ -1,8 +1,10 @@
 // The Skyliner in 3D: its cables, towers and stations where the map has them, and the cabins that hang below. Heights, station walls and roofs are
-// simplified, from public descriptions. The cabins come in plain colors, with no Disney artwork, characters or logos.
+// simplified, from public descriptions. The cabins follow a photo of a real one, with pictures of our own (cabinart.js): no Disney artwork, characters or logos.
 import * as THREE from '../vendor/three.module.min.js';
 import { shaper, solidMaterial } from './parks.js';
 import { GLOSS } from './cars.js';
+import { cabinArt } from './cabinart.js';
+import { COLORS } from './skyliner.js';
 
 const NEAR = 6000, MAX = 400; // metres away from which it is drawn, and the most cabins at once
 const HANG = 4.7, TALL = 2.25, LONG = 2.15, WIDE = 2; // a cabin: how far its floor is below the cable, and its size
@@ -12,18 +14,45 @@ const LOOKS = [
   { wall: '#f0e4cc', trim: '#a87f45', roof: '#b0654a', pitch: .62 }, { wall: '#e6eee8', trim: '#2f7566', roof: '#6fae9f', pitch: .7 }, { wall: '#dfe3e6', trim: '#7d8890', roof: '#aeb8bf', pitch: .4, up: 3.2 },
 ];
 
-function cabinShape() { // hanging from the cable at 0, facing +x
-  const pos = [], nor = [], tone = [], kind = [], ix = [], N = 32, PAINT = 0, GLASS = 1, DARK = 2, METAL = 3; // kind: which stuff it is made of
-  const ring = (h, k) => Array.from({ length: N }, (_, i) => { const a = (i + .5) / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), p = 2 / 5.5; return [Math.sign(c) * Math.abs(c) ** p * LONG / 2 * k, -HANG + h * TALL, Math.sign(s) * Math.abs(s) ** p * WIDE / 2 * k]; });
-  const face = (l, t) => { const u = [0, 1, 2].map(i => l[1][i] - l[0][i]), v = [0, 1, 2].map(i => l[2][i] - l[0][i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], L = Math.hypot(...n) || 1, a = pos.length / 3; for (const p of l) { pos.push(...p); nor.push(n[0] / L, n[1] / L, n[2] / L); kind.push(t); } for (let i = 2; i < l.length; i++) ix.push(a, a + i - 1, a + i); };
-  const LEVEL = [[0, .8], [.06, .9], [.2, .965], [.36, .995], [.4, 1], [.62, .99], [.84, .94], [.89, .92], [.96, .84], [1, .66]].map(([h, k]) => ring(h, k)), post = (a, b) => { const x = Math.abs(a[0] + b[0]) / LONG, z = Math.abs(a[2] + b[2]) / WIDE; return x > .77 && z > .77; }; // paint at the corners, glass between them
-  for (let j = 1; j < LEVEL.length; j++) for (let i = 0; i < N; i++) { const a = LEVEL[j - 1], b = LEVEL[j], k = (i + 1) % N; face([a[k], a[i], b[i], b[k]], j === 1 ? DARK : (j >= 5 && j <= 6) || j === 4 ? (post(b[i], b[k]) ? PAINT : GLASS) : PAINT); }
-  face(LEVEL[0].slice(), DARK); face(LEVEL.at(-1).slice().reverse(), PAINT);
-  const box = (x0, x1, y0, y1, z0, z1, t) => { const p = (x, y, z) => [x ? x1 : x0, y ? y1 : y0, z ? z1 : z0]; for (const q of [[p(1, 0, 1), p(1, 0, 0), p(1, 1, 0), p(1, 1, 1)], [p(0, 0, 0), p(0, 0, 1), p(0, 1, 1), p(0, 1, 0)], [p(0, 1, 0), p(0, 1, 1), p(1, 1, 1), p(1, 1, 0)], [p(0, 0, 1), p(0, 0, 0), p(1, 0, 0), p(1, 0, 1)], [p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)], [p(1, 0, 0), p(0, 0, 0), p(0, 1, 0), p(1, 1, 0)]]) face(q, t); };
-  const top = -HANG + TALL; // the arm up to the cable, bent so that it clears the towers, and the grip that holds on
-  box(-.55, .55, top - .03, top + .12, -.4, .4, METAL); box(-.1, .1, top + .1, top + .5, -.1, .1, METAL); for (let i = 0; i < 8; i++) { const f = i / 8, z = q => .42 * Math.sin(q * Math.PI), y = q => top + .45 + (-.1 - top - .45) * q; box(-.09, .09, y(f), y(f + 1 / 8) + .03, z(f + 1 / 16) - .09, z(f + 1 / 16) + .09, METAL); }
-  box(-.34, .34, -.16, .1, -.13, .13, DARK); for (const s of [-1, 1]) { box(-.62, .62, -HANG + .14, -HANG + .2, s * 1.0 - .04, s * 1.0 + .04, DARK); box(-.012, .012, -HANG + .3, -HANG + 1.95, s * .985 - .02, s * .985 + .02, DARK); } // where the doors meet
-  const g = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', pos, 3], ['normal', nor, 3], ['aKind', kind, 1]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); g.setIndex(ix); return g;
+// A cabin, hanging from the cable at 0 and facing +x: four rounded corner posts with panels set in between them. Fine is for close by, the other for all the rest
+const PAINT = 0, DARK = 1, METAL = 2, RIBS = 3, ART = 4; // what a part is made of
+const GIRTH = [[0, .64], [.05, .72], [.13, .81], [.22, .885], [.34, .965], [.45, 1], [.58, .99], [.72, .95], [.85, .885], [.93, .83], [1, .745]]; // how wide it is at each height
+const girth = h => { let i = 1; while (i < GIRTH.length - 1 && GIRTH[i][0] < h) i++; const [a, k] = GIRTH[i - 1], [b, l] = GIRTH[i]; return k + (l - k) * (h - a) / (b - a); };
+function cabinShape(fine) {
+  const pos = [], nor = [], stuff = [], ix = [], X = LONG / 2, Z = WIDE / 2, R = .2, floor = -HANG, top = floor + TALL;
+  const vert = (p, n, k, u = .5, v = .5) => { const L = Math.hypot(...n) || 1; pos.push(...p); nor.push(n[0] / L, n[1] / L, n[2] / L); stuff.push(k, u, v); return pos.length / 3 - 1; };
+  const sheet = (rows, cols, at) => { const o = pos.length / 3; for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) vert(...at(j, i)); for (let j = 1; j < rows; j++) for (let i = 1; i < cols; i++) { const c = o + j * cols + i, d = c - cols; ix.push(d - 1, d, c, d - 1, c, c - 1); } };
+  const flat = (l, k, uv) => { const [a, b, c] = l, u = b.map((q, i) => q - a[i]), w = c.map((q, i) => q - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], o = l.map((p, i) => vert(p, n, k, ...(uv?.[i] || []))); for (let i = 2; i < o.length; i++) ix.push(o[0], o[i - 1], o[i]); };
+  const box = (x0, x1, y0, y1, z0, z1, k) => { const p = (x, y, z) => [x ? x1 : x0, y ? y1 : y0, z ? z1 : z0]; for (const q of [[p(1, 0, 1), p(1, 0, 0), p(1, 1, 0), p(1, 1, 1)], [p(0, 0, 0), p(0, 0, 1), p(0, 1, 1), p(0, 1, 0)], [p(0, 1, 0), p(0, 1, 1), p(1, 1, 1), p(1, 1, 0)], [p(0, 0, 1), p(0, 0, 0), p(1, 0, 0), p(1, 0, 1)], [p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)], [p(1, 0, 0), p(0, 0, 0), p(0, 1, 0), p(1, 1, 0)]]) flat(q, k); };
+  const tube = (l, r, k, N = fine ? 8 : 4) => sheet(l.length, N + 1, (j, i) => { // a round bar along some points
+    const a = l[Math.max(0, j - 1)], b = l[Math.min(l.length - 1, j + 1)], d = b.map((q, m) => q - a[m]), L = Math.hypot(...d), t = d.map(q => q / L), s = Math.abs(t[0]) > .8 ? [0, 0, 1] : [1, 0, 0], u = [t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0]], U = Math.hypot(...u), e = u.map(q => q / U), f = [t[1] * e[2] - t[2] * e[1], t[2] * e[0] - t[0] * e[2], t[0] * e[1] - t[1] * e[0]], g = i / N * Math.PI * 2, n = e.map((q, m) => q * Math.cos(g) + f[m] * Math.sin(g)), w = Array.isArray(r) ? r[j] : r; return [l[j].map((q, m) => q + n[m] * w), n, k]; });
+  const slope = h => (girth(Math.min(1, h + .02)) - girth(Math.max(0, h - .02))) / (Math.min(1, h + .02) - Math.max(0, h - .02)) / TALL, rows = l => (fine ? l : [l[0], l.at(-1)]);
+  const corner = (q, h, a, out) => { const k = girth(h), sx = q === 0 || q === 3 ? 1 : -1, sz = q < 2 ? 1 : -1, c = Math.cos(a), s = Math.sin(a), r = R * k; return [[sx * (X * k - r + c * (r + out)), floor + h * TALL, sz * (Z * k - r + s * (r + out))], [sx * c, -slope(h) * X, sz * s]]; };
+  const LEV = fine ? [0, .03, .08, .13, .22, .32, .42, .52, .62, .72, .85, .93, 1] : [0, .13, .32, .45, .72, 1], ARC = fine ? 5 : 2;
+  for (let q = 0; q < 4; q++) { // the posts, with an edge down to the panels on either side, and a black bumper around each
+    sheet(LEV.length, ARC + 3, (j, i) => { const edge = i === 0 || i === ARC + 2, a = Math.max(0, Math.min(1, (i - 1) / ARC)) * Math.PI / 2, [p, n] = corner(q, LEV[j], a, edge ? -.05 : .012); return [p, n, PAINT]; });
+    const B = fine ? [[.27, 0], [.3, .05], [.4, .065], [.5, .065], [.57, .05], [.6, 0]] : [[.27, .03], [.32, .06], [.45, .07], [.58, .06], [.61, .03]]; sheet(B.length, ARC + 1, (j, i) => { const [p, n] = corner(q, B[j][0], (i / ARC * 1.16 - .08) * Math.PI / 2, i % ARC ? B[j][1] : B[j][1] * .4); return [p, n, DARK]; });
+  }
+  const spot = (f, u, h, out) => { const k = girth(h), end = f % 2 === 0, s = f < 2 ? 1 : -1, r = R * k, w = (end ? Z : X) * k - r, d = (end ? X : Z) * k + out + (1 - (u * 2 - 1) ** 2) * .035, a = (u * 2 - 1) * w; return end ? [s * d, floor + h * TALL, -s * a] : [s * a, floor + h * TALL, s * d]; }; // a place on one of the faces: 0 front, 1 right, 2 back, 3 left. u runs from left to right, seen from outside
+  for (let f = 0; f < 4; f++) {
+    const s = f < 2 ? 1 : -1, end = f % 2 === 0, C = fine ? 7 : 2, wall = (l, k) => sheet(l.length, C, (j, i) => { const u = i / (C - 1), t = (u * 2 - 1) * .09 * s; return [spot(f, u, l[j], k === DARK ? -.13 : -.03), end ? [s, -slope(l[j]) * X, -t] : [t, -slope(l[j]) * X, s], k, u, (l[j] - .13) / .72]; });
+    wall(rows([0, .13]), RIBS); wall(fine ? [.13, .22, .32, .42, .52, .62, .72, .85] : [.13, .45, .85], ART); wall([.85, .965], fine ? DARK : PAINT); wall([.965, 1], PAINT);
+    if (!fine) continue;
+    flat([spot(f, 0, .85, -.03), spot(f, 1, .85, -.03), spot(f, 1, .85, -.14), spot(f, 0, .85, -.14)], PAINT);
+    for (const [a, b] of end ? [[.985, .905]] : [[.985, .925], [.918, .858]]) { const l = [spot(f, .01, a, -.01), spot(f, .99, a, -.01), spot(f, .99, b, .14), spot(f, .01, b, .14)]; flat(l, end ? METAL : ART, [[.03, .97], [.97, .97], [.97, .82], [.03, .82]]); for (const [i, j] of [[0, 3], [1, 2]]) flat([l[i], l[j], spot(f, i ? .99 : .01, b + .02, -.02)], DARK); } // the vents: one steel flap at the ends, two with the picture's colors on the sides
+    if (end) for (const u of [.12, .88]) for (const h of [.79, .2]) { const [x, y, z] = spot(f, u, h, 0); box(x - .02, x + .02, y - .035, y + .035, z - .05, z + .05, DARK); } // the window's catches
+    else { const l = [.14, .22, .32, .42, .52, .62, .72, .85].map(h => spot(f, .5, h, -.026)); sheet(8, 2, (j, i) => [[l[j][0] + (i ? .012 : -.012), l[j][1], l[j][2] + s * .004], [0, 0, s], DARK]); } // where the doors meet
+    if (end) { const x = s * (X * girth(0) + .13), y = floor + .03, z = Z * .6; tube([[x - s * .22, y + .03, -z - .1], [x - s * .05, y, -z - .07], [x, y, -z + .08], [x, y, z - .08], [x - s * .05, y, z + .07], [x - s * .22, y + .03, z + .1]], .026, METAL); } // the bar along the bottom
+  }
+  const lid = h => { const l = []; for (let q = 0; q < 4; q++) for (let i = 0; i <= ARC; i++) l.push(corner(q, h, (q % 2 ? 1 - i / ARC : i / ARC) * Math.PI / 2, .012)[0]); return l; }; flat(lid(1).reverse(), PAINT); flat(lid(0), DARK);
+  // on the roof: two arched beams with a stop at each end, one along the middle, and the arm that bends out of the towers' way up to the grip
+  if (fine) {
+    for (const s of [-1, 1]) { const A = 8, x = s * .5, arch = z => top + .1 + .1 * (1 - (z / .84) ** 2); for (const e of [-1, 1]) sheet(A + 1, 2, (j, i) => { const z = (j / A * 2 - 1) * .84; return [[x + e * .055, i ? arch(z) : top + .015, z], [e, 0, 0], METAL]; }); sheet(A + 1, 2, (j, i) => { const z = (j / A * 2 - 1) * .84; return [[x + (i ? .055 : -.055), arch(z), z], [0, 1, z * .3], METAL]; }); for (const e of [-1, 1]) tube([[x, top - .01, e * .78], [x, top + .15, e * .78], [x, top + .2, e * .78], [x, top + .21, e * .78]], [.06, .06, .045, .001], DARK); }
+    box(-.52, .52, top + .08, top + .19, -.09, .09, METAL); box(-.17, .17, top + .16, top + .34, -.15, .15, METAL); tube([[-.21, top + .33, 0], [.21, top + .33, 0]], .1, METAL);
+  } else box(-.5, .5, top, top + .16, -.5, .5, METAL);
+  const M = fine ? 14 : 4, y0 = top + (fine ? .33 : .1), arm = Array.from({ length: M + 1 }, (_, i) => { const f = i / M; return [0, y0 + (-.08 - y0) * f, .46 * Math.sin(Math.min(1, f * 1.25) ** .8 * Math.PI * .5) * (f < .8 ? 1 : Math.cos((f - .8) / .2 * Math.PI / 2) ** .8)]; }); tube(arm, arm.map((_, i) => .105 - .035 * i / M), METAL);
+  box(-.34, .34, -.16, .1, -.12, .12, DARK); if (fine) { box(-.44, .44, -.04, .05, -.075, .075, METAL); tube([[-.3, -.2, .1], [.3, -.2, .1]], .05, METAL); }
+  const g = new THREE.BufferGeometry(); for (const [n, a] of [['position', pos], ['normal', nor], ['aStuff', stuff]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3)); g.setIndex(ix); return g;
 }
 
 export function createSkyway(net, { fog, uniforms, C, undelta, over, shadow }, { x: OX, y: OY }) {
@@ -66,26 +95,30 @@ export function createSkyway(net, { fog, uniforms, C, undelta, over, shadow }, {
   const body = new THREE.Mesh(S.done(), mat), roofs = new THREE.Mesh(T.done(), glass); roofs.renderOrder = 9; for (const m of [body, roofs]) m.frustumCulled = false; group.add(body, wires, roofs); group.position.set(OX + O[0], 0, -(OY + O[1]));
 
   /* the cabins */
-  const shape = cabinShape(), tint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); shape.setAttribute('aTint', tint);
-  const paint = new THREE.ShaderMaterial({ uniforms: { uNight: { value: 0 }, uPlain: { value: 0 } }, side: THREE.DoubleSide,
-    vertexShader: `attribute float aKind; attribute vec4 aTint; varying vec3 vN,vV,vP; varying vec4 vT; varying float vK; void main(){ vP=position; vK=aKind; vT=aTint; vec4 p=instanceMatrix*vec4(position,1.); vV=cameraPosition-p.xyz; vN=normalize(mat3(instanceMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*p; }`,
-    fragmentShader: `uniform float uNight,uPlain; varying vec3 vN,vV,vP; varying vec4 vT; varying float vK; ${GLOSS}
-      void main(){ vec3 n=normalize(vN), c=vK<.5?vT.rgb:vK<1.5?vec3(.055,.085,.12):vK<2.5?vec3(.03,.035,.04):vec3(.56,.6,.63); float self=0.;
-        if(vK>.5&&vK<1.5){ float up=clamp((vP.y+${(HANG - TALL * .4).toFixed(2)})/1.1,0.,1.); c=mix(c,vec3(.30,.42,.52),up*.55); if(vP.y<-${(HANG - TALL * .52).toFixed(2)}) c=mix(c,vT.rgb*.5,.3); self=uNight*.5; c=mix(c,vec3(1.,.84,.55),self); }
-        float sun=max(0.,dot(n,normalize(vec3(-.5,1.,.6)))), shade=mix(.62+.46*sun,.46+.36*sun,uNight); vec3 near=gloss(mix(c*shade,c,self),c,n,vV,uNight,self);
-        gl_FragColor=vec4(mix(near,vT.rgb*(vK>2.5?1.:.82+.3*max(0.,n.y)),uPlain),1.); }` });
-  const cars = new THREE.InstancedMesh(shape, paint, MAX); cars.frustumCulled = false; cars.renderOrder = 8; over.add(cars); let n = 0; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), F = new THREE.Quaternion(), V = new THREE.Vector3(), Z = new THREE.Vector3(), E = new THREE.Euler();
+  const looks = new Map(COLORS.map(([, c], i) => [c, i]));
+  const paint = new THREE.ShaderMaterial({ uniforms: { uNight: { value: 0 }, uPlain: { value: 0 }, uArt: { value: cabinArt(COLORS) } }, side: THREE.DoubleSide,
+    vertexShader: `attribute vec3 aStuff; attribute vec4 aTint; varying vec3 vN,vV,vP,vS; varying vec4 vT; void main(){ vP=position; vS=aStuff; vT=aTint; vec4 p=instanceMatrix*vec4(position,1.); vV=cameraPosition-p.xyz; vN=normalize(mat3(instanceMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*p; }`,
+    fragmentShader: `uniform float uNight,uPlain; uniform sampler2D uArt; varying vec3 vN,vV,vP,vS; varying vec4 vT; ${GLOSS}
+      void main(){ vec3 n=normalize(vN); float k=floor(vS.x+.5), t=floor(vT.w+.5), self=0.; vec2 q=clamp(vS.yz,.006,.994);
+        vec3 art=texture2D(uArt,vec2((mod(t,4.)+q.x)/4.,(1.-floor(t/4.)+q.y)/2.)).rgb, c=vT.rgb*.9;
+        if(k==1.){ c=vec3(.035,.04,.05); } else if(k==2.) c=vec3(.60,.63,.66);
+        else if(k==3.){ float y=(vP.y+${HANG.toFixed(2)})/.052, w=fwidth(y); c=mix(vT.rgb*.62,vT.rgb*.3,mix(smoothstep(.55,.75,fract(y))-smoothstep(.9,1.,fract(y)),.3,smoothstep(.25,.8,w))); }
+        else if(k==4.){ float up=smoothstep(.27,.33,vS.z); self=uNight*.42*up; c=mix(art,art*.75+vec3(.30,.22,.10),uNight*up); } // the picture is on the glass, so at night the light inside shines through
+        float sun=max(0.,dot(n,normalize(vec3(-.5,1.,.6)))), shade=mix(.66+.42*sun,.46+.36*sun,uNight); vec3 near=gloss(mix(c*shade,c,self),max(c,vec3(k==4.?.3:0.)),n,vV,uNight,self);
+        gl_FragColor=vec4(mix(near,vT.rgb*(k==2.?1.:.82+.3*max(0.,n.y)),uPlain),1.); }` });
+  const sets = [true, false].map(fine => { const shape = cabinShape(fine), tint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), cars = new THREE.InstancedMesh(shape, paint, MAX); shape.setAttribute('aTint', tint); cars.frustumCulled = false; cars.renderOrder = 8; over.add(cars); return { cars, tint, n: 0 }; });
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), F = new THREE.Quaternion(), V = new THREE.Vector3(), Z = new THREE.Vector3(), E = new THREE.Euler();
   // how many times its real size a cabin is drawn: life size close up, bigger from far off so that it can be seen and tapped
   const big = look => Math.max(1, Math.min(13, look.w * .62 / WIDE));
   return {
     group, big, covers: (x, y) => mids.some(m => Math.hypot(m[0] - x, m[1] - y) < 4), towers: N.length / 5,
-    begin() { n = 0; }, middle: (h, k = 1) => Math.max(h - HANG * k + TALL * k / 2, TALL * k * .6), // the height of a cabin's middle
-    draw(t, look, q, { slow, still }) {
-      const k = big(look), mine = t.follow === t.id; t.len = LONG * k * 1.3; if (n >= MAX || slow && k > 2 && !mine) return; // from far off, cabins in a station would cover each other
+    begin() { for (const o of sets) o.n = 0; }, middle: (h, k = 1) => Math.max(h - HANG * k + TALL * k / 2, TALL * k * .6), // the height of a cabin's middle
+    draw(t, look, q, { slow, still, close }) {
+      const k = big(look), mine = t.follow === t.id, o = sets[mine || close && k < 1.6 ? 0 : 1]; t.len = LONG * k * 1.3; if (o.n >= MAX || slow && k > 2 && !mine) return; // from far off, cabins in a station would cover each other
       E.set(still ? 0 : Math.sin(look.time * 1.1 + t.nth * 1.7) * (slow ? .006 : .02), Math.atan2(q.hy, q.hx), 0, 'YXZ'); Q.setFromEuler(E); const h = Math.max(q.h, HANG * k + .2 * k), s = k * (mine && k > 1.5 ? 1.25 : 1), c = C(t.tint);
-      cars.setMatrixAt(n, M.compose(V.set(q.x, h, q.z), Q, Z.setScalar(s))); tint.setXYZW(n++, c.r, c.g, c.b, 1); if (k < 1.6) shadow({ x: q.x, h: slow ? .5 : .15, z: q.z }, 0, F.setFromAxisAngle(V.set(0, 1, 0), E.y), LONG, WIDE * .7);
+      o.cars.setMatrixAt(o.n, M.compose(V.set(q.x, h, q.z), Q, Z.setScalar(s))); o.tint.setXYZW(o.n++, c.r, c.g, c.b, looks.get(t.tint) || 0); if (k < 1.6) shadow({ x: q.x, h: slow ? .5 : .15, z: q.z }, 0, F.setFromAxisAngle(V.set(0, 1, 0), E.y), LONG, WIDE * .7);
     },
-    end({ night, plain }) { cars.count = n; cars.visible = n > 0; paint.uniforms.uNight.value = night; paint.uniforms.uPlain.value = plain * .85; if (n) for (const b of [cars.instanceMatrix, tint]) { b.clearUpdateRanges(); b.addUpdateRange(0, n * b.itemSize); b.needsUpdate = true; } },
+    end({ night, plain }) { for (const { cars, tint, n } of sets) { cars.count = n; cars.visible = n > 0; if (n) for (const b of [cars.instanceMatrix, tint]) { b.clearUpdateRanges(); b.addUpdateRange(0, n * b.itemSize); b.needsUpdate = true; } } paint.uniforms.uNight.value = night; paint.uniforms.uPlain.value = plain * .85; },
     frame({ dist, night, wide, riding }) { group.visible = dist < NEAR && wide; wires.material.opacity = dist < 1500 ? .9 : .5; mat.uniforms.uNight.value = glass.uniforms.uNight.value = night; const a = glass.uniforms.uA; a.value += ((riding ? .16 : 1) - a.value) * .1; glass.depthWrite = !riding; },
   };
 }

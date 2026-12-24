@@ -63,11 +63,11 @@ export function monorail(net) {
         if (c.spare) { was = null; link(add(l, x.u, 's' + c.no, info[(l === 'WDW_X' ? 'WXF' : 'WRF') + ':NY'], c.v, [c.v, c.inArr], [c.send, c.inArr], c.who.i, { empty: true })); c.id = was.id; continue; }
         const p0 = c.from, part = c.part !== undefined, r = part ? info['WRM:NY'] : c.r.p, m = c.stops, b = c.broke, halts = {}; let arr = x.arr.slice(p0, p0 + m), dep = x.dep.slice(p0, p0 + m); for (let i = 0; i < m - 1; i++) if (x.halt[p0 + i]) halts[i] = x.halt[p0 + i];
         if (b) { const i = b.p - p0; arr = [...x.arr.slice(p0, b.p + 1), ...b.late.arr]; dep = [...x.dep.slice(p0, b.p + 1), ...b.late.dep, b.bDep]; for (const k in halts) if (k > i) delete halts[k]; const tr = add(l, x.u, c.k, b.whole ? info['WRB:NY'] : r, x.arr[p0], arr, dep, c.who.i, { halts }); link(tr); c.id = tr.id; link(add(l, x.u, c.k, info[(l === 'WDW_X' ? 'WXS' : 'WRS') + ':NY'], b.bArr, [b.bArr, b.bEnd], [b.bDep, b.bEnd], c.who.i, { empty: true, tail: 'z' })); was.end = b.bEnd + 20; was = null; continue; }
-        if (arr.length < m) continue; if (dep[m - 1] === undefined) dep[m - 1] = arr[m - 1] + STAY[l]; link(add(l, x.u, c.k, r, arr[0], arr, dep, c.who.i, { halts: Object.keys(halts).length ? halts : null, tail: part ? 'm' : '' }));
+        if (arr.length < m) continue; if (dep[m - 1] === undefined) dep[m - 1] = arr[m - 1] + STAY[l]; link(add(l, x.u, c.k, r, arr[0], arr, dep, c.who.i, { halts: Object.keys(halts).length ? halts : null, tail: part ? 'm' : '' })); c.id = was.id;
       }
     }
     { const l = 'WDW_E', { runs, secs } = laps[l]; for (let u = 0; u < OUT[l]; u++) { const first = t0 + HOURS[l][0] * 3600 + u * secs / OUT[l], shut = t0 + HOURS[l][1] * 3600; let was = null; for (let k = 0; first + k * secs < shut; k++) for (const r of runs) { const v = first + k * secs + r.v, tr = add(l, u, k, r.p, v, r.arr.map(s => v + s), r.dep.map(s => v + s), nine[6 + u]); if (was) { was.then = tr.id; was.end = v; } was = tr; } } }
-    const day = { out, news: news.map(x => ({ line: x.line, why: x.why, own: ALL[x.own.i][0], spare: ALL[x.spare.i][0], from: seqs[x.line === 'WDW_X' ? 'WX:NY' : 'WR:NY'][x.leg], to: seqs[x.line === 'WDW_X' ? 'WX:NY' : 'WR:NY'][x.leg + 1], t1: x.t1, send: x.send, inArr: x.inArr, inDep: x.inDep, t2: x.t2, bArr: x.bArr, bDep: x.bDep, bEnd: x.bEnd, id: x.cur.id, stock: x.stock.id, asked: !!x.asked, key: `${date}-${Math.round(x.t1)}` })), nine, rest };
+    const day = { out, news: news.map(x => ({ line: x.line, why: x.why, own: ALL[x.own.i][0], spare: ALL[x.spare.i][0], from: seqs[x.path][x.stop], to: seqs[x.path][x.stop + 1], t1: x.t1, send: x.send, inArr: x.inArr, inDep: x.inDep, t2: x.t2, bArr: x.bArr, bDep: x.bDep, bEnd: x.bEnd, path: x.path, tow: x.tow, id: x.cur.id, stock: x.stock.id, asked: !!x.asked, key: `${date}-${Math.round(x.t1)}` })), nine, rest };
     if (cache.size > 3) cache.clear(); cache.set(date, day); return day;
   }
   const day = u => whole(u).out, today = t => whole(utcOf(serviceDay(t)));
@@ -80,10 +80,18 @@ export function monorail(net) {
       news.forEach((x, i) => { if (t > x.t1) { const k = work.indexOf(who(x.own)); here[0] = who(x.own); work[k] = who(x.spare); if (t > (news[i + 1]?.t1 ?? 1e12) - 1800) here.push(here.shift()); } }); // the next one to go out stands on the beam that leads outside
       return [...here, ...work].map((i, k) => ({ no: ALL[i][0], tint: ALL[i][1], beam: BERTH[k], spare: k < 3 })).filter(x => x.beam !== undefined && !out.has(x.no));
     },
+    /* The work tractor, from when it leaves the shop until it is back. On its way: { path, s }, metres along a path. Once it is on the train (hooked),
+       which end of it it is on, as that train's path counts: 1 in front, -1 behind */
+    tractor(t) {
+      const x = today(t).news.find(x => t >= x.tow.ts - 25 && t < x.tow.end); if (!x) return null; const w = x.tow, X = x.line === 'WDW_X', o = { x, no: x.own, hooked: t >= w.hook, end: path => (/S:NY/.test(path) ? (X && !w.late ? -1 : 1) : X && w.late ? -1 : 1) };
+      const g = w.segs.findLast(g => t >= g.t0) || w.segs[0], T = g.t1 - g.t0, u = Math.min(1, Math.max(0, (t - g.t0) / T)), a = Math.min(.45, 22 / T), k = 1 / (1 - a), v = g.a + (g.b - g.a) * (u < a ? k * u * u / (2 * a) : u > 1 - a ? 1 - k * (1 - u) ** 2 / (2 * a) : k * (u - a / 2)); // the same way trains speed up and slow down
+      return Object.assign(o, g.main ? { path: x.path, s: v } : g.over !== undefined && v > g.over ? { path: x.path, s: g.from - (v - g.over) } : { path: X ? 'WXF:NY' : 'WRF:NY', s: v });
+    },
     // pretend breakdowns: the whole day's, the one going on now, and asking for one
     troubles: t => today(t).news, trouble: t => today(t).news.find(x => t >= x.t1 && t < x.bEnd + 90) || null,
     may(t) { const h = hours(serviceDay(t)).WDW_R, t0 = dayStart(utcOf(serviceDay(t))); return t > t0 + h[0] * 3600 + 1500 && t < t0 + h[1] * 3600 - 3600 && !today(t).news.some(x => t > x.t1 - 60 && t < x.bEnd + 420); },
-    ask(t) { if (!this.may(t)) return null; const date = serviceDay(t), was = asked[date] || [], n = was.length, best = ['WDW_X', 'WDW_R'].map(line => { asked[date] = [...was, { t: t + 26, line, r: 0, why: Math.floor(roll(n + 320, t) * 6), asked: true }]; cache.delete(date); return [today(t).news.find(x => x.t1 >= t + 5)?.t1 ?? 1e12, asked[date]]; }).sort((a, b) => a[0] - b[0])[0]; asked[date] = best[1]; cache.delete(date); return today(t).news.find(x => x.t1 >= t + 5) || null; },
+    // id: the train someone tapped, which stops wherever it is. Without one, whichever can stop first
+    ask(t, id) { if (!this.may(t)) return null; const [, on, unit] = /^w([XR])(\d)/.exec(id || '') || []; if (id && !on) return null; const date = serviceDay(t), was = asked[date] || [], n = was.length, best = (on ? ['WDW_' + on] : ['WDW_X', 'WDW_R']).map(line => { asked[date] = [...was, { t: t + 26, line, r: 0, why: Math.floor(roll(n + 320, t) * 6), asked: true, ...(on ? { unit: +unit } : {}) }]; cache.delete(date); return [today(t).news.find(x => x.asked && x.t1 >= t + 5)?.t1 ?? 1e12, asked[date]]; }).sort((a, b) => a[0] - b[0])[0]; asked[date] = best[1]; cache.delete(date); return today(t).news.find(x => x.asked && x.t1 >= t + 5) || null; },
     picks, parks: parkHours, line: u => LINE[Math.floor(u / 3)],
     stations, keys, seqs, info, spots, shapes, draw: net.draw, spurs: [...net.spurs, cross], laps,
     between(t0, t1) { const out = [], p = nyParts(t0); for (let u = Date.UTC(p.year, p.month - 1, p.day) - 864e5; u / 1000 < t1 + 864e2; u += 864e5) for (const tr of day(u)) if (tr.v < t1 && tr.end > t0) out.push(tr); return out; },
