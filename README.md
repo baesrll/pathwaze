@@ -175,7 +175,7 @@ The route, sleigh and reindeer are our own drawings, and the voices are computer
 
 ## Parades
 
-`js/parade.js` draws a band, dancers, floats and a crowd at the Magic Kingdom, from Frontierland past the castle to Town Square. The Christmas, daytime and night parades go by at Disney's reported times (`parades`, by date), and anyone can start one of Hudson's own on Main Street. Floats and tunes are ours, not Disney's: the Christmas one plays old carols, the others were written for this site. `voice/music-*.mp3` were made with sounds recorded from real instruments, from the FluidR3 GM SoundFont by Frank Wen (MIT licence).
+`js/parade.js` draws a band, dancers, floats and a crowd at the Magic Kingdom, from Frontierland past the castle to Town Square. The Christmas, daytime and night parades go by at Disney's reported times (`parades`, by date), and anyone can start one of Hudson's own on Main Street. The Christmas one opens with a brass band in black and gold and animals in plaid; the day one has a rose arbor, a pirate ship, a dragon that breathes fire, a sea float and a striped balloon. `street` draws Main Street close up, with wreaths from November 8 to January 5. They follow the look of the real ones, but the floats, the tunes and the animals in costume (`friend`) are ours, not Disney's: the Christmas one plays old carols, the others were written for this site. `voice/music-*.mp3` were made with sounds recorded from real instruments, from the FluidR3 GM SoundFont by Frank Wen (MIT licence).
 
 ## To the shop and back
 

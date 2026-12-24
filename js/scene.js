@@ -7,7 +7,7 @@ import { createHotels } from './hotels.js';
 import { createSkyway } from './gondola.js';
 import { createFireworks } from './fireworks.js';
 import { createSanta } from './santa.js';
-import { createParade } from './parade.js';
+import { createParade, nearStreet } from './parade.js';
 import { createGate } from './race.js';
 import { createTractor, LONG as TRACTOR } from './tractor.js';
 import { createPeople } from './people.js';
@@ -406,7 +406,7 @@ export function createScene(canvas, net, city) {
       crews?.frame({ dist: view.dist, t: still ? 0 : performance.now() / 1000, night, show: s => !eye && !there && drawn(s) });
       sparks?.frame(there ? bursting : null, H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)));
       if (flying && !santa) { santa = createSanta({ fog: FOG, uniforms: U, C }); over.add(santa.group); } santa?.frame(!eye && under < .5 ? flying : 0, { dist: view.dist, night, px: H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)), still });
-      if (there && marching && !floats && view.dist < 2600) { floats = createParade({ fog: FOG, uniforms: U, C }); florida.add(floats.group); } floats?.frame(there && !eye ? marching?.p : null, marching?.t, { x: view.x, y: view.y, dist: view.dist, night, px: H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)), still });
+      if (there && !floats && (marching && view.dist < 2600 || nearStreet(view.x, view.y, view.dist))) { floats = createParade({ fog: FOG, uniforms: U, C }); florida.add(floats.group); } floats?.frame(there && !eye ? marching?.p : null, marching?.t ?? Date.now() / 1000, { x: view.x, y: view.y, dist: view.dist, night, px: H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)), still });
       if (finish && !gate) { gate = createGate({ fog: FOG, uniforms: U, C }); florida.add(gate.group); } gate?.frame(there ? finish : null, night, H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)));
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = seen1 = { time: performance.now() / 1000, w, z, plain, dist: view.dist, view, cam };
