@@ -8,7 +8,6 @@ README.md
 server.mjs
 worker.js
 relay.js
-poster.js
 wrangler.jsonc
 apps
 .github

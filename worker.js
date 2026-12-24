@@ -3,7 +3,6 @@
 import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { Board, device, network, scramble } from './js/reports.js';
 import { NjtRelay, ASK as NJT } from './relay.js';
-import { XPoster } from './poster.js';
 import { gatherWaits } from './js/waits.js';
 import { RideDay, florida } from './js/rides.js';
 import { channel } from './js/tube.js';
@@ -57,16 +56,7 @@ async function waits(env) {
 const onAir = channel(YOUTUBE, async (u, more) => { const r = await fetch(u, { headers: { 'accept-language': 'en', 'user-agent': 'Mozilla/5.0 (compatible; live-check/1.0)', ...more }, cf: { cacheTtl: 60, cacheEverything: true } }); if (!r.ok) throw new Error('answered ' + r.status); return r.text(); });
 const live = async () => new Response(JSON.stringify(await onAir()), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=30' } });
 
-// Hudson's posts on X: the account's name and the last few, shared for half a minute between everyone
-let xs = null;
-async function onX(env) {
-  if (!env.POSTER) return json({ on: false, state: 'off' }); if (!xs || Date.now() - xs.at > 30000) { const got = env.POSTER.get(env.POSTER.idFromName('hudson')).fetch('https://x/').then(r => r.json()); xs = { at: Date.now(), got }; got.catch(() => (xs = null)); }
-  try { return json(await xs.got); } catch (e) { console.warn(e.message); return json({}, 502); }
-}
-
 export default {
-  // every three minutes, set in wrangler.jsonc
-  async scheduled(event, env, ctx) { if (env.POSTER) ctx.waitUntil(env.POSTER.get(env.POSTER.idFromName('hudson')).fetch('https://x/', { method: 'POST' })); },
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
     if (pathname === '/api/voice') {
@@ -75,7 +65,6 @@ export default {
       catch (e) { console.warn(e.message); return new Response('Voice unavailable', { status: 502 }); }
     }
     if (pathname === '/api/live') return live();
-    if (pathname === '/api/x') return onX(env);
     if (pathname === '/api/waits') try { return await waits(env); } catch (e) { console.warn(e.message); return new Response('Wait times unavailable', { status: 502 }); }
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(pathname)?.[1];
@@ -145,12 +134,6 @@ export class NjTransit {
     const { status, body } = await this.relay.get(new URL(request.url).pathname.slice(1)), raw = body instanceof Uint8Array;
     return new Response(raw ? body : JSON.stringify(body), { status, headers: { 'content-type': raw ? 'application/x-protobuf' : 'application/json', 'cache-control': 'no-store' } });
   }
-}
-
-// One copy that posts alerts on X, so that no alert is ever posted twice.
-export class Poster {
-  constructor(ctx, env) { this.x = new XPoster(env, ctx.storage, path => relay(path).then(r => r.json())); }
-  async fetch(request) { if (request.method === 'POST') await this.x.run(); return Response.json(await this.x.see()); }
 }
 
 // The diary of the rides: it looks at the waits every five minutes while the parks are open, so it knows when a ride stopped even if nobody

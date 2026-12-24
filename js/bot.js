@@ -40,17 +40,26 @@ function figure(canvas) {
     g.fillStyle = '#ffd98a'; for (let i = 0; i < 9; i++) { const h = 7 + mouth * 46 * (1 - Math.abs(i - 4) / 6.5) * (.62 + .38 * Math.sin(t * 21 + i * 1.9)); g.beginPath(); g.roundRect(150 - 58 + i * 13, 130 - h / 2, 8, h, 4); g.fill(); } tex.needsUpdate = true;
   }
   return {
+    drop() { gl.dispose(); gl.forceContextLoss(); }, still(n) { gl.setPixelRatio(1); gl.setSize(n, n, false); cam.aspect = 1; cam.updateProjectionMatrix(); },
     size() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return; gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); },
     greet() { wave = 2.4; }, cheer() { joy = 4; }, mood(v) { worried = v; }, wear: dress, headset(v) { set.visible = v; }, listen(v) { tuned = v; },
-    draw(t, dt, speaking, level, still) {
+    draw(t, dt, speaking, level, still, copy) {
       mouth += ((speaking ? Math.min(1, level) : 0) - mouth) * Math.min(1, dt * 22); talk += ((speaking ? 1 : 0) - talk) * Math.min(1, dt * 5); wave = Math.max(0, wave - dt); joy = Math.max(0, joy - dt); hop += ((joy > 0 ? 1 : 0) - hop) * Math.min(1, dt * 8); blink -= dt; if (blink < 0) blink = 2 + Math.random() * 3.5;
       const m = still ? 0 : 1, up = Math.min(1, wave * 2, (2.4 - wave) * 3 + .001) * (wave > 0 ? 1 : 0); open += (up - open) * Math.min(1, dt * 9);
       all.position.y = (Math.sin(t * 1.7) * .035 + Math.abs(Math.sin(t * 7)) * .13 * hop) * m; all.rotation.y = -.3 + Math.sin(t * .55) * .07 * m; body.rotation.z = Math.sin(t * 1.1) * .018 * m;
       head.rotation.set(Math.sin(t * 5.2) * .035 * talk * m, (Math.sin(t * .8) * .1 + (worried ? Math.sin(t * 6) * .07 : 0)) * m, Math.sin(t * 1.3) * .035 * m + Math.sin(t * 3.1) * .03 * talk * m);
       lean += ((tuned ? 1 : 0) - lean) * Math.min(1, dt * 6); head.rotation.z -= .13 * lean; head.rotation.y += .12 * lean; tip.material.color.set(tuned && (still || t * 3 % 1 < .55) ? '#ff4b3e' : '#5b1f22');
-      const up2 = Math.max(open, hop); R.rotation.set(-.12, 0, .3 + up2 * 2.15 + Math.sin(t * 11) * .28 * up2 * m + lean * 1.95 * (1 - up2)); R.rotation.x -= .5 * lean * (1 - up2); L.rotation.set((-.15 - talk * (.95 + Math.sin(t * 3.4) * .22 * m)) * (1 - hop), 0, -.32 - talk * .22 * (1 - hop) - hop * (2.13 + Math.sin(t * 11 + 1) * .28 * m)); face(t, !worried && up2 > .5); gl.render(scene, cam);
+      const up2 = Math.max(open, hop); R.rotation.set(-.12, 0, .3 + up2 * 2.15 + Math.sin(t * 11) * .28 * up2 * m + lean * 1.95 * (1 - up2)); R.rotation.x -= .5 * lean * (1 - up2); L.rotation.set((-.15 - talk * (.95 + Math.sin(t * 3.4) * .22 * m)) * (1 - hop), 0, -.32 - talk * .22 * (1 - hop) - hop * (2.13 + Math.sin(t * 11 + 1) * .28 * m)); face(t, !worried && up2 > .5); gl.render(scene, cam); copy?.drawImage(canvas, 0, 0);
     },
   };
+}
+
+// One still picture of him, for a poster: a square canvas with nothing behind him, or null where 3D doesn't work
+export function portrait(n, { outfit = 'classic', worried, wave } = {}) {
+  let f; try {
+    f = figure(document.createElement('canvas')); f.still(n); f.wear(outfit); f.mood(!!worried); if (wave) f.greet(); for (let i = 0; i < 14; i++) f.draw(.35, .08, false, 0, false);
+    const c = document.createElement('canvas'); c.width = c.height = n; f.draw(.35, .01, false, 0, false, c.getContext('2d')); return c;
+  } catch (e) { console.warn(e.message); return null; } finally { f?.drop(); }
 }
 
 // The line drawing of him used on buttons
