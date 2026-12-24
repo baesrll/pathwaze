@@ -79,8 +79,8 @@ export default {
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
     if (pathname === '/api/voice') {
-      const name = searchParams.get('k') || ''; if (!env.AI || !env.VOICE || !/^[0-9a-f]{16}$/.test(name)) return new Response('Not found', { status: 404 });
-      try { const a = await current(name); if (!a) return new Response('No such alert', { status: 404 }); return await env.VOICE.get(env.VOICE.idFromName('hudson')).fetch('https://voice/', { method: 'POST', body: JSON.stringify(a) }); }
+      const name = searchParams.get('k') || '', second = searchParams.get('v') === '2'; /* Brooks reads them on weekends */ if (!env.AI || !env.VOICE || !/^[0-9a-f]{16}$/.test(name)) return new Response('Not found', { status: 404 });
+      try { const a = await current(name); if (!a) return new Response('No such alert', { status: 404 }); return await env.VOICE.get(env.VOICE.idFromName('hudson')).fetch('https://voice/', { method: 'POST', body: JSON.stringify({ ...a, second }) }); }
       catch (e) { console.warn(e.message); return new Response('Voice unavailable', { status: 502 }); }
     }
     if (pathname === '/api/live') return live();
@@ -112,17 +112,17 @@ export class Voice {
   async fetch(request) {
     const a = await request.json(), day = new Date().toISOString().slice(0, 10); // the allowance starts again at midnight UTC
     if (await this.store.get('day') !== day) { await this.store.deleteAll(); await this.store.put('day', day); }
-    let clip = await this.store.get('clip:' + a.name);
-    if (!clip) { if (!this.making.has(a.name)) this.making.set(a.name, this.make(a).finally(() => this.making.delete(a.name))); clip = await this.making.get(a.name); }
+    a.key = a.name + (a.second ? ':2' : ''); let clip = await this.store.get('clip:' + a.key);
+    if (!clip) { if (!this.making.has(a.key)) this.making.set(a.key, this.make(a).finally(() => this.making.delete(a.key))); clip = await this.making.get(a.key); }
     return clip ? new Response(clip, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=3600' } }) : new Response('That is all for today', { status: 429 });
   }
-  async make({ name, text, metro }) {
+  async make({ key, text, metro, second }) {
     const used = await this.store.get('used') || 0; if (used + text.length > (metro ? METRO : DAILY)) return null;
     await this.store.put('used', used + text.length);
-    const r = await this.env.AI.run('@cf/deepgram/aura-1', { text, speaker: 'arcas' }, { returnRawResponse: true });
+    const r = await this.env.AI.run('@cf/deepgram/aura-1', { text, speaker: second ? 'helios' : 'arcas' }, { returnRawResponse: true });
     if (r instanceof Response && !r.ok) throw new Error('voice answered ' + r.status);
     const clip = await (r instanceof Response ? r : new Response(r)).arrayBuffer(); if (clip.byteLength < 1000 || clip.byteLength > 19e5) throw new Error('voice sent ' + clip.byteLength + ' bytes');
-    await this.store.put('clip:' + name, clip); return clip;
+    await this.store.put('clip:' + key, clip); return clip;
   }
 }
 

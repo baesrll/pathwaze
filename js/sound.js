@@ -3,6 +3,7 @@
 // as it plays, so there is no recording of PATH and nothing anyone else holds the rights to.
 import { PACKED } from './packs.js';
 import { locate } from './trains.js';
+import { ME } from './cover.js';
 import { nameOf, spoken } from './alerts.js';
 
 // data/voice.mp3 holds every announcement one after another: [start, length] in seconds.
@@ -88,13 +89,14 @@ export function createSound() {
       const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; s.connect(g).connect(radio); g.gain.setValueAtTime(.05, t0); g.gain.setValueAtTime(.007, t0 + .03); g.gain.setValueAtTime(.007, end); g.gain.linearRampToValueAtTime(.045, end + .02); g.gain.linearRampToValueAtTime(0, end + .15); s.start(t0); s.stop(end + .16); keep(s);
       until = end + .3; out.gain.setTargetAtTime(.4, t0, .08); out.gain.setTargetAtTime(1, until, .25); api.calls = [...api.calls, keys.join(' ')].slice(-40); return { late: t0 - ctx.currentTime, secs: end - t0 + .15 };
     },
+    forget() { clips.clear(); }, // somebody else is hosting: the same lines, in another voice
     calls: [], // what has been on the radio, newest last
     // An alert's own words. fetchAlert gets the recording ready while he introduces it; readAlert plays it, or has the device read it.
     // Gives { late, secs, end } or null when it can't be heard.
-    fetchAlert(text) { if (on && ctx?.state === 'running') clip('alert:' + text, 'api/voice?k=' + nameOf(text), 9000).catch(() => {}); },
+    fetchAlert(text) { if (on && ctx?.state === 'running') clip('alert:' + text, 'api/voice?k=' + nameOf(text) + (ME.sub ? '&v=2' : ''), 9000).catch(() => {}); },
     async readAlert(text) {
       if (!on || !ctx || ctx.state !== 'running') return null; const turn = mine.turn, gone = () => !on || mine.turn !== turn;
-      const b = await Promise.race([clip('alert:' + text, 'api/voice?k=' + nameOf(text), 9000).catch(() => null), new Promise(r => setTimeout(r, 4000))]); if (gone()) return null;
+      const b = await Promise.race([clip('alert:' + text, 'api/voice?k=' + nameOf(text) + (ME.sub ? '&v=2' : ''), 9000).catch(() => null), new Promise(r => setTimeout(r, 4000))]); if (gone()) return null;
       if (b) { api.read = 'relay'; return { late: heard(b), secs: b.duration }; }
       const r = await device(spoken(text)); if (gone()) return null; api.read = r ? 'device' : 'none'; return r;
     },

@@ -2,6 +2,7 @@
 // Nothing is the railroads' own radio, and only one thing is made up: the monorail's breakdowns, which the small print on the page says. A train only calls in from where the map has it, and trouble is only
 // reported when there is a service alert, or when more than one rider has seen something. Disney has no alerts to read, and its places are
 // estimates: its channels pass on the real ride waits instead.
+import { ME } from './cover.js';
 import { CALLS } from './calls.js';
 import { reading } from './alerts.js';
 import { aside, calls, details, rows } from './why.js';
@@ -11,9 +12,9 @@ import { locate, LINES } from './trains.js';
 import { about, lineClosed } from './stream.js';
 import { HUBS } from './bus.js';
 import { WHY, SLOW } from './breakdown.js';
-import { RADIO, chime, hail, hailShop, nudge, rollCall } from './hail.js';
+import { RADIO, SLUMPS, TALL, chime, hail, hailShop, nudge, posture, rollCall } from './hail.js';
 
-const AGAIN = 600, CLEAR = 240, MOST = 8, HAIL = 200, CHIME = 3; // seconds before something is reported again, and between all-clears; how many alerts are kept on the air; how often Hudson calls a dispatcher himself, and after how many calls from the trains he joins in
+const AGAIN = 600, CLEAR = 240, MOST = 8, HAIL = 200, CHIME = 3, SAG = 330; // seconds before something is reported again, and between all-clears; how many alerts are kept on the air; how often Hudson calls a dispatcher himself, and after how many calls from the trains he joins in; how often he starts to slouch
 const STOPPED = /(service|trains?)\b.{0,30}\bsuspend|suspend\w*\b.{0,30}\b(service|trains?)\b/i;
 export const OVER = /\b(resum\w*|restored|normal service|back to normal|on schedule|has ended|cleared)\b/i;
 export const place = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -76,10 +77,10 @@ export function rideChanges(was, now, t) {
   } return out;
 }
 
-const HUDSON = 'Hudson', SHOP = 'Shop dispatch';
+const SHOP = 'Shop dispatch';
 // The calls about a breakdown, and Hudson talking with the dispatcher and the shop about it, each with the time it belongs to. asked: when someone here asked for it
 export function downCalls(x, asked) {
-  const C = CHANNELS.WDW, of = n => 'dt-' + n.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `down${x.id}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [[C.v, C.d, SHOP, HUDSON][d], k]), more: `Monorail ${x.own} broke down`, info: [['Why', WHY[x.why][0]], ['Replacement', `Monorail ${x.spare}`], ['Help', 'The work tractor']], go: 'home', ...more });
+  const C = CHANNELS.WDW, of = n => 'dt-' + n.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `down${x.id}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [[C.v, C.d, SHOP, ME.name][d], k]), more: `Monorail ${x.own} broke down`, info: [['Why', WHY[x.why][0]], ['Replacement', `Monorail ${x.spare}`], ['Help', 'The work tractor']], go: 'home', ...more });
   const S = x.shop, back = S.ret, low = x.own.toLowerCase(), n = Math.round(x.t1) % 3, mins = Math.round((x.tow.hook - x.tow.ts) / 60); // who talks: 0 a train, 1 the dispatcher, 2 the shop, 3 Hudson
   return [
     ...(asked ? [call('slow', asked, x.t1 - 6, [[0, [of(x.own), 'dt-slow']], [1, ['dc-watch']]], { more: `Monorail ${x.own} is about to break down` })] : []),
@@ -99,7 +100,7 @@ export function downCalls(x, asked) {
 
 // The calls about a small delay: when the train has to wait, and when it leaves
 export function holdCalls(h, line) {
-  const C = CHANNELS.WDW, of = 'dt-' + h.no.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `hold${h.key}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [[C.v, C.d, SHOP, HUDSON][d], k]), more: `${line} delayed about ${Math.round(h.secs / 60)} min`, info: [['Why', SLOW[h.why][0]], ['Train', `Monorail ${h.no}`]], go: 'home', ...more });
+  const C = CHANNELS.WDW, of = 'dt-' + h.no.toLowerCase(), call = (n, from, to, turns, more) => ({ id: `hold${h.key}${n}`, n, from, to, sys: 'WDW', calm: true, say: [], turns: turns.map(([d, k]) => [[C.v, C.d, SHOP, ME.name][d], k]), more: `${line} delayed about ${Math.round(h.secs / 60)} min`, info: [['Why', SLOW[h.why][0]], ['Train', `Monorail ${h.no}`]], go: 'home', ...more });
   return [call('wait', h.a + 2, h.a + 70, [[0, [of, 'dt-hold-' + h.why]], [1, ['dc-hold']], ...(Math.round(h.a) % 2 ? [[3, ['hud-hold']]] : [])]), call('go', h.b + 3, h.b + 60, [[0, [of, 'dt-rolling']], [1, ['dc-rolling']]], { more: `Monorail ${h.no} is moving again` })];
 }
 
@@ -110,7 +111,7 @@ export function askCall(x, t, running, pick = Math.random) {
   const say = !x ? [[3, 'hud-hi'], ...(running ? [[1, 'dc-all-' + (1 + Math.floor(pick() * 3))], [3, 'hud-thanks']] : [[1, 'dc-closed'], [3, 'hud-night']])]
     : desk ? [[3, 'hud-any'], [1, 'dc-is-' + (t < (x.tow.late ? x.t2 : x.tow.hook) ? 'wait' : t < x.bArr ? (x.tow.late ? 'limp' : 'pull') : t < x.bDep ? 'off' : 'shop')], [3, 'hud-thanks']]
     : [[3, 'hud-how-' + own], ...(t < S.call ? [[2, 'sd-why-' + x.why], [2, 'sd-working']] : back ? [[2, t < back.send ? 'sd-back-' + own : t < back.inArr ? 'sd-road' : 'sd-run']] : [[2, S.fate === 'night' ? 'sd-tonight' : 'sd-rest']]), [3, 'hud-thanks']];
-  return { id: 'ask' + t, sys: 'WDW', calm: true, say: [], turns: say.map(([d, k]) => [[C.v, C.d, SHOP, HUDSON][d], [k]]), more: x ? `About Monorail ${x.own}` : 'Hudson called the dispatcher', go: 'home' };
+  return { id: 'ask' + t, sys: 'WDW', calm: true, say: [], turns: say.map(([d, k]) => [[C.v, C.d, SHOP, ME.name][d], [k]]), more: x ? `About Monorail ${x.own}` : ME.name + ' called the dispatcher', go: 'home' };
 }
 
 // A train calling in from where it is right now, with the dispatcher's answer
@@ -140,7 +141,7 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
     if (c.more && !at) Object.assign(api.log.at(-list.length), { more: c.more, info: c.info, go: c.go }); api.log = api.log.slice(-12); app.changed();
   }
   const said = k => CALLS[k] || SAID[k]; // his mom's lines are with Hudson's own
-  async function air(c) { if (!c.plain) note(c); return bot.radio(c.turns.map(([who, keys], i) => { const near = !RADIO(keys[0]); return { who, text: wording(keys), secs: secs([[who, keys]]) - .6, own: near, mom: keys[0].startsWith('mom-'), play: () => (c.plain && note(c, i), near ? sound.speak(keys[0]).then(late => ({ late, secs: said(keys[0])[1] })) : sound.transmit(keys, c.sys)) }; })); }
+  async function air(c) { if (!c.plain) note(c); return bot.radio(c.turns.map(([who, keys], i) => { const near = !RADIO(keys[0]); return { who, text: wording(keys), secs: secs([[who, keys]]) - .6, own: near, mom: keys[0].startsWith('mom-'), slump: SLUMPS.test(keys[0]), tall: TALL.test(keys[0]), play: () => (c.plain && note(c, i), near ? sound.speak(keys[0]).then(late => ({ late, secs: said(keys[0])[1] })) : sound.transmit(keys, c.sys)) }; })); }
   // Hudson tells everyone what was reported, in his own words
   async function explain(due, mine) { for (const [i, k] of due.say.entries()) if (SAID[k] && !(await bot.say(k, SAID[due.say[i + 1]] ? null : due.say[i + 1]) && mine())) return false; return true; }
   // A call he makes himself. k: a channel, SHOP, or ALL for a radio check with everyone
@@ -153,6 +154,7 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
   async function talk(c, k) { // the call, and then what he has to tell about it
     hailed = lastCall[k] = now(); const mine = turn, ok = await air(c); hailed = now(); if (!ok || turn !== mine || !c.item) return ok; told.set(c.item.id, now()); if (known.has(c.item.id)) return true; known.add(c.item.id); bot.mood(c.item.hot); await explain(c.item, () => turn === mine); if (turn === mine) bot.mood(false); return turn === mine;
   }
+  let sagged = 0; const sag = async c => { const mine = turn; bot.show(); bot.slump(1); await new Promise(r => setTimeout(r, 3200)); if (turn !== mine) return bot.slump(0), false; return air(c); }; // first he slowly slides down, for everyone to see
   async function step() {
     if (!on || working || document.hidden) return; const t = now(); if (!app.free() || bot.busy() || sound.talking()) return void (quiet = t); if (t - quiet < 1.4) return;
     if (page !== app.page()) { page = app.page(); used = []; next = Math.min(next, t + 3); ready(); } // another railroad's page, so another channel
@@ -167,6 +169,7 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
     }
     if (!items.length && t - clear > CLEAR && list.every(s => app.alerts(s)) && app.room() > 5) { clear = t; working = true; try { await bot.say('radio-clear'); } finally { working = false; } return; } // only when the alerts have really been read
     if (t > next && !app.streaming() && t - hailed > HAIL && t - since > 60) { const k = latest(list), c = making(k); if (app.room() > secs(c.turns) + 2) { working = true; try { await talk(c, k); } finally { working = false; next = now() + app.pace(); } return; } } // in the stream the show decides when
+    if (t > next && !ME.sub && !app.streaming() && t - since > 90 && t - sagged > SAG && t - hailed > 40) { const s = list[Math.floor(Math.random() * list.length)], c = posture(s, CHANNELS[s], app.mom()); if (app.room() > secs(c.turns) + 6) { sagged = t; working = true; try { await sag(c); } finally { working = false; next = now() + app.pace(); } return; } }
     if (t < next) return; const s = list[Math.floor(Math.random() * list.length)], c = checkIn({ sys: s, trains: app.trains(s), all: app.all(), seq: app.seq, name: app.name, not: used, t }); if (!c) { next = t + 2; return; } if (app.room() < secs(c.turns) + 1.5) return; let call = c; if (++heard % CHIME === 0) { call = chime(c, CHANNELS[s], app.mom()); if (app.room() < secs(call.turns) + 1.5) call = c; }
     working = true; used = [...used, c.id].slice(-8); try { await air(call); } finally { working = false; next = now() + app.pace(); }
   }
@@ -183,8 +186,9 @@ export function createRadio(app, bot, sound) { // see main.js for what it is giv
     async call(c) { working = true; try { return await air(c); } finally { working = false; next = Math.max(next, now() + 6); } }, // one call, even while the radio is off
     async hail(k) { bot.quiet(); turn++; working = true; try { return await talk(making(k), k); } finally { working = false; next = Math.max(next, now() + 6); } }, // Hudson calls a dispatcher, now
     async nudge(k) { working = true; try { return await air(nudge(k, CHANNELS[k], app.mom())); } finally { working = false; next = Math.max(next, now() + 6); } }, // back to work, Hudson
+    async posture(k) { const shop = k === 'SHOP', c = posture(shop ? 'WDW' : k, CHANNELS[shop ? 'WDW' : k], app.mom(), shop); bot.quiet(); turn++; sagged = now(); working = true; try { return await sag(c); } finally { working = false; next = Math.max(next, now() + 6); } }, // stand up tall, Hudson
     skip(id) { known.add(id); told.set(id, now()); }, // Hudson has just told everyone about it himself
-    async start() { if (on) return; on = true; working = false; turn++; const t = now(); since = t; hailed = t - HAIL + 60; heard = 0; next = t + 3; clear = t - CLEAR + 25; first = t + 2; quiet = t; told.clear(); known.clear(); used = []; bot.show(); bot.headset(true); ready(); const mine = turn; working = true; try { for (let i = 0; bot.busy() && turn === mine && i < 50; i++) await new Promise(r => setTimeout(r, 200)); if (turn === mine && !bot.busy()) await bot.say(channels().every(s => CHANNELS[s].far) ? 'radio-fla' : channels().includes('BUS') && channels().length === 1 ? 'radio-list' : 'radio-on'); } finally { if (turn === mine) working = false; } }, // after what he was saying
+    async start() { if (on) return; on = true; working = false; turn++; const t = now(); since = t; hailed = t - HAIL + 60; sagged = t - SAG + 140; heard = 0; next = t + 3; clear = t - CLEAR + 25; first = t + 2; quiet = t; told.clear(); known.clear(); used = []; bot.show(); bot.headset(true); ready(); const mine = turn; working = true; try { for (let i = 0; bot.busy() && turn === mine && i < 50; i++) await new Promise(r => setTimeout(r, 200)); if (turn === mine && !bot.busy()) await bot.say(channels().every(s => CHANNELS[s].far) ? 'radio-fla' : channels().includes('BUS') && channels().length === 1 ? 'radio-list' : 'radio-on'); } finally { if (turn === mine) working = false; } }, // after what he was saying
     stop() { if (!on) return; on = false; turn++; working = false; bot.quiet(); bot.mood(false); bot.headset(false); app.changed(); },
   };
   return api;

@@ -3,6 +3,7 @@ import { LINES, TINTS, locate } from './trains.js';
 import { createStations, LOOKS } from './stations.js';
 import { createResort, SHOP } from './resort.js';
 import { createParks } from './parks.js';
+import { createRuns, spot as rideSpot, trainsOf, RUNS, BUSMAP } from './rideruns.js';
 import { createHotels } from './hotels.js';
 import { createSkyway } from './gondola.js';
 import { createFireworks } from './fireworks.js';
@@ -232,12 +233,13 @@ export function createScene(canvas, net, city) {
     const xs = p.map(q => q.x), ys = p.map(q => q.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let all = 0, hit = 0; if (skyway?.covers(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (hotels.has(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (parks.clear(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true;
     for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const x = x0 + w * (i + .5) / 9, y = y0 + h * (j + .5) / 9; if (!inside([x, y], p)) continue; all++; if (parks.covers(b.at[0] + x / 2 - PLACE.x, b.at[1] + y / 2 - PLACE.y)) hit++; } return hit > all * .24;
   }, florida);
-  let gate = null, finish = null, santa = null, flying = 0, sparks = null, bursting = null, tractor = null, towing = null, towSpot = null, parks = null, hotels = null, skyway = null, asleep = [], peeking = false, floats = null, marching = null;
+  let gate = null, finish = null, santa = null, flying = 0, sparks = null, bursting = null, tractor = null, towing = null, towSpot = null, parks = null, hotels = null, skyway = null, asleep = [], peeking = false, floats = null, marching = null, runs = null, rides = null;
   async function addResort(R, { ground, streets }, buildings, tracks, stay, sky) {
     const own = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.street), 3, true), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; await rest();
     skyway = createSkyway(sky, { fog: FOG, uniforms: U, C, undelta, over, shadow }, PLACE); florida.add(skyway.group); // shown once the ground under it has loaded
     sparks = createFireworks({ uniforms: U }, PLACE); florida.add(sparks.group); tractor = createTractor({ fog: FOG, uniforms: U, C }); tractor.renderOrder = 8; florida.add(tractor);
     parks = await createParks({ fog: FOG, uniforms: U, C, tracks }, PLACE, rest); florida.add(parks.group); hotels = await createHotels({ fog: FOG, uniforms: U, C }, stay, PLACE, rest); florida.add(hotels.group); for (const b of buildings) land3(b); await rest();
+    runs = await createRuns({ fog: FOG, uniforms: U, C, tracks }, PLACE, rest); florida.add(runs.group);
     const made = createResort(R, { fog: FOG, uniforms: U, C, undelta }); florida.add(made.mesh); resort = { ...made, x: R.stations.w3.x, y: R.stations.w3.y - 1500, own };
   }
 
@@ -362,6 +364,10 @@ export function createScene(canvas, net, city) {
      gate(q) { finish = q; }, // the line of the monorail race
     parade(p, t) { marching = p && { p, t }; }, // what goes by at the Magic Kingdom, if anything
     santa(t) { flying = t; }, // the time, on the days he is out
+    rides(o) { rides = o; }, // the parks' rides: { t, up(k): is it open?, ride: the one someone is on }
+    rideAt(px, py, reach) { // the ride whose train, or whose middle, is nearest to a spot on the screen: { k, i, d }
+      let best = null; if (!runs?.group.visible || view.dist > 1500 || !rides) return best; for (const k of runs.list) { const o = RUNS[k]; if (o.inside || BUSMAP(o.park) && !resort.wide) continue; for (let i = 0, n = o.kind === 'track' ? trainsOf(k) : 1; i < n; i++) { const p = rideSpot(k, i, rides.t, rides.up(k)), c = p && api.project(PLACE.x + p.x, p.h + 1, -(PLACE.y + p.y)); if (!c?.on) continue; const d = Math.max(0, Math.hypot(c.x - px, c.y - py) - p.len * H / view.dist * .3); if (d < reach && (!best || d < best.d)) best = { k, i, d }; } } return best;
+    },
     fireworks(v) { bursting = v; }, // what is in the air, or nothing
     tow(w) { towing = w; }, tractor: () => towSpot, // the work tractor: what it is doing, and where it was last drawn
     park(l) { asleep = l; }, peek(v) { peeking = v; }, // the monorails in the shop, and whether its roof is off
@@ -412,7 +418,7 @@ export function createScene(canvas, net, city) {
       if (finish && !gate) { gate = createGate({ fog: FOG, uniforms: U, C }); florida.add(gate.group); } gate?.frame(there ? finish : null, night, H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)));
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = seen1 = { time: performance.now() / 1000, w, z, plain, dist: view.dist, view, cam };
-      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > (r.sys === 'SKY' ? 1500 : 900) : !there); if (resort) { resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id), peek: peeking, open: trains.some(t => t.path.startsWith('W')) }); parks.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); hotels.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); skyway?.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide, riding: view.dist < 900 && trains.some(t => t.follow === t.id && t.path.startsWith('SK')) }); skyway?.begin(); } poolMat.depthTest = !!eye;
+      for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > (r.sys === 'SKY' ? 1500 : 900) : !there); if (resort) { resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id), peek: peeking, open: trains.some(t => t.path.startsWith('W')) }); parks.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); runs.frame({ t: rides?.t ?? Date.now() / 1000, up: rides?.up ?? (() => false), ride: rides?.ride, dist: there && !eye ? view.dist : 1e9, night, wide: resort.wide, still, view }); hotels.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); skyway?.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide, riding: view.dist < 900 && trains.some(t => t.follow === t.id && t.path.startsWith('SK')) }); skyway?.begin(); } poolMat.depthTest = !!eye;
       { // who has to move over for whom
         const follow = trains[0]?.follow, time = performance.now() / 1000, reach = view.dist * 1.5 + 900, list = [];
         if (look.dist < 60000 && !eye) for (const t of trains) {
