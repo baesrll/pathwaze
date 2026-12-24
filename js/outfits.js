@@ -7,7 +7,7 @@ const COATS = { santa: '#b81f28', rain: '#f2b705', halloween: '#3c2159', summer:
 export const newYork = (t = Date.now()) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(t).map(x => [x.type, +x.value])); return { y: p.year, m: p.month, d: p.day, md: p.month * 100 + p.day }; };
 export function today(t) {
   const { md } = newYork(t);
-  return md >= 1227 || md <= 102 ? 'newyear' : md >= 1201 ? 'santa' : md <= 310 ? 'winter' : md >= 621 && md <= 907 ? 'summer' : md >= 1018 && md <= 1031 ? 'halloween' : 'conductor';
+  return md >= 1226 || md <= 101 ? 'newyear' : md >= 1201 ? 'santa' : md <= 310 ? 'winter' : md >= 621 && md <= 907 ? 'summer' : md >= 1018 && md <= 1031 ? 'halloween' : 'conductor';
 }
 
 export function wardrobe(head, cap, coat, sleeves, put, M, lid) { // lid: what the hats sit in, so that they can fly off

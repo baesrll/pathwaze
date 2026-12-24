@@ -273,3 +273,7 @@ Map data © OpenStreetMap contributors (ODbL), Overture Maps Foundation. Not aff
 ## The look
 
 A storybook look: a night sky with stars over every page, royal blue for what you press, gold for the one thing to do next, round corners, and Fredoka for the headings. The colors are at the top of `style.css`. A few stars fly off a button when it is pressed (`js/sparkle.js`), but not in the stream and not for people who ask their device for less motion. It is our own design: no Disney logos, characters, lettering or artwork.
+
+### New Year's
+
+From December 26 to January 1 the site has another layout by itself (`js/newyear.js`, and the end of `style.css`): a countdown to midnight in New York over the map, with a ball that comes down a little every day, the panel on the left, and the news in lights along the bottom. In the last seconds the numbers fill the screen and Hudson counts along when the sound is on; the stream stays where it is while he does. **Practice midnight** plays that moment at any time. To see the look on another day, add `?look=newyear`, `?look=midnight` for the last seconds, or `?look=disney` for the usual look.

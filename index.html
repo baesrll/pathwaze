@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
-<script>try { document.documentElement.dataset.theme = localStorage.getItem("pathwaze-theme") === "dark" ? "dark" : "light"; } catch { document.documentElement.dataset.theme = "light"; }</script>
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("pathwaze-theme") === "dark" ? "dark" : "light"; } catch { document.documentElement.dataset.theme = "light"; } try { const d = new Date(Date.now() - 18e6), m = d.getUTCMonth(), q = d.getUTCDate(), k = new URLSearchParams(location.search).get("look"); if (k === "newyear" || k === "midnight" || k !== "disney" && (m === 11 && q > 25 || !m && q === 1)) document.documentElement.dataset.season = "newyear"; } catch {}</script>
 </head>
 <body>
 <header id="top">
@@ -74,6 +74,7 @@
   <div id="track" hidden><button id="trackgo"></button><button id="trackx" aria-label="Stop tracking"><svg viewBox="0 0 16 16" width="15" height="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3l10 10M13 3L3 13"/></svg></button></div>
   <div id="view"><div class="card"><p class="note">Building the map: <span id="load">0 KB</span></p></div></div>
 </section>
+<script type="module" src="js/newyear.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
