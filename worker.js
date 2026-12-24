@@ -3,7 +3,7 @@
 import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { Board, device, network, scramble } from './js/reports.js';
 import { NjtRelay, ASK as NJT } from './relay.js';
-import { XPoster } from './xposter.js';
+import { XPoster, connect } from './xposter.js';
 import { gatherWaits } from './js/waits.js';
 import { RideDay, florida } from './js/rides.js';
 import { CallLog, LIST, parseCalls } from './js/deputies.js';
@@ -75,7 +75,7 @@ async function onX(env) {
 
 export default {
   // every three minutes, set in wrangler.jsonc. Without the keys for X there is nothing to do
-  async scheduled(event, env, ctx) { if (env.POSTER && env.X_API_KEY) ctx.waitUntil(env.POSTER.get(env.POSTER.idFromName('hudson')).fetch('https://x/', { method: 'POST' })); },
+  async scheduled(event, env, ctx) { if (env.POSTER && env.X_CLIENT_ID) ctx.waitUntil(env.POSTER.get(env.POSTER.idFromName('hudson')).fetch('https://x/', { method: 'POST' })); },
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
     if (pathname === '/api/voice') {
@@ -85,6 +85,10 @@ export default {
     }
     if (pathname === '/api/live') return live();
     if (pathname === '/api/x') return onX(env);
+    if (pathname === '/api/x/connect' || pathname === '/api/x/back') { // the owner connects the account, once
+      if (!env.POSTER) return new Response('Not found', { status: 404 }); const x = env.POSTER.get(env.POSTER.idFromName('hudson')); xs = null;
+      try { return await connect(request, env.X_CLIENT_ID || '', () => x.fetch('https://x/').then(r => r.json()), c => x.fetch('https://x/link', { method: 'POST', body: JSON.stringify(c) }).then(r => r.json())); } catch (e) { console.warn(e.message); return new Response('Please try again', { status: 502 }); }
+    }
     if (pathname === '/api/waits') try { return await waits(env); } catch (e) { console.warn(e.message); return new Response('Wait times unavailable', { status: 502 }); }
     if (pathname === '/api/calls') try { return await calls(env); } catch (e) { console.warn(e.message); return new Response('Calls unavailable', { status: 502 }); }
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
@@ -160,7 +164,7 @@ export class NjTransit {
 // One copy that posts alerts on X, so that no alert is ever posted twice.
 export class Poster {
   constructor(ctx, env) { this.x = new XPoster(env, ctx.storage, path => relay(path).then(r => r.json())); }
-  async fetch(request) { if (request.method === 'POST') await this.x.run(); return Response.json(await this.x.see()); }
+  async fetch(request) { if (new URL(request.url).pathname === '/link') return Response.json(await this.x.link(await request.json())); if (request.method === 'POST') await this.x.run(); return Response.json(await this.x.see()); }
 }
 
 // The diary of the rides: it looks at the waits every five minutes while the parks are open, so it knows when a ride stopped even if nobody

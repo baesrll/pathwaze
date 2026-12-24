@@ -8,7 +8,6 @@ import { BINARY, FEEDS, YOUTUBE, gather } from './js/feeds.js';
 import { NjtRelay, ASK } from './relay.js';
 import { gatherWaits } from './js/waits.js';
 import { RideDay } from './js/rides.js';
-import { XPoster } from './xposter.js';
 import { CallLog, LIST, parseCalls } from './js/deputies.js';
 import { channel } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
@@ -33,9 +32,6 @@ function waits() {
   if (!waited || Date.now() - waited.at > 240000) { const list = gatherWaits(async u => { const r = await fetch(u, { headers: { accept: 'application/json', 'user-agent': 'wait-times-relay/1.0' }, signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error('answered ' + r.status); return r.json(); }); waited = { at: Date.now(), list: list.then(({ parks }) => ({ parks: diary.note(parks, Date.now() / 1000).add(parks) })) }; waited.list.catch(() => {}); list.catch(() => { if (waited) waited.at -= 200000; }); }
   return waited.list;
 }
-// Alerts on X, when its four keys are in the environment. What was posted is kept in memory until the server stops
-const told = new Map(), x = new XPoster(process.env, { get: async k => told.get(k), put: async (k, v) => void told.set(k, structuredClone(v)) }, async path => JSON.parse(Buffer.from(await relay(path)).toString()));
-if (!x.missing.length) { const go = () => x.run().catch(e => console.warn(e.message)); go(); setInterval(go, 180000); }
 // The sheriff's calls around Walt Disney World, asked for every minute and a half at most
 const callLog = new CallLog(); let called = 0, calling = null;
 async function calls() {
@@ -59,7 +55,7 @@ http.createServer(async (req, res) => {
   const send = (code, type, body) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache' }); res.end(body); };
   try {
     const path = new URL(req.url, 'http://x').pathname;
-    if (path === '/api/x') return send(200, 'application/json', JSON.stringify(await x.see()));
+    if (path === '/api/x') return send(200, 'application/json', '{"on":false,"state":"off"}');
     if (path === '/api/live') return send(200, 'application/json', JSON.stringify(await onAir()));
     if (path === '/api/waits') return send(200, 'application/json', JSON.stringify(await waits()));
     if (path === '/api/calls') return send(200, 'application/json', JSON.stringify(await calls()));

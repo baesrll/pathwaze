@@ -258,11 +258,17 @@ Computer voices play a dispatcher and the trains, with a channel each for PATH, 
 
 ## Hudson on X (Twitter)
 
-`xposter.js` posts official alerts to [@Themikemichael1](https://x.com/Themikemichael1), and to no other account. It runs on the server every three minutes and stays off until these four secrets are set in the Cloudflare dashboard (never in this repository): `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`. The app at X needs **Read and write** permission before its access token is made.
+`xposter.js` posts official alerts to [@Themikemichael1](https://x.com/Themikemichael1), and to no other account. It runs on the server every three minutes and stays off until it is connected:
+
+1. In X's developer console, make an app of the kind that can keep a secret (a web app), with permission to read and write. Its callback address is `https://pathwaze.mkhakanson.workers.dev/api/x/back`, exactly.
+2. Add its OAuth 2.0 client ID and client secret as the secrets `X_CLIENT_ID` and `X_CLIENT_SECRET` in the Cloudflare dashboard, never in this repository.
+3. Signed in at X as that account, open `/api/x/connect` and say yes. Any other account is turned away.
+
+X hands out passes that last about two hours. The poster renews them and keeps them in its own storage on Cloudflare; no page shows them. This works on Cloudflare only, not with `server.mjs`.
 
 - **What is posted:** new alerts from PATH, and suspensions and line-wide delays on the subway and Metro-North. Planned work, elevators, single late trains, rider reports, NJ Transit, the sheriff's calls and the made-up monorail breakdowns are not.
 - **How many:** at most 10 a day, 5 of them ordinary delays, and nothing twice. X charges for each post, and much more for one with a link, so posts have no links. The limits are at the top of the file.
-- **Is it working?** `/api/x` says: `off` or `missing` (secrets not there), `starting`, `ok`, `keys` (X didn't accept them), `other` (the keys belong to another account), `readonly` (no permission to post), `credits` (none left), `limit`, `refused` or `down`.
+- **Is it working?** `/api/x` says: `off` or `missing` (secrets not there), `connect` (step 3 is left), `ok`, `keys` (X didn't accept them), `again` (X ended the connection: do step 3 again), `readonly` (no permission to post), `credits` (none left), `limit`, `refused` or `down`.
 - **On the site:** once connected, a card shows the last posts. It has plain links; nothing from X loads on the page.
 
 X asks for automated accounts to carry its “Automated” label and to say in the bio who runs them.
