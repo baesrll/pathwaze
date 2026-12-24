@@ -157,6 +157,12 @@ The Taxis tab shows yellow cabs between 38 well-known places, with about what th
 - **What.** The start times are Disney's. The fireworks are our own drawing, not a copy of any show, with no Disney music. `compose` writes each show from a seed, so everyone sees the same one.
 - **If a show moves.** Weather and Disney can change them. Update `nights` when the calendar does.
 
+## Santa
+
+From December 23 to 25 (`season` in `js/santa.js`) Santa's sleigh flies over New York for eight and a half minutes, then over Walt Disney World for five and a half, and so on. Where he is only depends on the clock, so everybody sees him in the same place. **Fly with Santa**, or his tag on the map, follows him; the stream does it by itself about every ten minutes, or with the Santa button or `Y`. For the rest of the year none of it shows.
+
+The route, sleigh and reindeer are our own drawings, and the voices are computer voices.
+
 ## Park hours
 
 `PARKS` in `js/monorail.js` has the hours reported through January 9, 2027, then the usual ones. The page lists them with the monorail's, and Hudson reads them out: which parks are closed, when each opens and about when the monorail stops. The monorail's closing times are worked out from the parks': an hour after the Magic Kingdom, and two after EPCOT.

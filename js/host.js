@@ -7,7 +7,7 @@ import { slot, factAt } from './facts.js';
 import { HUBS } from './bus.js';
 import { rideOf } from './waits.js';
 
-const EVERY = { count: 100, soon: 130, go: 70, away: 45, busy: 210, metro: 230, mgo: 160, mbusy: 330, alert: 240, metroAlert: 420, sub: 260, subAlert: 440, rider: 170, season: 600, mono: 90, monoEst: 900, dis: 130, disEst: 1500, sky: 260, skyHigh: 200, bus: 280, cab: 260, rides: 200, hours: 420 }; // seconds before the same subject comes back
+const EVERY = { count: 100, soon: 130, go: 70, away: 45, busy: 210, metro: 230, mgo: 160, mbusy: 330, alert: 240, metroAlert: 420, sub: 260, subAlert: 440, rider: 170, season: 600, mono: 90, monoEst: 900, dis: 130, disEst: 1500, sky: 260, skyHigh: 200, bus: 280, cab: 260, rides: 200, hours: 420, santa: 540 }; // seconds before the same subject comes back
 export const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); // Metro-North stations go by name
 const cut = s => { s = s.replace(/\s+/g, ' ').trim(); return s.length > 170 ? s.slice(0, 168).replace(/\s+\S*$/, '') + '…' : s; };
 export const words = a => cut(a.title || a.text);
@@ -38,6 +38,7 @@ export function createHost(app, bot) { // see main.js for what it is given
     disEst() { return app.far() && app.disney().length && [['dis-est']]; },
     sky() { return app.far() && app.sky().length > 9 && [['sky-now']]; },
     skyHigh() { const tr = !wide && app.ride(); if (tr?.sys !== 'SKY') return; const l = locate(tr, now()); return !l.stopped && l.f > .25 && l.f < .7 && [['sky-high']]; },
+    santa() { return app.santa?.(); },
     hours() { return app.far() && app.hours?.(); }, // when the parks open and shut
     rides() { return app.far() && !app.shut?.() && app.dig?.(null, true); }, // how crowded one of the parks is, and what is down there
     bus() { const n = Math.round(app.buses().length / 50) * 50; return n && [[`bus-${n}`]]; },
@@ -85,7 +86,7 @@ export function createHost(app, bot) { // see main.js for what it is given
     on: () => on,
     start() { // keep talking for as long as the stream view is open
       if (on) return; const t = now(); on = true; ride = null; live = null; ending = null; held = false; quietAt = t - 2; bot.show(); queue = [hello()];
-      last = { hi: t }; for (const [k, s] of Object.entries({ count: 14, go: 30, alert: 44, soon: 62, metro: 84, mgo: 104, busy: 122, mbusy: 142, sub: 52, subAlert: 185, bus: 112, mono: 12, monoEst: 26, dis: 60, disEst: 88, sky: 118, hours: app.shut?.() ? 16 : 150, skyHigh: 20, rider: 72, away: 40, metroAlert: 160, season: 90 })) last[k] = t + s - EVERY[k]; // the first time round
+      last = { hi: t }; for (const [k, s] of Object.entries({ count: 14, go: 30, alert: 44, soon: 62, metro: 84, mgo: 104, busy: 122, mbusy: 142, sub: 52, subAlert: 185, bus: 112, mono: 12, monoEst: 26, dis: 60, disEst: 88, sky: 118, hours: app.shut?.() ? 16 : 150, skyHigh: 20, santa: 210, rider: 72, away: 40, metroAlert: 160, season: 90 })) last[k] = t + s - EVERY[k]; // the first time round
       queue.push(...holiday());
     },
     stop() { on = false; opening = null; queue = []; ending = null; bot.hide(); },

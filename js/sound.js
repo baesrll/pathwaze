@@ -102,6 +102,9 @@ export function createSound() {
       if (!on || !ctx || ctx.state !== 'running') return; const t = Math.max(ctx.currentTime + .05, until), N = { news: [[523, 0], [523, .14], [784, .28, 1.1]], game: [[587, 0], [740, .13], [880, .26, .7]], fact: [[659, 0], [988, .12, .9]], win: [[523, 0], [659, .12], [784, .24], [1047, .36, 1.3], [1319, .36, 1.3]] }[kind];
       for (const [f, d, l = .35] of N) { bell(f, t + d, l, .15); bell(f / 2, t + d, l, .07); } until = t + N.at(-1)[1] + .6;
     },
+    jingle(v = 1) { // sleigh bells, one shake
+      if (!on || !ctx || ctx.state !== 'running') return; const t = ctx.currentTime + .03; for (const [f, a] of [[4150, .5], [5230, .8], [6420, 1], [7740, .7], [9110, .45]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * (1 + (Math.random() - .5) * .02); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.016 * a * v, t + .004); g.gain.exponentialRampToValueAtTime(.0004, t + .16 + .1 * Math.random()); o.connect(g).connect(out); o.start(t); o.stop(t + .3); }
+    },
     boom(power, kind = 0) { // a firework bursting: a low thud, and a crackle after some of them
       if (!on || !ctx || ctx.state !== 'running') return; const t = ctx.currentTime + .12 + Math.random() * .1, o = ctx.createOscillator(), g = ctx.createGain(), n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain(), p = Math.min(1, power);
       o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(34, t + .3); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.42 * p, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .65); o.connect(g).connect(out); o.start(t); o.stop(t + .7);

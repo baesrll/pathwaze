@@ -348,7 +348,7 @@ html:has(.livepage){overflow:auto}.livepage{display:block;height:auto;overflow:v
 .act-it .link{margin:8px 0 0;padding:0}.act-now .note{margin-top:12px}
 #labels .flag{display:flex;align-items:center;gap:7px;height:30px;padding:0 11px 0 9px;border:2px solid #fff;border-radius:15px;background:#1d4fc4;color:#fff;font:700 14px/1 Inter,sans-serif;text-shadow:none;white-space:nowrap;box-shadow:0 2px 8px #0007}#labels .flag.fire{background:#c4201a}
 .flag i,.beacon{display:inline-block;width:10px;height:10px;border-radius:5px;background:#fff;animation:beacon 1.4s ease-in-out infinite}.beacon{width:.55em;height:.55em;margin-right:.45em}
-#labels .flag.broke{background:#a34700}#labels .flag.tow{background:#b3141b}.down .row .stripe{flex:none;margin-right:2px}.down .facts div{grid-template-columns:6.4em 1fr}.down .act+.act{margin-top:8px}
+#labels .flag.broke{background:#a34700}#labels .flag.tow{background:#b3141b}#labels .flag.sleigh{background:#0f6b3c}.santa p b{font-weight:600}.down .row .stripe{flex:none;margin-right:2px}.down .facts div{grid-template-columns:6.4em 1fr}.down .act+.act{margin-top:8px}
 @keyframes beacon{50%{opacity:.25;transform:scale(.7)}}@media(prefers-reduced-motion:reduce){.flag i,.beacon{animation:none}}
 .air-news.hot.police{background:#173f9e}.air-news.hot.broke{background:#8f3f00}.air-news.broke .facts div{grid-template-columns:7em 1fr}
 .air-news .air-about{margin-top:.7em!important;font-size:.85em!important;opacity:.85}
