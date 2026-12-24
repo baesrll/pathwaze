@@ -37,9 +37,9 @@ async function reports(request, env) {
 // NJ Transit, through the one copy that holds the sign-in. Each answer is shared for a few seconds between everyone this copy of the worker serves.
 const njtKept = {};
 async function njt(kind, env) {
-  const k = njtKept[kind]; if (k && Date.now() - k.at < 8000) return (await k.answer).clone();
-  const answer = env.NJT.get(env.NJT.idFromName('feed')).fetch('https://njt/' + kind).then(async r => new Response(await r.arrayBuffer(), r));
-  njtKept[kind] = { at: Date.now(), answer }; answer.catch(() => delete njtKept[kind]); return (await answer).clone();
+  // the bytes are what is shared: Cloudflare won't let one visitor's request read a Response that belongs to another's
+  if (!njtKept[kind] || Date.now() - njtKept[kind].at > 8000) { const w = njtKept[kind] = { at: Date.now() }; w.got = env.NJT.get(env.NJT.idFromName('feed')).fetch('https://njt/' + kind).then(async r => ({ status: r.status, type: r.headers.get('content-type'), body: await r.arrayBuffer() })); w.got.catch(() => { if (njtKept[kind] === w) delete njtKept[kind]; }); }
+  const { status, type, body } = await njtKept[kind].got; return new Response(body, { status, headers: { 'content-type': type, 'cache-control': 'no-store' } });
 }
 
 // Ride wait times at Walt Disney World. The source changes every five minutes, so one answer is shared for that long. Rides (below) keeps
