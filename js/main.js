@@ -407,6 +407,7 @@ async function start() {
       if (toPoster.url) URL.revokeObjectURL(toPoster.url); toPoster.url = url; art = { state: 'ready', key: a ? P.keyOf(a) : 'now', P, blob, url, text: a ? P.words(a, t) : P.wordsNow(n, t), name: `hudson-${a ? P.title(a).toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'trains-now'}.png` };
     } catch (e) { console.warn(e.message); if (!globalThis.navigator.onLine) maker = null; if (mineNow === art) art = { state: 'failed' }; } if (mineNow === art && mode.name === 'poster') { render(true, true); grow(); layout(); }
   }
+  const left = () => { const n = art.P.long(art.text); return `${n} of 280${n > 280 ? '. Too long for a free X account' : ''}`; };
   const grow = () => { const e = $('ptext'); if (!e) return; e.style.height = 'auto'; art.tall = e.scrollHeight + 2; e.style.height = art.tall + 'px'; }; addEventListener('resize', grow); // the box is as tall as its words
   const posterFile = () => new File([art.blob], art.name, { type: 'image/png' }), canShare = () => { try { return (NATIVE || matchMedia('(pointer:coarse)').matches) && !!navigator.canShare?.({ files: [posterFile()] }); } catch { return false; } };
   const posterCard = () => '<section class="card"><h2>Post it on X</h2><p class="note">Hudson makes a picture and the words about the latest alert. You post it.</p><button class="act" data-poster="" data-k="poster">Make a poster</button></section>';
@@ -478,7 +479,7 @@ async function start() {
       if (art?.state !== 'ready') return top + `<p class="note" role="status">${art?.state === 'failed' ? 'The poster could not be made. Try again.' : art?.state === 'none' ? 'The trains are still loading. Try again in a moment.' : 'Hudson is making it…'}</p>${['failed', 'none'].includes(art?.state) ? '<button class="act" data-poster="" data-k="again">Try again</button>' : ''}`;
       return `${top}<img class="poster" src="${art.url}" width="1600" height="900" alt="The poster Hudson made. Its words are below.">
         ${canShare() ? '<button class="act red" data-pshare data-k="pshare">Share to X</button>' : ''}${NATIVE ? '' : `<a class="act${canShare() ? '' : ' red'}" href="${art.url}" download="${art.name}" data-k="psave">Save the picture</a>`}
-        <label class="said">The words<textarea id="ptext" rows="8" data-k="ptext" style="height: ${art.tall}px;" spellcheck="true">${esc(art.text)}</textarea></label><p class="note" id="pleft">${P.long(art.text)} of 280</p>
+        <label class="said">The words<textarea id="ptext" rows="8" data-k="ptext" style="height: ${art.tall}px;" spellcheck="true">${esc(art.text)}</textarea></label><p class="note" id="pleft">${left()}</p>
         <div class="two"><button class="act" data-pcopy data-k="pcopy">Copy the words</button><a class="act" id="px" href="https://x.com/intent/post?text=${encodeURIComponent(art.text)}" target="_blank" rel="noopener" data-k="px">Open X</a></div>
         <p class="note">Open X fills in the words. Then add the picture you saved and tap Post.</p>
         <h3>Make one about</h3><div class="picks">${l.map(a => pick(P.keyOf(a), P.title(a), P.said(a, 90))).join('')}${pick('now', 'Trains running now', 'How many are out on each railroad')}</div>`;
@@ -712,7 +713,7 @@ async function start() {
     else if ('lock' in d) { lock = true; render(); }
     else if (b.id === 'swap') { [from, to] = [to, from]; save(); render(true); }
   });
-  box.addEventListener('input', e => { if (e.target.id !== 'ptext' || !art?.P) return; art.text = e.target.value; grow(); const n = art.P.long(art.text); $('pleft').textContent = `${n} of 280${n > 280 ? '. Too long for a free X account' : ''}`; $('px').href = 'https://x.com/intent/post?text=' + encodeURIComponent(art.text); });
+  box.addEventListener('input', e => { if (e.target.id !== 'ptext' || !art?.P) return; art.text = e.target.value; grow(); $('pleft').textContent = left(); $('px').href = 'https://x.com/intent/post?text=' + encodeURIComponent(art.text); });
   function wearMetro(k) { mnLook = k; scene.metroStyle(k); try { localStorage.setItem('pathwaze-metro', k); } catch {} render(true); }
   function wear(k) { look = k; scene.pathStyle(look); try { localStorage.setItem('pathwaze-train', look); } catch {} render(true); }
   const save = () => { try { localStorage.setItem('pathwaze-trip', JSON.stringify([from, to, ST[from].name, ST[to].name])); } catch {} };
