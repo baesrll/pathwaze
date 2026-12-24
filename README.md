@@ -163,6 +163,14 @@ From December 23 to 25 (`season` in `js/santa.js`) Santa's sleigh flies over New
 
 The route, sleigh and reindeer are our own drawings, and the voices are computer voices.
 
+## Monorail race
+
+`js/race.js` runs Hudson's Monorail Race on the Monorail page and in the stream: two monorails, one lap around the lagoon, on the two beams that really are side by side there. It is only there for the holidays, December 23 to 25 and December 31 and January 1 in New York time (`raceDay`). The whole race is decided by chance before it starts, and each lane wins half the time. The regular Resort and Express monorails are left out of the picture until it is over. In the stream it starts with the Race button or the E key, and about every half hour by itself. Hudson asks people to type a color in the chat, but nothing reads the chat.
+
+## Hudson's bloopers
+
+`js/bloopers.js` holds seven sketches (the hat, the missed train, the dispatcher, the tongue twister, getting stuck, the sneeze and the microphone), step by step, and how he moves in them. They are under Ask Hudson on the page, and in the stream with the Bloopers button or the H key, and about every 25 minutes by themselves while he is on. All seven come before one is repeated.
+
 ## Park hours
 
 `PARKS` in `js/monorail.js` has the hours reported through January 9, 2027, then the usual ones. The page lists them with the monorail's, and Hudson reads them out: which parks are closed, when each opens and about when the monorail stops. The monorail's closing times are worked out from the parks': an hour after the Magic Kingdom, and two after EPCOT.

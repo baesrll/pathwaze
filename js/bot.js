@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { LINES } from './lines.js';
 import { wardrobe } from './outfits.js';
+import { createGags, BLOOPERS } from './bloopers.js';
 
 const box = (w, h, d, r) => { // a box with rounded edges
   const b = .06, s = new THREE.Shape(), x = w / 2 - b, y = h / 2 - b; r = Math.min(r, x, y);
@@ -26,30 +27,33 @@ function figure(canvas) {
   for (const x of [-1, 1]) { const c = put(head, new THREE.CylinderGeometry(.27, .27, .2, 36), blue, x * .98, .6); c.rotation.z = Math.PI / 2; const l = put(head, new THREE.CylinderGeometry(.17, .17, .24, 32), glow, x * 1, .6); l.rotation.z = Math.PI / 2; }
   put(body, new THREE.CylinderGeometry(.24, .3, .3, 24), steel, 0, -.12);
   // a conductor's cap
-  const cap = new THREE.Group(); cap.position.set(0, 1.27, -.02); cap.rotation.x = -.1; head.add(cap); put(cap, new THREE.CylinderGeometry(.72, .68, .26, 44), navy, 0, .1); put(cap, new THREE.CylinderGeometry(.86, .74, .22, 44), navy, 0, .33); put(cap, new THREE.SphereGeometry(.86, 44, 12, 0, 6.3, 0, 1.571), navy, 0, .44).scale.y = .12;
+  const lid = new THREE.Group(), hats = new THREE.Group(); lid.position.y = 1.3; hats.position.y = -1.3; lid.add(hats); head.add(lid); const cap = new THREE.Group(); cap.position.set(0, 1.27, -.02); cap.rotation.x = -.1; hats.add(cap); put(cap, new THREE.CylinderGeometry(.72, .68, .26, 44), navy, 0, .1); put(cap, new THREE.CylinderGeometry(.86, .74, .22, 44), navy, 0, .33); put(cap, new THREE.SphereGeometry(.86, 44, 12, 0, 6.3, 0, 1.571), navy, 0, .44).scale.y = .12;
   put(cap, new THREE.CylinderGeometry(.7, .7, .07, 44), gold, 0, .04); const peak = put(cap, new THREE.CylinderGeometry(.8, .84, .055, 40, 1, false, -1.25, 2.5), dark, 0, -.03, .3); peak.rotation.x = .24; put(cap, new THREE.SphereGeometry(.13, 28, 18), gold, 0, .29, .8).scale.z = .45;
   // the face is drawn on the window
   const fc = document.createElement('canvas'); fc.width = 300; fc.height = 172; const g = fc.getContext('2d'), tex = new THREE.CanvasTexture(fc); tex.colorSpace = THREE.SRGBColorSpace; put(head, new THREE.PlaneGeometry(1.4, .8), new THREE.MeshBasicMaterial({ map: tex, transparent: true }), 0, .64, .722);
   // what he wears for the radio: a microphone on a boom, and an antenna
   const set = new THREE.Group(); head.add(set); set.visible = false; const boom = put(set, new THREE.TorusGeometry(.62, .035, 10, 26, 1.25), dark, .5, .5, .42); boom.rotation.set(-1.45, .15, -.95); put(set, new THREE.SphereGeometry(.1, 18, 14), dark, .62, .2, 1.0); put(set, new THREE.CylinderGeometry(.03, .045, .72, 12), dark, 1.06, 1.1, -.1); const tip = put(set, new THREE.SphereGeometry(.075, 16, 12), new THREE.MeshBasicMaterial({ color: '#ff4b3e' }), 1.06, 1.49, -.1);
   const arm = x => { const a = new THREE.Group(); a.position.set(x * .74, -.62, .05); all.add(a); const s = put(a, new THREE.CapsuleGeometry(.125, .5, 8, 18), sleeve, 0, -.32); put(a, new THREE.CylinderGeometry(.145, .145, .07, 24), gold, 0, -.6); put(a, new THREE.SphereGeometry(.175, 24, 18), white, 0, -.76); s.castShadow = false; return a; }, L = arm(-1), R = arm(1);
-  const dress = wardrobe(head, cap, cloth, sleeve, put, M); let worried = false, joy = 0, mouth = 0, open = 0, hop = 0, wave = 0, tuned = false, lean = 0, blink = 2, talk = 0;
+  const dress = wardrobe(head, cap, cloth, sleeve, put, M, hats), gags = createGags({ scene, all, body, head, lid, L, R }, THREE); let worried = false, joy = 0, mouth = 0, open = 0, hop = 0, wave = 0, tuned = false, lean = 0, blink = 2, talk = 0;
   function face(t, happy) {
-    g.clearRect(0, 0, 300, 172); g.fillStyle = '#7fd4ff'; if (worried) { g.strokeStyle = '#ffb35c'; g.lineWidth = 9; g.lineCap = 'round'; for (const [a, b] of [[62, 108], [238, 192]]) { g.beginPath(); g.moveTo(a, 34); g.lineTo(b, 18); g.stroke(); } } const shut = blink < .13 ? .1 : 1, look = Math.sin(t * .7) * 5;
+    g.clearRect(0, 0, 300, 172); if (gags.dark) { tex.needsUpdate = true; return; } const odd = gags.eyes; g.fillStyle = '#7fd4ff'; if (odd) {
+      g.strokeStyle = '#7fd4ff'; g.lineWidth = 13; g.lineCap = 'round'; for (const x of [88, 212]) { const s = x < 150 ? 1 : -1, l = (a, b, c, d) => { g.beginPath(); g.moveTo(x + a * s, b); g.lineTo(x + c * s, d); g.stroke(); }; if (odd === 'wide') { g.beginPath(); g.arc(x, 62, 34, 0, 7); g.fill(); g.fillStyle = '#0b0e16'; g.beginPath(); g.arc(x, 62, 12, 0, 7); g.fill(); g.fillStyle = '#7fd4ff'; } else if (odd === 'shut') { l(-20, 44, 18, 62); l(18, 62, -20, 80); } else if (odd === 'sad') { g.beginPath(); g.roundRect(x - 18, 62, 36, 26, 9); g.fill(); g.strokeStyle = '#ffb35c'; g.lineWidth = 9; l(-26, 48, 22, 30); g.strokeStyle = '#7fd4ff'; g.lineWidth = 13; } else if (Math.floor(t * 9) % 3) { l(-18, 42, 18, 80); l(18, 42, -18, 80); } else { g.beginPath(); g.roundRect(x - 26, 54 + s * 10, 52, 16, 6); g.fill(); } }
+    } else { if (worried) { g.strokeStyle = '#ffb35c'; g.lineWidth = 9; g.lineCap = 'round'; for (const [a, b] of [[62, 108], [238, 192]]) { g.beginPath(); g.moveTo(a, 34); g.lineTo(b, 18); g.stroke(); } } const shut = blink < .13 ? .1 : 1, look = Math.sin(t * .7) * 5;
     for (const x of [88, 212]) { if (happy) { g.lineWidth = 15; g.lineCap = 'round'; g.strokeStyle = '#7fd4ff'; g.beginPath(); g.arc(x, 74, 21, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); } else { const h = (worried ? 42 : 60) * shut; g.beginPath(); g.roundRect(x - 19 + look, (worried ? 68 : 58) - h / 2, 38, h, Math.min(15, h / 2)); g.fill(); } }
+    }
     g.fillStyle = '#ffd98a'; for (let i = 0; i < 9; i++) { const h = 7 + mouth * 46 * (1 - Math.abs(i - 4) / 6.5) * (.62 + .38 * Math.sin(t * 21 + i * 1.9)); g.beginPath(); g.roundRect(150 - 58 + i * 13, 130 - h / 2, 8, h, 4); g.fill(); } tex.needsUpdate = true;
   }
   return {
     drop() { gl.dispose(); gl.forceContextLoss(); }, still(n) { gl.setPixelRatio(1); gl.setSize(n, n, false); cam.aspect = 1; cam.updateProjectionMatrix(); },
     size() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return; gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); },
-    greet() { wave = 2.4; }, cheer() { joy = 4; }, mood(v) { worried = v; }, wear: dress, headset(v) { set.visible = v; }, listen(v) { tuned = v; },
+    greet() { wave = 2.4; }, cheer() { joy = 4; }, mood(v) { worried = v; }, wear: dress, headset(v) { set.visible = v; }, listen(v) { tuned = v; }, act(a) { if (!a && !gags.now) return; gags.set(a); if (!a) { gags.move(1); gags.rest(); } },
     draw(t, dt, speaking, level, still, copy) {
       mouth += ((speaking ? Math.min(1, level) : 0) - mouth) * Math.min(1, dt * 22); talk += ((speaking ? 1 : 0) - talk) * Math.min(1, dt * 5); wave = Math.max(0, wave - dt); joy = Math.max(0, joy - dt); hop += ((joy > 0 ? 1 : 0) - hop) * Math.min(1, dt * 8); blink -= dt; if (blink < 0) blink = 2 + Math.random() * 3.5;
       const m = still ? 0 : 1, up = Math.min(1, wave * 2, (2.4 - wave) * 3 + .001) * (wave > 0 ? 1 : 0); open += (up - open) * Math.min(1, dt * 9);
       all.position.y = (Math.sin(t * 1.7) * .035 + Math.abs(Math.sin(t * 7)) * .13 * hop) * m; all.rotation.y = -.3 + Math.sin(t * .55) * .07 * m; body.rotation.z = Math.sin(t * 1.1) * .018 * m;
       head.rotation.set(Math.sin(t * 5.2) * .035 * talk * m, (Math.sin(t * .8) * .1 + (worried ? Math.sin(t * 6) * .07 : 0)) * m, Math.sin(t * 1.3) * .035 * m + Math.sin(t * 3.1) * .03 * talk * m);
       lean += ((tuned ? 1 : 0) - lean) * Math.min(1, dt * 6); head.rotation.z -= .13 * lean; head.rotation.y += .12 * lean; tip.material.color.set(tuned && (still || t * 3 % 1 < .55) ? '#ff4b3e' : '#5b1f22');
-      const up2 = Math.max(open, hop); R.rotation.set(-.12, 0, .3 + up2 * 2.15 + Math.sin(t * 11) * .28 * up2 * m + lean * 1.95 * (1 - up2)); R.rotation.x -= .5 * lean * (1 - up2); L.rotation.set((-.15 - talk * (.95 + Math.sin(t * 3.4) * .22 * m)) * (1 - hop), 0, -.32 - talk * .22 * (1 - hop) - hop * (2.13 + Math.sin(t * 11 + 1) * .28 * m)); face(t, !worried && up2 > .5); gl.render(scene, cam); copy?.drawImage(canvas, 0, 0);
+      const up2 = Math.max(open, hop); R.rotation.set(-.12, 0, .3 + up2 * 2.15 + Math.sin(t * 11) * .28 * up2 * m + lean * 1.95 * (1 - up2)); R.rotation.x -= .5 * lean * (1 - up2); L.rotation.set((-.15 - talk * (.95 + Math.sin(t * 3.4) * .22 * m)) * (1 - hop), 0, -.32 - talk * .22 * (1 - hop) - hop * (2.13 + Math.sin(t * 11 + 1) * .28 * m)); if (gags.now) gags.move(m); face(t, !worried && up2 > .5); gl.render(scene, cam); copy?.drawImage(canvas, 0, 0);
     },
   };
 }
@@ -86,7 +90,7 @@ export function createBot({ sound, still, place }) {
     log: [], shown: () => !el.hidden, busy: () => busy, box: () => el,
     show() { if (!el.hidden) return; el.hidden = false; cap.classList.remove('on'); place(el); try { if (!fig) { fig = figure(canvas); fig.wear(outfit); fig.headset(gear); } } catch (e) { console.warn(e.message); el.hidden = true; return; } w = 0; last = 0; requestAnimationFrame(loop); },
     hide() { api.quiet(); el.hidden = true; },
-    quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); fig?.listen(false); sound.cutBot(); }, // stop in the middle of a line
+    quiet() { turn++; busy = false; till = 0; cap.classList.remove('on'); fig?.listen(false); fig?.act(null); el.classList.remove('gag'); sound.cutBot(); }, // stop in the middle of a line
     // He listens to the AI radio: what it says is shown in place of his own words. Resolves to false when it is cut short.
     async radio(calls) {
       const mine = ++turn; busy = true; fig?.listen(true);
@@ -96,12 +100,21 @@ export function createBot({ sound, still, place }) {
       }
       busy = false; fig?.listen(false); cap.classList.remove('on'); return true;
     },
+    // A blooper, from start to finish. Resolves to false when it is cut short.
+    async sketch(id, take) {
+      let mine = ++turn; busy = true; el.classList.add('gag'); const done = () => { fig?.act(null); el.classList.remove('gag'); };
+      for (const { say, act, fx, gap } of [...BLOOPERS[id].steps, ...(take % 2 ? [] : [{ say: 'blip-end', gap: .4 }])]) {
+        if (say) { const p = api.say(say, null, { gap, begin() { fig?.act(act || null); if (fx) sound.gag(fx); } }); mine = turn; const ok = await p; if (!ok || mine !== turn) return false; busy = true; }
+        else { fig?.act(act); if (fx) sound.gag(fx); await wait(gap); if (mine !== turn) return false; }
+      }
+      busy = false; done(); return true;
+    },
     // Say one line, then optionally read out an alert. With the sound off, its words are only shown. Resolves when it is over: true, or nothing when something else came in between.
-    async say(key, note) {
+    async say(key, note, bit) { // bit: when it belongs to a blooper
     // note.show: a place he has no recording for is only written
       const mine = ++turn, [line, secs] = LINES[key], text = note?.show ? `${line} ${note.show}` : line; if (note?.show) note = null; busy = true; if (note) sound.fetchAlert(note); const late = await sound.speak(key); if (mine !== turn) return; // how long until it is heard
       if (late > .05) await wait(late); if (mine !== turn) return;
-      api.log = [...api.log, key].slice(-60); const other = OTHERS[key.split('-')[0]]; who.textContent = other ? `${other}, an AI voice` : ''; cap.classList.toggle('radio', !!other); fig?.listen(!!other); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = other ? 0 : from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); await wait(secs + (note ? .3 : .9)); if (mine !== turn) return;
+      api.log = [...api.log, key].slice(-60); const other = OTHERS[key.split('-')[0]]; bit?.begin(); who.textContent = other ? `${other}, an AI voice` : bit ? 'Blooper' : ''; cap.classList.toggle('radio', !!other); fig?.listen(!!other); words.textContent = text; cap.classList.add('on'); from = performance.now(); till = other ? 0 : from + secs * 1000; if (key.startsWith('hi-') || key === 'bye') fig?.greet(); await wait(secs + (note ? .3 : bit ? bit.gap : .9)); if (mine !== turn) return;
       if (note) {
         const r = await sound.readAlert(note); if (mine !== turn) return; if (r?.late > .05) { await wait(r.late); if (mine !== turn) return; }
         const time = r ? r.secs : Math.max(4.5, note.length / 14), all = pieces(note); if (r) { from = performance.now(); till = from + time * 1000; }

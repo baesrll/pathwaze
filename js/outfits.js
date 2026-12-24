@@ -10,8 +10,8 @@ export function today(t) {
   return md >= 1227 || md <= 102 ? 'newyear' : md >= 1201 ? 'santa' : md <= 310 ? 'winter' : md >= 621 && md <= 907 ? 'summer' : md >= 1018 && md <= 1031 ? 'halloween' : 'conductor';
 }
 
-export function wardrobe(head, cap, coat, sleeves, put, M) {
-  const hats = { conductor: cap }, navy = coat.color.getStyle(), hat = (name, y = 1.24) => { const g = new THREE.Group(); g.position.set(0, y, 0); g.visible = false; head.add(g); return (hats[name] = g); };
+export function wardrobe(head, cap, coat, sleeves, put, M, lid) { // lid: what the hats sit in, so that they can fly off
+  const hats = { conductor: cap }, navy = coat.color.getStyle(), hat = (name, y = 1.24) => { const g = new THREE.Group(); g.position.set(0, y, 0); g.visible = false; lid.add(g); return (hats[name] = g); };
   const cone = (r, h, bend, drop) => { const g = new THREE.CylinderGeometry(.02, r, h, 40, 16, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = (p.getY(i) + h / 2) / h; p.setX(i, p.getX(i) + bend * k * k); p.setY(i, p.getY(i) + h / 2 - drop * k * k); } g.computeVertexNormals(); return g; };
   const ring = (g, r, tube, m, y, z = .86) => { const o = put(g, new THREE.TorusGeometry(r, tube, 14, 48), m, 0, y); o.rotation.x = Math.PI / 2; o.scale.y = z; return o; }, soft = { roughness: .95 };
   { const g = hat('santa'), red = M('#d3202c', soft), fur = M('#ffffff', { roughness: 1 }); red.side = THREE.DoubleSide; put(g, cone(.72, 1.2, .62, .42), red).scale.z = .86; ring(g, .72, .13, fur, .06); put(g, new THREE.SphereGeometry(.17, 24, 18), fur, .64, .78); }
