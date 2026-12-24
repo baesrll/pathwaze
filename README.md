@@ -26,7 +26,7 @@ If nothing answers, it shows "Estimated" and follows a typical timetable. Subway
 
 ## Pages
 
-`/` shows every train. Each railroad has a page of its own, with only its trains on the map: `/path`, `/subway`, `/nj-transit`, `/buses`, `/metro-north`, `/monorail` and `/disney-buses`.
+`/` shows every train. Each railroad has a page of its own, with only its trains on the map: `/path`, `/subway`, `/nj-transit`, `/buses`, `/metro-north`, `/monorail`, `/skyliner` and `/disney-buses`.
 Alerts, rider reports, the trip planner and the about page work the same way: `/alerts` for everything, `/subway-alerts` for one railroad. Stations and lines can be
 linked to as well, such as `/nj-transit?station=secaucus-junction` or `/subway?line=a`. The list is in `js/pages.js`, which the servers use too. The apps have the same pages without addresses.
 
@@ -93,7 +93,7 @@ On a tall screen the bottom part stays clear for a chat. Move the mouse or tap t
 - **Guess the train** is switched off for now. Set `GUESSING` to `true` in `js/stream.js` to bring it back.
 - **Breaking news:** a new PATH alert takes over the screen and the map goes to the line it names. Metro-North alerts do so only when a delay affects a whole line, and subway alerts only for severe delays or suspended trains.
 - **NJ buses only:** Hudson rides NJ Transit's buses, a different route each time, and prefers streets with 3D buildings. He says the route, counts the buses and calls the big terminals and malls. Buses follow the timetable and say "Scheduled" unless live positions are coming in.
-- **Disney only:** Hudson rides the monorails and the buses, stops at the hotels, the monorail's stations and shop and the 48 landmarks in the parks, and goes through the rides: how crowded a park is, the longest waits, what is down and for how long, and the shortest waits. Add `?stream=disney` to the address to start there.
+- **Disney only:** Hudson rides the monorails, the buses and the Skyliner, goes to a monorail when one breaks down (they are made up, see below), stops at the hotels, the monorail's stations and shop and the 48 landmarks in the parks, and goes through the rides: how crowded a park is, the longest waits, what is down and for how long, and the shortest waits. Add `?stream=disney` to the address to start there.
 - **Stations:** between trains, the stream visits a PATH station: first the street, then the platforms.
 - **Fun facts:** a new one every ten minutes, at 1:00, 1:10, 1:20 and so on. The normal page shows the same one.
 
@@ -104,13 +104,23 @@ The Monorail tab shows Walt Disney World's monorail in Florida: the Resort, Expr
 - **Every position is an estimate.** No public live feed exists. `js/monorail.js` runs nine trains to a pattern built from park hours and ride times, usually about 8:30 am to 11 pm. `PARKS` holds the longer hours reported for December 23, 2026 to January 2, 2027. Add other special days there.
 - **Ran yesterday** and **Rest of the week** show which of the twelve trains were out and which are likely through Sunday. Nobody publishes this, so it is a guess (`picks` in `js/monorail.js`) unless a rider logged a train.
 - **See one today?** lets people at the resort tap the color of each train they see. One tap for each device counts. A train seen today is always on the map, and one seen in the last week is likelier in the prediction. The log keeps eight days and sits with the rider reports (`REPORTS`).
-- Each train wears one of the real trains' twelve colors. Which train is on which line is a guess.
+- **Breakdowns are pretend.** Four times a day a monorail stops between two stations. One that was resting comes out of the shop and takes over at the Magic Kingdom, and the broken one creeps in, lets everybody off and goes to the shop. Trains behind it wait. Hudson says why it stopped, and that it is made up. **Break one down** on the page starts one, only for whoever tapped it. It happens on the Resort and Express lines, the two that pass the shop. `js/breakdown.js` holds the reasons, how many a day (`A_DAY`) and how the trains make way.
+- **New colors:** Magenta, Lavender, Mint, Sky, Navy and Copper are made up. As far as we could find, Disney has never had them. Three run each day, one on each line, and others wait in the shop to take over (`NEW` in `js/monorail.js`). They are left out of the prediction, the spotting list and the AI radio.
+- The others wear the real trains' twelve colors. Which train is on which line is a guess.
 - The resort sits at its own spot on the map plane, far from New York (`PLACE` in `js/monorail.js`), not where Florida really is.
 - **Landmarks in 3D:** 48 of them, across Magic Kingdom, EPCOT, Hollywood Studios and Animal Kingdom. Pick one on either Disney page to fly around it. They are simplified shapes, not exact copies.
 - **Hotels in 3D:** every resort hotel, on its real outline. `tools/wdw_hotels.py` builds `data/wdw-hotels.json` from Overture Maps footprints, and `js/hotels.js` dresses them. Colors, windows, roofs and trees are our own drawing.
 - **Where the monorails sleep:** the two-story shop behind the Magic Kingdom, with monorails upstairs and steam trains downstairs. Its roof fades when you look inside. The building and its eleven beams are on the map; which trains are parked there is a guess (`asleep` in `js/monorail.js`).
 - `js/resort.js` draws the beams and stations, and `js/parks.js` the landmarks. `tools/wdw_parks.py` builds `data/wdw-parks.json`, the real coaster and train tracks. No Disney logos, characters or artwork are used, and Pathwaze is not affiliated with Disney.
 - `tools/wdw.py` builds `data/wdw.json` and `data/wdw-buildings.json` from Overture Maps extracts (release 2026-12-16.0, which includes OpenStreetMap data, ODbL).
+
+## Disney Skyliner
+
+`/skyliner` shows the gondolas between Caribbean Beach, Hollywood Studios, Pop Century and Art of Animation, the Riviera and EPCOT.
+
+- **Every cabin is an estimate.** Disney publishes no positions. `js/skyliner.js` sends one about every ten seconds, slows them down in the stations and turns them round at the ends. The hours follow the parks'. `REST` holds the days it is closed, such as the ones reported for January 24 to 30, 2027.
+- The cables, stations and towers stand where the map has them. How high they are, and the look of the cabins, is our own drawing, in plain colors with no Disney artwork.
+- `tools/wdw_sky.py` builds `data/wdw-sky.json` from Overture Maps extracts, and `js/gondola.js` draws it.
 
 ## Disney Buses
 

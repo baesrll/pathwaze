@@ -9,13 +9,14 @@ export const RAIL = [
   { sys: 'TAXI', slug: 'taxis', tab: 'Taxis', title: 'NYC taxi map', about: 'Yellow taxis on New York’s real streets in 3D, with about what each ride costs. Example rides: taxis don’t share where they are.' },
   { sys: 'MN', slug: 'metro-north', tab: 'Metro-North', title: 'Metro-North train map', about: 'Metro-North trains on a live 3D map, from Grand Central to the Hudson Valley and Connecticut.' },
   { sys: 'WDW', slug: 'monorail', tab: 'Monorail', title: 'Disney Monorail map', about: 'Walt Disney World’s monorails on a 3D map, with estimated times, and ride wait times in the parks.' },
+  { sys: 'SKY', slug: 'skyliner', tab: 'Skyliner', title: 'Disney Skyliner map', about: 'Walt Disney World’s Skyliner gondolas on a 3D map: real cables, towers and stations, cabins to ride along in, and ride wait times.' },
   { sys: 'DIB', slug: 'disney-buses', tab: 'Disney Buses', title: 'Disney World bus map', about: 'Walt Disney World’s buses on a 3D map: every hotel, the four parks and Disney Springs, with estimated times and ride wait times.' },
 ];
 const PARTS = { home: '', alerts: 'alerts', reports: 'reports', trip: 'plan', about: 'about' }, WORDS = { alerts: 'Service alerts', reports: 'Rider reports', trip: 'Trip planner', about: 'About' };
-const OTHER = { taxi: 'taxis', cab: 'taxis', cabs: 'taxis', 'yellow-cab': 'taxis', 'nyc-taxis': 'taxis',  njt: 'nj-transit', njtransit: 'nj-transit', 'new-jersey-transit': 'nj-transit', bus: 'buses', metronorth: 'metro-north', mta: 'subway', nyc: 'subway', disney: 'monorail', 'disney-monorail': 'monorail', 'disney-bus': 'disney-buses', 'disney-transport': 'disney-buses', 'wait-times': 'monorail', waits: 'monorail', home: '', plan: 'plan', trip: 'plan', map: '' }; // what people may type
+const OTHER = { taxi: 'taxis', cab: 'taxis', cabs: 'taxis', 'yellow-cab': 'taxis', 'nyc-taxis': 'taxis',  njt: 'nj-transit', njtransit: 'nj-transit', 'new-jersey-transit': 'nj-transit', bus: 'buses', metronorth: 'metro-north', mta: 'subway', nyc: 'subway', disney: 'monorail', 'disney-monorail': 'monorail', 'disney-skyliner': 'skyliner', skyline: 'skyliner', 'disney-skyline': 'skyliner', gondola: 'skyliner', gondolas: 'skyliner', 'disney-bus': 'disney-buses', 'disney-transport': 'disney-buses', 'wait-times': 'monorail', waits: 'monorail', home: '', plan: 'plan', trip: 'plan', map: '' }; // what people may type
 export const page = sys => RAIL.find(p => p.sys === sys);
-// Buses have no rider reports, so they share everyone's. Taxis have no alerts and no trip planner either
-export const has = (sys, name) => !((sys === 'BUS' || sys === 'DIB') && name === 'reports' || sys === 'TAXI' && ['reports', 'alerts', 'trip'].includes(name));
+// Buses and the Skyliner have no rider reports, so they share everyone's. Taxis have no alerts and no trip planner either
+export const has = (sys, name) => !(['BUS', 'DIB', 'SKY'].includes(sys) && name === 'reports' || sys === 'TAXI' && ['reports', 'alerts', 'trip'].includes(name));
 export const address = (sys, name = 'home') => { if (!has(sys, name)) sys = 'ALL'; return [page(sys).slug, PARTS[name] ?? ''].filter(Boolean).join('-'); };
 export const heading = (sys, name = 'home') => { const w = WORDS[name], t = page(sys).tab; return (!w ? page(sys).title : sys === 'ALL' ? w : name === 'about' ? `About ${t}` : `${t} ${w.toLowerCase()}`) + ' · Pathwaze'; };
 const safe = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');

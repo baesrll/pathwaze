@@ -31,6 +31,9 @@ export const LINES = {
   WDW_R: { name: 'Resort Line', short: 'hotels loop monorail', colors: ['#0c9488'], cars: 6, sys: 'WDW', on: '#fff' },
   WDW_X: { name: 'Express Line', short: 'Magic Kingdom monorail', colors: ['#e2543d'], cars: 6, sys: 'WDW', on: '#fff' },
   WDW_E: { name: 'EPCOT Line', short: 'monorail', colors: ['#7a55d6'], cars: 6, sys: 'WDW', on: '#fff' },
+  SK_H: { name: 'Hollywood Studios line', short: 'skyliner gondola', colors: ['#c8452f'], cars: 1, sys: 'SKY', on: '#fff' },
+  SK_E: { name: 'EPCOT line', short: 'skyliner gondola riviera', colors: ['#2a7fc9'], cars: 1, sys: 'SKY', on: '#fff' },
+  SK_P: { name: 'Pop Century and Art of Animation line', short: 'skyliner gondola', colors: ['#b8860b'], cars: 1, sys: 'SKY', on: '#fff' },
   DB_M: { name: 'Magic Kingdom buses', short: 'disney bus', badge: 'MK', colors: ['#3557c4'], cars: 1, sys: 'DIB', on: '#fff' },
   DB_E: { name: 'EPCOT buses', short: 'disney bus', badge: 'EP', colors: ['#6b49c9'], cars: 1, sys: 'DIB', on: '#fff' },
   DB_H: { name: 'Hollywood Studios buses', short: 'disney bus', badge: 'HS', colors: ['#b8392f'], cars: 1, sys: 'DIB', on: '#fff' },
@@ -120,10 +123,11 @@ export function locate(tr, t) {
   if (t < dep[0]) return { leg: 0, f: 0, next: 0, stopped: true };
   for (let i = 0; i < n - 1; i++) {
     if (t < arr[i + 1]) {
-      const T = Math.max(1, arr[i + 1] - dep[i]), u = Math.max(0, (t - dep[i]) / T);
+      const h = tr.halts?.[i], part = h && (t < h.a ? [dep[i], h.a, 0, h.f] : t < h.b ? null : [h.b, arr[i + 1], h.f, 1 - h.f]); if (h && !part) return { leg: i, f: h.f, next: i + 1, stopped: false, halt: h }; // standing between two stations
+      const [from, to, f0, f1] = part || [dep[i], arr[i + 1], 0, 1], T = Math.max(1, to - from), u = Math.max(0, (t - from) / T);
       const a = Math.min(.45, 22 / T), k = 1 / (1 - a); // accelerate, cruise, brake
       const f = u < a ? k * u * u / (2 * a) : u > 1 - a ? 1 - k * (1 - u) ** 2 / (2 * a) : k * (u - a / 2);
-      return { leg: i, f, next: i + 1, stopped: false };
+      return { leg: i, f: f0 + f1 * f, next: i + 1, stopped: false };
     }
     if (t < dep[i + 1] && i + 1 < n - 1) return { leg: i + 1, f: 0, next: i + 1, stopped: true };
   }

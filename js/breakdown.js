@@ -1,0 +1,72 @@
+// Pretend monorail breakdowns. Disney doesn't say when a monorail breaks down, so every one of these is made up, and the page and Hudson both say so.
+// One stops on the beam between two stations. The shop sends out a train that was resting, which takes over at the Magic Kingdom. Then the
+// broken one creeps in, lets everybody off, and goes to the shop. The trains behind it wait their turn, so nothing ever overlaps.
+
+// Why it stopped. Real things that real monorails have (doors, rubber tires, power from the side of the beam), but which one it was is made up.
+export const WHY = [['A door sensor', 'A sensor says one of the doors isn’t shut all the way. The train won’t move until it does.'], ['A flat tire', 'Monorails roll on rubber tires, and one of them went flat.'], ['No power', 'The part that picks up electricity from the side of the beam came loose.'],
+  ['Stuck brakes', 'The brakes came on by themselves and won’t let go.'], ['A computer problem', 'The computer lost track of the train ahead, so it stopped to be safe.'], ['A hot motor', 'One of the motors got too hot and shut itself off.']];
+export const PRETEND = 'Pretend: Disney doesn’t say when a monorail breaks down, so we make these up.';
+
+const A_DAY = 4, MOVE = 8.5; // breakdowns a day, and metres a second to and from the shop
+const LINE = { WDW_X: { stops: 2, from: [0], home: 1 }, WDW_R: { stops: 5, from: [0, 1, 2], home: 3 } }; // stops in a lap, the stops after which one can break down, and where the Magic Kingdom comes
+const KINGDOM = 3; // among the stations
+
+/* The way to the shop and back: from the Magic Kingdom along the beam to where the shop's own beam leaves it. */
+export function shopWays(net) {
+  const read = p => { const o = []; let x = 0, y = 0; for (let i = 0; i < p.p.length; i += 2) o.push([(x += p.p[i]) / 10, (y += p.p[i + 1]) / 10, p.e[i / 2]]); return o; }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const write = q => { const p = [], e = []; let x = 0, y = 0; for (const [a, b, h] of q) { const X = Math.round(a * 10), Y = Math.round(b * 10); p.push(X - x, Y - y); x = X; y = Y; e.push(h); } return { p, e }; }, long = q => q.reduce((s, v, i) => s + (i ? far(v, q[i - 1]) : 0), 0);
+  const spur = read(net.spurs[0]), ways = {}; let cross = null;
+  for (const [line, way] of [['WDW_X', -1], ['WDW_R', 1]]) {
+    const pat = net.patterns.find(p => p.l === line && p.k.includes(KINGDOM) && (way > 0 || p.k.at(-1) === KINGDOM)), q = read(net.shapes[pat.s]), stop = pat.d[pat.k.indexOf(KINGDOM)], s = [0]; for (let i = 1; i < q.length; i++) s[i] = s[i - 1] + far(q[i], q[i - 1]);
+    let j = 0; q.forEach((v, i) => { if (far(v, spur[0]) < far(q[j], spur[0])) j = i; });
+    let run = q.map((v, i) => [...v, s[i]]).filter((v, i) => way > 0 ? v[3] > stop - 110 && i < j : v[3] < stop + 110 && i > j); if (way < 0) run.reverse();
+    const lead = Math.abs(run[0][3] - stop), off = [spur[0][0] - q[j][0], spur[0][1] - q[j][1]], ease = v => { const u = Math.max(0, 1 - Math.abs(s[j] - v[3]) / 60), k = u * u * (3 - 2 * u); return [v[0] + off[0] * k, v[1] + off[1] * k, v[2]]; }; run = run.map(v => (way > 0 ? ease(v) : v.slice(0, 3)));
+    if (way > 0) cross = write([...run.filter((v, i) => far(v, spur[0]) < 64), spur[0]]); // the two beams run side by side here, and this joins them
+    const out = [...run, ...spur], L = long(out); ways[line] = { out: write(out), back: write(out.slice().reverse()), at: [lead, L - 34], turn: long(run) - lead, secs: Math.round((L - 34 - lead) / MOVE) };
+  }
+  return { ways, cross };
+}
+
+/* A line's whole day, one departure at a time, so a stopped train holds up those behind it. */
+export function run({ line, runs, secs, units, first, shut, stay, who, troubles, way, busy }) {
+  const H = secs / units, GAP = .8 * H, K = LINE[line], N = K.stops, legs = [], where = []; runs.forEach((r, k) => r.arr.slice(1).forEach((a, i) => { legs.push(a - r.dep[i]); where.push([k, i]); }));
+  const U = Array.from({ length: units }, (_, u) => ({ u, who: { i: who[u] }, p: 0, ready: first + u * H + stay, arr: [first + u * H], dep: [], floor: [], halt: [], hold: null, list: [], done: false })), told = [], todo = troubles.slice();
+  const lead = x => U[(x.u + units - 1) % units], idx = (x, p) => (x.u ? p : p - N); // the train ahead, and which of its stops is the same one
+  const begin = (x, p) => { const [k, i] = where[p % N]; if (!i && !x.cur?.fresh) { x.cur && (x.cur.next = true); x.cur = { k: Math.floor(p / N), r: runs[k], who: x.who, from: p, stops: runs[k].arr.length, unit: x.u }; x.list.push(x.cur); } if (x.cur) x.cur.fresh = false; };
+  const clash = t => busy.some(b => Math.abs(b - t) < 52);
+  function go(x) {
+    const p = x.p, L = lead(x), q = idx(x, p), leg = legs[p % N]; let t = x.ready;
+    if (!where[p % N][1] && where[p % N][0] === 0 && !x.forced && x.arr[p] >= shut) { x.done = true; return; } // the day ends once a lap is finished
+    if (!x.forced && !L.done && q >= 0) { if (L.dep[q] === undefined || L.arr[q + 1] === undefined || L.hold?.p === q) { x.ready = Math.max(x.ready, L.ready) + .5; return; } t = Math.max(t, L.dep[q] + GAP, L.arr[q + 1] - leg + 100); }
+    if (x.floor[p + 1]) t = Math.max(t, x.floor[p + 1] - leg); if (t > x.ready + .01) { x.ready = t; return; } // look again when it is time
+    begin(x, p); x.forced = false; x.dep[p] = t; const T = todo[0];
+    if (T && K.from.includes(p % N) && x.arr[p] < shut - 1800 && (x.who.i !== undefined || told.length > 2 || T.asked) && T.t <= t + leg * .68) return breaks(x, p, t, leg, todo.shift());
+    x.arr[p + 1] = t + leg; x.hold = { p, leg, f: 1 - Math.min(.5, (260 / (leg * 9.5))) }; x.ready = t + leg * .8;
+  }
+  function pull(x) { // almost at the next stop: wait outside when the train ahead is still there
+    const { p, leg, f } = x.hold, L = lead(x), q = idx(x, p + 1), far = (1 - f) * leg * 1.25 + 8; if (!L.done && q >= 0) { const gone = L.dep[q]; if (gone === undefined) { x.ready = Math.max(x.ready, L.ready) + .5; return; } if (gone + 42 > x.arr[p + 1]) { const b = Math.max(x.dep[p] + leg * f + 12, gone + 42 - far); x.halt[p] = { f, a: x.dep[p] + leg * f + 6, b, wait: true }; x.arr[p + 1] = b + far; } }
+    x.hold = null; x.p = p + 1; x.ready = x.arr[p + 1] + stay;
+  }
+  function breaks(x, p, dep, leg, T) {
+    const L = lead(x), home = p - p % N + K.home, t1 = Math.max(T.t, dep + 50 + T.r * (leg * .68 - 50)), f = (t1 - dep - 22) / (leg - 22), spare = {}; // f: how far along it stands
+    const D = [(1 - f) * leg * 1.6 + 10]; for (let i = p + 1; i < home; i++) D.push(stay, legs[i % N] * 1.3); const rest = D.reduce((a, b) => a + b, 0);
+    let ahead = -1e9; if (!L.done && idx(x, home) >= 0) { const q = idx(x, home); let i = q; while (i >= 0 && L.dep[i] === undefined && L.arr[i] === undefined) i--; ahead = L.dep[i] ?? L.arr[i] + stay; for (; i < q; i++) ahead += legs[(i + N) % N] + stay; } // when the train in front is out of the Magic Kingdom
+    const R = line === 'WDW_R', meet = way.secs * (1 - way.turn / (way.at[1] - way.at[0])); let send = Math.max(t1 + 100, ahead + (R ? 112 - meet : 45 - way.secs)); while (R && clash(send + meet)) send += 4;
+    const inArr = send + way.secs, inDep = inArr + stay, t2 = Math.max(t1 + 240, inDep + 40 - rest); let s = t2; const arr = [s += D[0]], deps = []; for (let i = 1; i < D.length; i += 2) { deps.push(s += D[i]); arr.push(s += D[i + 1]); }
+    const bArr = arr.at(-1); let bDep = bArr + 90; while (R && clash(bDep + way.secs - meet)) bDep += 4; const bEnd = bDep + way.secs;
+    x.halt[p] = { f, a: t1, b: t2 }; arr.forEach((a, i) => { x.arr[p + 1 + i] = a; if (i < deps.length) x.dep[p + 1 + i] = deps[i]; });
+    const cur = x.cur, late = { arr: arr.slice(), dep: deps.slice() }; cur.broke = { p, home, bArr, bDep, bEnd, late, whole: R }; const own = x.who;
+    x.arr[home] = inArr; x.dep[home] = undefined; x.who = spare; x.p = home; x.ready = inDep; x.forced = true; x.list.push(x.cur = { spare: true, who: spare, v: t1 + 25, send, inArr, unit: x.u, no: T.n, next: true });
+    if (R) x.list.push(x.cur = { k: Math.floor(p / N), r: runs[0], who: spare, from: home, stops: 3, part: K.home, unit: x.u, fresh: true }); // the rest of the lap
+    U[(x.u + 1) % units].floor[home + (x.u + 1 === units ? N : 0)] = bDep + (R ? 62 : 160);
+    told.push({ ...T, line, t1, f, leg: p % N, own, spare, send, inArr, inDep, t2, bArr, bDep, bEnd, cur, stock: x.list.at(R ? -2 : -1) });
+  }
+  for (let guard = 0; guard < 2e5 && U.some(x => !x.done); guard++) { const x = U.filter(x => !x.done).sort((a, b) => a.ready - b.ready || a.u - b.u)[0]; x.hold ? pull(x) : go(x); }
+  return { units: U, told };
+}
+
+// When they happen on a day, spread between opening and closing. Two never overlap. mine: those someone asked for
+export function troublesOn(n, open, shut, roll, mine) {
+  const a = open + 4500, step = (shut - 7200 - a) / A_DAY, own = mine.map(m => ({ ...m })), auto = Array.from({ length: A_DAY }, (_, i) => ({ t: a + step * (i + .15 + .6 * roll(i + 200, n)), line: roll(i + 230, n) < .5 ? 'WDW_X' : 'WDW_R', r: roll(i + 260, n) })).filter(x => !own.some(m => x.t > m.t - 1100 && x.t < m.t + 3000));
+  const order = WHY.map((_, i) => [roll(i + 290, n), i]).sort((x, y) => x[0] - y[0]).map(x => x[1]); return [...auto, ...own].sort((x, y) => x.t - y.t).map((x, i) => ({ why: order[i % order.length], ...x, n: i }));
+}

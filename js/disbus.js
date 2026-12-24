@@ -11,7 +11,7 @@ const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x);
 // How far over to the curb a bus is, s metres along a route that waits at at[0] and at[1]: 1 in its bay, 0 on the road
 export const aside = (s, at) => 1 - ease(Math.min(Math.abs(s - at[0]), Math.abs(at[1] - s)) / PULL);
 const PARK = { d0: 'M', d1: 'E', d2: 'H', d3: 'A', d4: 'S' }, SPRINGS = [10, 23.5]; // Disney Springs: when most of its shops open, and when the last ones shut
-// Where a hotel has no bus, because there is a better way that isn't on this map
+// Where a hotel has no bus, because there is a better way
 const SKY = 'the Skyliner, Disney’s gondolas', FOOT = 'a walk or the boat', MONO = 'the monorail';
 const ELSE = { 'Pop Century': { d1: SKY, d2: SKY }, 'Art of Animation': { d1: SKY, d2: SKY }, 'Caribbean Beach': { d1: SKY, d2: SKY }, Riviera: { d1: SKY, d2: SKY }, BoardWalk: { d1: FOOT, d2: FOOT }, 'Yacht and Beach Club': { d1: FOOT, d2: FOOT },
   Contemporary: { d0: 'the monorail, or a ten-minute walk', d1: MONO }, 'Polynesian Village': { d0: 'the monorail or the boat', d1: MONO }, 'Grand Floridian': { d0: 'the monorail, the boat or a walk', d1: MONO }, 'Fort Wilderness': { d0: 'the boat, or a bus from the Settlement stop' } };
