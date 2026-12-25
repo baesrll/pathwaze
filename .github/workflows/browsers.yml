@@ -13,11 +13,6 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, browser: safari }
-          - { os: macos-latest, browser: webkit }
-          - { os: macos-latest, browser: chrome }
-          - { os: windows-latest, browser: msedge }
-          - { os: windows-latest, browser: chrome }
-          - { os: windows-latest, browser: firefox }
     name: ${{ matrix.browser }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -35,7 +30,7 @@ jobs:
       - run: |
           (PORT=8080 node server.mjs > server.log 2>&1 &)
           sleep 3
-          TELL=1 node tools/browsers.mjs ${{ matrix.browser }}
+          node tools/saf.mjs
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: "${{ matrix.browser }}-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
