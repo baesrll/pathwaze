@@ -1450,6 +1450,7 @@ async function start() {
   if (streaming) goStream({ full: false, wish, radio: { on: true, off: false }[query.get('radio')] }); // opened as a streaming program's browser source
 }
 start().then(() => steady.up()).catch(e => {
-  console.error(e); const gl = /webgl|context/i.test(e.message); steady.up(); if (!gl && steady.again('it did not start')) return;
-  steady.say(gl ? 'The 3D map needs WebGL, and this browser has it turned off. In Chrome or Edge, open Settings, then System, turn on graphics acceleration and restart the browser. In Safari, install the newest version. Then open Pathwaze again.' : 'The map could not load. Check your internet connection, then reload the page.');
+  console.error(e); steady.up(); const none = /webgl|context/i.test(e.message); let gl = none; if (!gl) try { const c = $('map').getContext('webgl2'); gl = !c || c.isContextLost(); } catch {} // none: turned off. Otherwise the graphics gave up while starting, which another try may fix
+  if (!none && steady.again('it did not start')) return;
+  steady.say(gl ? 'The 3D map needs WebGL, and it isn’t working in this browser. In Chrome or Edge, open Settings, then System, turn on graphics acceleration and restart the browser. In Safari, install the newest version. Then open Pathwaze again.' : 'The map could not load. Check your internet connection, then reload the page.');
 });

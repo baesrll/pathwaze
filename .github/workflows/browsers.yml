@@ -12,8 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, browser: safari }
-          - { os: macos-15, browser: safari }
+          - { os: macos-latest, browser: safari }
           - { os: macos-15-intel, browser: safari }
           - { os: macos-26, browser: safari }
     name: ${{ matrix.browser }} on ${{ matrix.os }}
