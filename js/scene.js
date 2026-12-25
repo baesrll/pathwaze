@@ -69,15 +69,15 @@ export function createScene(canvas, net, city) {
   /* buildings: 8 bytes a vertex: x*2, height*2, z*2, brightness */
   const bm = new THREE.ShaderMaterial({
     uniforms: { ...U, uC: (tint.bld = { value: C('#fff') }), uS: (tint.shade = { value: C('#000') }), uL: (tint.pane = { value: C('#fff') }), uLit: (U.uLit = { value: 1 }), uCut: (U.uCut = { value: 0 }) }, transparent: true, side: THREE.DoubleSide,
-    vertexShader: `attribute vec4 aP; attribute vec2 aM; uniform vec4 uSpot; varying float vD,vS,vH,vF; varying vec3 vP; void main(){ vP=aP.xyz*.5; vec2 mid=(modelMatrix*vec4(aM.x*.5,0.,aM.y*.5,1.)).xz; vF=uSpot.w*(1.-smoothstep(uSpot.z,uSpot.z*1.7,distance(mid,uSpot.xy))); vP.y=mix(vP.y,min(vP.y,.25),vF); // low around the station being shown
+    vertexShader: `attribute vec4 aP; attribute vec2 aM,aU; uniform vec4 uSpot; varying float vD,vS,vH,vF,vU; varying vec3 vP; void main(){ vP=aP.xyz*.5; vU=aU.x*.5; // how far along its wall vec2 mid=(modelMatrix*vec4(aM.x*.5,0.,aM.y*.5,1.)).xz; vF=uSpot.w*(1.-smoothstep(uSpot.z,uSpot.z*1.7,distance(mid,uSpot.xy))); vP.y=mix(vP.y,min(vP.y,.25),vF); // low around the station being shown
       vec4 p=modelViewMatrix*vec4(vP,1.); vD=-p.z; vS=aP.w*.001; vH=vP.y; gl_Position=projectionMatrix*p; }`,
     // lit windows: a grid on each wall, some on, blending to an even glow when too small to see
-    fragmentShader: `uniform vec3 uC,uS,uL; uniform float uUnder,uLit,uCut; varying float vS,vH,vF; varying vec3 vP; ${FOG}
+    fragmentShader: `uniform vec3 uC,uS,uL; uniform float uUnder,uLit,uCut; varying float vS,vH,vF,vU; varying vec3 vP; ${FOG}
       float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       void main(){
         if(vD<uCut) discard; // tall buildings right in front of the camera don't block a train you are following
         float s=vS>.99?1.:vS*(.72+.28*smoothstep(0.,45.,vH)); vec3 c=mix(uS,uC,s);
-        vec3 n=cross(dFdx(vP),dFdy(vP)); vec2 g=vec2(dot(vP.xz,normalize(vec2(-n.z,n.x)+1e-6))/6.,vP.y/5.); float w=max(fwidth(g.x),fwidth(g.y));
+        vec2 g=vec2(vU/6.,vP.y/5.); float w=max(fwidth(g.x),fwidth(g.y));
         if(vS<.99){ vec2 q=fract(g); float on=step(.5,rnd(mod(floor(g),289.)+floor(vP.y/40.)))*step(.22,q.x)*step(q.x,.78)*step(.25,q.y)*step(q.y,.8);
           c=mix(c,uL,mix(on*.95,.13,smoothstep(.3,.9,w))*smoothstep(1.,5.,vH)*uLit); }
         c=mix(c,mix(uS,uC,.32),.8*vF);
@@ -88,22 +88,22 @@ export function createScene(canvas, net, city) {
   const inside = ([x, y], p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i].y > y) !== (p[j].y > y) && x < (p[j].x - p[i].x) * (y - p[i].y) / (p[j].y - p[i].y) + p[i].x) c = !c; return c; };
   const blocks = new Map(), block = (x, y) => Math.floor(x / 150) + ',' + Math.floor(y / 150); // how many buildings stand in each 150 metre square
   function addBuildings(B, k, gone = [], home = town) { // k: units per half metre. gone: points whose buildings are left out, or a function that says which ones are
-    const vert = [], mid = [], idx = []; let fx = 0, fy = 0, d = 0, reach = 0;
+    const vert = [], mid = [], idx = [], along = []; let fx = 0, fy = 0, d = 0, reach = 0;
     for (let b = 0; b < B.n.length; b++) {
       fx += B.first[b * 2] * k; fy += B.first[b * 2 + 1] * k; reach = Math.max(reach, Math.hypot(fx, fy));
       const p = [new THREE.Vector2(fx, fy)];
       for (let i = 1; i < B.n[b]; i++) { const q = p[i - 1]; p.push(new THREE.Vector2(q.x + B.d[d++] * k, q.y + B.d[d++] * k)); }
       if (gone.call ? gone(p) : gone.some(g => inside(g, p))) continue; if (home === town) { const c = block((B.at?.[0] || 0) + fx, (B.at?.[1] || 0) + fy); blocks.set(c, (blocks.get(c) || 0) + 1); }
       const h = B.h[b] * 2, top = vert.length / 4, mx = p.reduce((s, q) => s + q.x, 0) / p.length, my = -p.reduce((s, q) => s + q.y, 0) / p.length; for (let i = 0; i < p.length * 5; i++) mid.push(mx, my);
-      for (const q of p) vert.push(q.x, h, -q.y, 1000);
+      for (const q of p) { vert.push(q.x, h, -q.y, 1000); along.push(0, 0); }
       for (const f of THREE.ShapeUtils.triangulateShape(p, [])) idx.push(top + f[0], top + f[1], top + f[2]);
       for (let i = 0; i < p.length; i++) {
         const a = p[i], c = p[(i + 1) % p.length], L = Math.hypot(c.x - a.x, c.y - a.y) || 1;
         const s = Math.round(1000 * (.5 + .28 * ((c.y - a.y) / L * -.75 + (c.x - a.x) / L * .66))), j = vert.length / 4; // light from the south-west
-        vert.push(a.x, 0, -a.y, s, c.x, 0, -c.y, s, c.x, h, -c.y, s, a.x, h, -a.y, s); idx.push(j, j + 1, j + 2, j, j + 2, j + 3);
+        const u = ((b * 13 + i * 7) % 400) * 12, U1 = Math.min(65535, u + Math.round(L)); vert.push(a.x, 0, -a.y, s, c.x, 0, -c.y, s, c.x, h, -c.y, s, a.x, h, -a.y, s); along.push(u, 0, U1, 0, U1, 0, u, 0); idx.push(j, j + 1, j + 2, j, j + 2, j + 3);
       }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('aP', new THREE.BufferAttribute(new Int16Array(vert), 4)); g.setAttribute('aM', new THREE.BufferAttribute(new Int16Array(mid), 2)); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    const g = new THREE.BufferGeometry(); g.setAttribute('aP', new THREE.BufferAttribute(new Int16Array(vert), 4)); g.setAttribute('aM', new THREE.BufferAttribute(new Int16Array(mid), 2)); g.setAttribute('aU', new THREE.BufferAttribute(new Uint16Array(along), 2)); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach / 2 + 700); const [x, y] = B.at || [0, 0], m = new THREE.Mesh(g, bm); m.position.set(x, 0, -y); m.renderOrder = 10; home.add(m);
   }
   addBuildings(city.buildings, 1, Object.entries(LOOKS).flatMap(([k, L]) => (L.gone || []).map(([x, y]) => [(net.stations[k].x + x) * 2, (net.stations[k].y + y) * 2])));

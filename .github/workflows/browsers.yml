@@ -35,7 +35,7 @@ jobs:
       - run: |
           (PORT=8080 node server.mjs > server.log 2>&1 &)
           sleep 3
-          node tools/browsers.mjs ${{ matrix.browser }}
+          TELL=1 node tools/browsers.mjs ${{ matrix.browser }}
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: "${{ matrix.browser }}-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
