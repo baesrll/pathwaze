@@ -15,6 +15,6 @@ const PIC = `return await new Promise(r => requestAnimationFrame(() => requestAn
 try {
   await ask('POST', at + '/window/rect', { x: 0, y: 25, width: 1280, height: 860 }).catch(() => {});
   await ask('POST', at + '/url', { url: 'http://localhost:8080/privacy.html' }); for (const l of String(await run(PAINT)).split('\n')) console.log('PAINT', l);
-  for (const [name, path] of [['usual', '/path?stream=PATH'], ['memory', '/path?stream=PATH&inmemory']]) { await ask('POST', at + '/url', { url: 'http://localhost:8080' + path }); await wait(12000); console.log('PICTURE shots/' + name + '.png', String(await run(PIC))); }
+  for (const [name, path] of [['pathstream', '/path?stream=PATH'], ['monostream', '/monorail?stream=WDW'], ['njt', '/nj-transit?stream=NJT'], ['page', '/path']]) { await ask('POST', at + '/url', { url: 'http://localhost:8080' + path }); await wait(12000); console.log('PICTURE shots/' + name + '.png', String(await run(PIC))); }
 } catch (e) { console.log('FAIL', e.message); }
 await ask('DELETE', at).catch(() => {}); p.kill(); process.exit(0);

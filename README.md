@@ -27,6 +27,7 @@ If nothing answers, it shows "Estimated" and follows a typical timetable. Subway
 - Live feeds and map files are asked for again when they fail, and at once when the computer wakes up or the internet returns.
 - One part that fails, such as the parade, is left out and the trains keep running.
 - The picture gets less sharp while a computer can't keep up, and sharper again when it can.
+- Some Macs can't hand Safari's usual 2D drawings to the graphics chip, which left the trains black. The page tries one first, and keeps them all in memory there.
 - **Check it on real ones:** Actions → Browsers → Run workflow opens the site in Safari, Chrome, Edge and Firefox on a Mac and a PC (`tools/browsers.mjs`).
 
 ## Windows and iPhone apps
