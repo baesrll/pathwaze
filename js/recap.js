@@ -63,7 +63,7 @@ export function scenes(o, said) {
   const r = o.recap, S = k => said[k] && [k, said[k][0]], out = [{ kind: 'open', words: [[!r.today ? 'rc-hi2' : r.late8 ? 'rc-hi' : 'rc-hi3'], ...(r.part ? [['rc-part']] : [])] }], x = r.list[0];
   if (x) {
     const l = x.lines.length === 1 && S('rcl-' + x.lines[0]), words = l ? pieces(S(x.w > 1 ? 'rc-shut' : 'rc-slow'), l) : [[x.sys === 'PATH' ? 'rc-on-path' : x.sys === 'MN' ? 'rc-on-mn' : 'rc-on-sub']]; if (x.why && said['rc-why-' + x.why]) words.push(['rc-why-' + x.why]); words.push(['rc-for-' + near(FOR, x.secs / 60)]); out.push({ kind: 'delay', x, words });
-  } else out.push({ kind: 'calm', words: [['rc-calm']] });
+  } else if (r.to - r.from > 3600) out.push({ kind: 'calm', words: [['rc-calm']] });
   if (r.late) out.push({ kind: 'late', words: [['rc-late'], ['rc-min-' + near(LATE, r.late.secs / 60)]] });
   const b = o.busy[0]; if (b && S('rcl-' + b[0])) { const n = MANY.filter(m => m < b[1]).at(-1); out.push({ kind: 'busy', words: [...pieces(S('rc-busy'), S('rcl-' + b[0])), ...(n ? [['rc-more-' + n]] : [])] }); }
   const q = r.rides.find(q => S('rcr-' + q.s)); if (q) out.push({ kind: 'ride', q, words: [...pieces(S('rc-ride'), S('rcr-' + q.s)), ['rc-for-' + near(FOR, q.secs / 60)]] });
