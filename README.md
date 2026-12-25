@@ -20,6 +20,15 @@ Two are included:
 On a host that only serves files, such as GitHub Pages, the app tries the community API at `path.api.razza.dev`.
 If nothing answers, it shows "Estimated" and follows a typical timetable. Subway and Metro-North trains then follow their official timetables.
 
+## Staying up on PCs and Macs
+
+- `js/steady.js` runs first. It adds what older browsers lack, and loads the page again (at most twice in ten minutes) when one of its files is cut off or from before an update. After that it says what to do.
+- If the graphics chip resets (sleep, a driver update, another program), the map draws itself again. If it doesn't come back within 8 seconds, the page reloads.
+- Live feeds and map files are asked for again when they fail, and at once when the computer wakes up or the internet returns.
+- One part that fails, such as the parade, is left out and the trains keep running.
+- The picture gets less sharp while a computer can't keep up, and sharper again when it can.
+- **Check it on real ones:** Actions → Browsers → Run workflow opens the site in Safari, Chrome, Edge and Firefox on a Mac and a PC (`tools/browsers.mjs`).
+
 ## Windows and iPhone apps
 
 `apps/` holds a Windows app and an iPhone and iPad app made from the same files. See [apps/README.md](apps/README.md).
