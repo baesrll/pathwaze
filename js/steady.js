@@ -1,3 +1,4 @@
+if (/inmemory/.test(location.search)) { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, a) { return o.call(this, k, k === '2d' ? { willReadFrequently: true, ...a } : a); }; }
 // Runs before everything else, in any browser: what older ones on PCs and Macs are missing, and what to do when the page can't start or gets stuck.
 (function () {
   function add(o, k, f) { if (o && !o[k]) Object.defineProperty(o, k, { value: f, configurable: true, writable: true }); }

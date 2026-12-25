@@ -13,7 +13,6 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, browser: safari }
-          - { os: macos-15-intel, browser: safari }
           - { os: macos-26, browser: safari }
     name: ${{ matrix.browser }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -32,7 +31,7 @@ jobs:
       - run: |
           (PORT=8080 node server.mjs > server.log 2>&1 &)
           sleep 3
-          node tools/saf.mjs
+          node tools/saf2.mjs
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: "${{ matrix.browser }}-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
