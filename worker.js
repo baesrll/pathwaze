@@ -9,6 +9,8 @@ import { RideDay, florida } from './js/rides.js';
 import { CallLog, LIST, parseCalls } from './js/deputies.js';
 import { channel } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
+import { weatherman } from './js/weather.js';
+import { DayLog } from './js/recap.js';
 import { pathAlerts, metroAlerts, subwayAlerts, reading, spoken, nameOf } from './js/alerts.js';
 
 const get = async url => { const r = await fetch(url, { cf: { cacheTtl: 10, cacheEverything: true } }); if (!r.ok) throw new Error('feed answered ' + r.status); return r; };
@@ -66,6 +68,16 @@ async function calls(env) {
 const onAir = channel(YOUTUBE, async (u, more) => { const r = await fetch(u, { headers: { 'accept-language': 'en', 'user-agent': 'Mozilla/5.0 (compatible; live-check/1.0)', ...more }, cf: { cacheTtl: 60, cacheEverything: true } }); if (!r.ok) throw new Error('answered ' + r.status); return r.text(); });
 const live = async () => new Response(JSON.stringify(await onAir()), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=30' } });
 
+// The weather at both places on the map, from the National Weather Service, asked for every ten minutes at most
+const weather = weatherman(async u => { const r = await fetch(u, { headers: { accept: 'application/geo+json', 'user-agent': 'train-map-weather/1.0' }, cf: { cacheTtl: 300, cacheEverything: true }, signal: AbortSignal.timeout(10000) }); if (!r.ok) throw new Error('the weather service answered ' + r.status); return r.json(); });
+
+// The day's diary for Hudson's recap, with what the diary of the rides adds. Shared for a minute
+let told = null;
+async function recap(env) {
+  if (!told || Date.now() - told.at > 60000) { const w = told = { at: Date.now(), got: Promise.all([env.DIARY.get(env.DIARY.idFromName('days')).fetch('https://day/').then(r => r.json()), env.RIDES ? env.RIDES.get(env.RIDES.idFromName('day')).fetch('https://worst/').then(r => r.json()).catch(() => null) : null]).then(([d, rides]) => ({ ...d, rides })) }; w.got.catch(() => { if (told === w) told = null; }); }
+  return json(await told.got);
+}
+
 // Hudson's posts on X: the account's name and the last few, shared for half a minute between everyone
 let xs = null;
 async function onX(env) {
@@ -74,8 +86,8 @@ async function onX(env) {
 }
 
 export default {
-  // every three minutes, set in wrangler.jsonc. Without the keys for X there is nothing to do
-  async scheduled(event, env, ctx) { if (env.POSTER && env.X_CLIENT_ID) ctx.waitUntil(env.POSTER.get(env.POSTER.idFromName('hudson')).fetch('https://x/', { method: 'POST' })); },
+  // every three minutes, set in wrangler.jsonc: a line in the day's diary, and Hudson's posts on X once its keys are there
+  async scheduled(event, env, ctx) { if (env.DIARY) ctx.waitUntil(env.DIARY.get(env.DIARY.idFromName('days')).fetch('https://day/', { method: 'POST' })); if (env.POSTER && env.X_CLIENT_ID) ctx.waitUntil(env.POSTER.get(env.POSTER.idFromName('hudson')).fetch('https://x/', { method: 'POST' })); },
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
     if (pathname === '/api/voice') {
@@ -90,6 +102,8 @@ export default {
       try { return await connect(request, env.X_CLIENT_ID || '', () => x.fetch('https://x/').then(r => r.json()), c => x.fetch('https://x/link', { method: 'POST', body: JSON.stringify(c) }).then(r => r.json())); } catch (e) { console.warn(e.message); return new Response('Please try again', { status: 502 }); }
     }
     if (pathname === '/api/waits') try { return await waits(env); } catch (e) { console.warn(e.message); return new Response('Wait times unavailable', { status: 502 }); }
+    if (pathname === '/api/weather') try { return new Response(JSON.stringify(await weather()), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=120' } }); } catch (e) { console.warn(e.message); return new Response('Weather unavailable', { status: 502 }); }
+    if (pathname === '/api/recap') { if (!env.DIARY) return new Response('Not found', { status: 404 }); try { return await recap(env); } catch (e) { console.warn(e.message); return new Response('Recap unavailable', { status: 502 }); } }
     if (pathname === '/api/calls') try { return await calls(env); } catch (e) { console.warn(e.message); return new Response('Calls unavailable', { status: 502 }); }
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(pathname)?.[1];
@@ -178,6 +192,7 @@ export class Rides {
   hear() { return this.busy ||= (async () => { const l = await sheriff(), t = Date.now() / 1000; if (this.log.note(l, t) || t - (this.wrote || 0) > 1500) { this.wrote = t; await this.store.put('log', this.log.d); } })().finally(() => (this.busy = null)); }
   look() { return this.busy ||= (async () => { const { parks } = await lines(), t = Date.now() / 1000; this.last = { t, parks: { ...this.last?.parks, ...parks } }; this.day.note(parks, t); await this.store.put({ day: this.day.d, last: this.last }); })().finally(() => (this.busy = null)); }
   async fetch(request) {
+    if (new URL(request.url).hostname === 'worst') { const d = this.day.d; return Response.json({ day: d.date ? { date: d.date, list: this.day.worst() } : null, last: d.last || null }); } // only reads: it doesn't start the looking
     const t = Date.now() / 1000; if (t - this.asked > 3600) { this.asked = t; await this.store.put('asked', t); }
     if (new URL(request.url).hostname === 'calls') {
       if (!await this.store.getAlarm()) { await this.store.put('job', 'calls'); await this.store.setAlarm(Date.now() + 3e5); }
@@ -190,5 +205,18 @@ export class Rides {
   async alarm() {
     const t = Date.now() / 1000, { hour } = florida(t); if (t - this.asked > 129600) return; if (await this.store.get('job') === 'calls') { await this.store.setAlarm(Date.now() + 3e5); try { await this.hear(); } catch (e) { console.warn(e.message); } return; } const open = hour > 6.8 && hour < 26;
     await this.store.setAlarm(Date.now() + (open ? 3e5 : 18e5)); if (open) try { await this.look(); } catch (e) { console.warn(e.message); }
+  }
+}
+
+// The day's diary for the recap (js/recap.js): what the railroads' alerts said and for how long, and NJ Transit's latest train. A line every three minutes
+export class Diary {
+  constructor(ctx, env) { this.store = ctx.storage; this.env = env; ctx.blockConcurrencyWhile(async () => { this.log = new DayLog(await this.store.get('days')); }); }
+  async look() {
+    const read = (path, f) => relay(path).then(r => r.json()).then(j => f(j)).catch(() => null), [PATH, MN, SUB, NJT] = await Promise.all([read('/api/alerts', pathAlerts), read('/api/mnr-alerts', metroAlerts), read('/api/subway-alerts', subwayAlerts), this.env.NJT ? this.env.NJT.get(this.env.NJT.idFromName('feed')).fetch('https://njt/trains').then(r => (r.ok ? r.json() : null)).then(j => j?.rows || null).catch(() => null) : null]);
+    if (!PATH && !MN && !SUB && !NJT) return; this.log.note({ PATH, MN, SUB, NJT }, Date.now() / 1000); await this.store.put('days', this.log.d);
+  }
+  async fetch(request) {
+    if (request.method === 'POST') { try { await this.look(); } catch (e) { console.warn('diary: ' + e.message); } return new Response(null, { status: 204 }); }
+    return Response.json(this.log.see(Date.now() / 1000));
   }
 }

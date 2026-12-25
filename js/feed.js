@@ -58,6 +58,7 @@ const jersey = name => (NATIVE ? SITE + '/' : '') + 'api/njt-' + name;
 export async function pollNJT() { try { const j = await getJSON(jersey('trains')); return Array.isArray(j.rows) ? j : null; } catch { return null; } }
 export async function njtAlerts() { try { const j = await getJSON(jersey('alerts')); return Array.isArray(j.rows) ? jerseyAlerts(j.rows) : null; } catch { return null; } }
 // Ride wait times at Walt Disney World -> { M: { at, rides }, ... }, or null when they can't be read
+export const ask = path => getJSON((NATIVE ? SITE + '/' : '') + path); // one of the relay's own answers
 export async function pollWaits() { try { const j = await getJSON((NATIVE ? SITE + '/' : '') + 'api/waits'); return j.parks && typeof j.parks === 'object' ? j.parks : null; } catch { return null; } }
 // Hudson's account on X, once it is connected: { handle, posts }
 export async function pollX() { try { const j = await getJSON((NATIVE ? SITE + '/' : '') + 'api/x'); return j.on && /^\w{1,15}$/.test(j.handle || '') ? { handle: j.handle, posts: (j.posts || []).filter(p => /^\d+$/.test(p.id) && typeof p.text === 'string') } : null; } catch { return null; } }

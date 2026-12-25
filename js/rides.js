@@ -22,10 +22,10 @@ export const levelOf = r => r == null ? null : EDGE.filter(e => r > e).length;
 export class RideDay {
   constructor(o) { this.d = o?.parks ? o : { date: '', parks: {}, seen: {}, began: '' }; }
   note(parks, t) {
-    const { date } = florida(t), d = this.d; if (d.date !== date) { d.date = date; d.parks = {}; } d.began ||= date;
+    const { date } = florida(t), d = this.d; if (d.date !== date) { if (d.date) d.last = { date: d.date, list: this.worst() }; d.date = date; d.parks = {}; } d.began ||= date;
     for (const k in parks) {
       const p = parks[k], l = PARKS[k] ? big(k, p) : [], o = d.parks[k] ||= { from: p.at, at: 0, up: false, r: {}, crowd: [] }; if (!l.length || p.at <= o.at || florida(p.at).date !== date) continue;
-      const was = o.up; o.up = running(l); o.at = p.at; const off = l.filter(r => r[1] === null && o.r[r[2]]?.[0]), all = !o.up || off.length > 4 && off.length > l.length * .3; // so many at once is the park closing, or a storm
+      const was = o.up; o.up = running(l); o.at = p.at; if (o.up) o.shut = 0; else if (was) o.shut = p.at; const off = l.filter(r => r[1] === null && o.r[r[2]]?.[0]), all = !o.up || off.length > 4 && off.length > l.length * .3; // so many at once is the park closing, or a storm
       for (const [, w, s] of l) {
         const r = o.r[s] ||= [null, 0, 0, 0], on = w !== null; // open?, stopped at, times stopped, seconds stopped before, when it opened again, how long that stop was
         if (on) { if (r[0] === false && r[1]) { r[3] += p.at - r[1]; if (r[4] === 0) { r[4] = p.at; r[5] = p.at - r[1]; } r[1] = 0; } r[0] = true; d.seen[s] = date; } else if (r[0]) { r[0] = false; r[1] = p.at; if (was && !all) { r[2]++; r[4] = 0; } else r[4] = -1; }
@@ -33,6 +33,10 @@ export class RideDay {
       const c = crowd(k, p); if (c !== null && o.up && p.at - (o.crowd.at(-1)?.[0] || 0) > 840) { o.crowd.push([p.at, Math.round(c * 100)]); if (o.crowd.length > 80) o.crowd.shift(); }
     }
     return this;
+  }
+  // the rides that were closed longest today, for the recap: { k: park, s: ride, secs, times }. Closing time doesn't count
+  worst(n = 3) {
+    return Object.entries(this.d.parks).flatMap(([k, o]) => Object.entries(o.r).filter(([, r]) => r[2]).map(([s, r]) => ({ k, s, times: r[2], secs: Math.round(r[3] + (r[0] === false && r[1] ? Math.max(0, (o.shut || o.at) - r[1]) : 0)) }))).filter(x => x.secs > 900).sort((a, b) => b.secs - a.secs).slice(0, n);
   }
   // what goes to the page with a park's waits
   of(k) {

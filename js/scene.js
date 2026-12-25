@@ -8,6 +8,7 @@ import { createHotels } from './hotels.js';
 import { createSkyway } from './gondola.js';
 import { createFireworks } from './fireworks.js';
 import { createSanta } from './santa.js';
+import { createSky } from './sky.js';
 import { createParade, nearStreet } from './parade.js';
 import { createGate } from './race.js';
 import { createTractor, LONG as TRACTOR } from './tractor.js';
@@ -233,7 +234,7 @@ export function createScene(canvas, net, city) {
     const xs = p.map(q => q.x), ys = p.map(q => q.y), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let all = 0, hit = 0; if (skyway?.covers(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (hotels.has(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true; if (parks.clear(b.at[0] + (x0 + w / 2) / 2 - PLACE.x, b.at[1] + (y0 + h / 2) / 2 - PLACE.y)) return true;
     for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const x = x0 + w * (i + .5) / 9, y = y0 + h * (j + .5) / 9; if (!inside([x, y], p)) continue; all++; if (parks.covers(b.at[0] + x / 2 - PLACE.x, b.at[1] + y / 2 - PLACE.y)) hit++; } return hit > all * .24;
   }, florida);
-  let gate = null, finish = null, santa = null, flying = 0, sparks = null, bursting = null, tractor = null, towing = null, towSpot = null, parks = null, hotels = null, skyway = null, asleep = [], peeking = false, floats = null, marching = null, runs = null, rides = null;
+  let air = null, falling = null, gate = null, finish = null, santa = null, flying = 0, sparks = null, bursting = null, tractor = null, towing = null, towSpot = null, parks = null, hotels = null, skyway = null, asleep = [], peeking = false, floats = null, marching = null, runs = null, rides = null;
   async function addResort(R, { ground, streets }, buildings, tracks, stay, sky) {
     const own = [flat('water', polyGeo(ground.water), 1), flat('park', polyGeo(ground.park), 2), flat('minor', lineGeo(streets.street), 3, true), flat('minor', lineGeo(streets.minor), 3, true), flat('major', lineGeo(streets.major), 4, true)]; await rest();
     skyway = createSkyway(sky, { fog: FOG, uniforms: U, C, undelta, over, shadow }, PLACE); florida.add(skyway.group); // shown once the ground under it has loaded
@@ -364,6 +365,7 @@ export function createScene(canvas, net, city) {
     nova(f, g) { novel = f; dressed = g; }, // and which Christmas clothes an original one wears, 0 for none
      gate(q) { finish = q; }, // the line of the monorail race
     parade(p, t) { marching = p && { p, t }; }, // what goes by at the Magic Kingdom, if anything
+    weather(w) { falling = w; }, weathering: () => air?.state(), // what falls from the sky here: from sight() in weather.js, or nothing
     santa(t) { flying = t; }, // the time, on the days he is out
     rides(o) { rides = o; }, // the parks' rides: { t, up(k): is it open?, ride: the one someone is on }
     rideAt(px, py, reach) { // the ride whose train, or whose middle, is nearest to a spot on the screen: { k, i, d }
@@ -395,7 +397,7 @@ export function createScene(canvas, net, city) {
       U.uW.value = Math.max(3.4, view.dist * (.0036 - .0017 * z) * Math.min(1.5, Math.max(1, 900 / H)));
       U.uSlim.value = 1 - .62 * Math.min(1, Math.max(0, (900 - view.dist) / 600)); // slimmer lines up close, so the trains stand out
       const spot = view.dist < 1500 && models.spot(focus); open += ((spot ? 1 : 0) - open) * (still ? 1 : 1 - Math.exp(-dt * 5)); if (spot) U.uSpot.value.set(spot[0], spot[1], spot[2], open); else U.uSpot.value.w = open;
-      U.uFog.value.set(view.dist * 1.5 + 2500, view.dist * 4.5 + 8000); bm.depthWrite = under < .5; U.uCut.value = view.dist < 700 ? view.dist * .55 : 0; place();
+      const thick = eye || under > .5 ? 0 : air?.fog || 0; U.uFog.value.set((view.dist * 1.5 + 2500) * (1 - .62 * thick), (view.dist * 4.5 + 8000) * (1 - .55 * thick)); bm.depthWrite = under < .5; U.uCut.value = view.dist < 700 ? view.dist * .55 : 0; place();
       town.visible = view.dist < 26000; if (streets) streets.visible = drawn('TAXI') && view.dist < 2600; for (const m of near) m.visible = view.dist < 45000; for (const m of local) m.visible = view.dist < 16000;
       const w = U.uW.value;
       for (const c of codes) { const s = stops[c]; s.g.visible = !eye && drawn('PATH'); s.g.position.set(s.x, s.d * U.uEx.value, s.z); s.g.scale.setScalar(w * (view.dist < 700 ? .9 : c === focus ? 2.7 : z > .3 ? 1.25 : 1.9)); }
@@ -417,6 +419,8 @@ export function createScene(canvas, net, city) {
       if (flying && !santa) { santa = createSanta({ fog: FOG, uniforms: U, C }); over.add(santa.group); } santa?.frame(!eye && under < .5 ? flying : 0, { dist: view.dist, night, px: H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)), still });
       if (there && !floats && (marching && view.dist < 2600 || nearStreet(view.x, view.y, view.dist))) { floats = createParade({ fog: FOG, uniforms: U, C }); florida.add(floats.group); } floats?.frame(there && !eye ? marching?.p : null, marching?.t ?? Date.now() / 1000, { x: view.x, y: view.y, dist: view.dist, night, px: H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)), still });
       if (finish && !gate) { gate = createGate({ fog: FOG, uniforms: U, C }); florida.add(gate.group); } gate?.frame(there ? finish : null, night, H * gl.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)));
+      if (falling && !air) { air = createSky(); over.add(air.over); world.add(air.veil); }
+      if (air) { const out = !eye && under < .5; air.frame(out ? falling : null, { t: performance.now() / 1000, dt, still: still || !out, x: view.x, y: view.y, h: view.h, dist: view.dist, night: Math.max(pal.lit === 1 ? 1 : 0, under) > .5, W, H, ratio: gl.getPixelRatio(), few: api.soft1 ??= api.soft() }); if (!out) air.over.visible = air.veil.visible = false; else air.over.visible = true; }
       models.frame({ dist: view.dist, focus, night, under, deep: U.uEx.value });
       for (const f of fleet) f.n = 0; np = 0; nj?.begin(); const look = seen1 = { time: performance.now() / 1000, w, z, plain, dist: view.dist, view, cam };
       for (const r of ribbons) for (const m of r.ms) m.visible = !eye && !r.off && drawn(r.sys) && (r.away ? there && view.dist > (r.sys === 'SKY' ? 1500 : 900) : !there); if (resort) { resort.frame({ dist: there ? view.dist : 1e9, night, riding: trains.some(t => t.follow === t.id), peek: peeking, open: trains.some(t => t.path.startsWith('W')) }); parks.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); runs.frame({ t: rides?.t ?? Date.now() / 1000, up: rides?.up ?? (() => false), ride: rides?.ride, dist: there && !eye ? view.dist : 1e9, night, wide: resort.wide, still, view }); hotels.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide }); skyway?.frame({ dist: there ? view.dist : 1e9, night, wide: resort.wide, riding: view.dist < 900 && trains.some(t => t.follow === t.id && t.path.startsWith('SK')) }); skyway?.begin(); } poolMat.depthTest = !!eye;

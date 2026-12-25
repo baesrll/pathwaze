@@ -11,6 +11,9 @@ import { RideDay } from './js/rides.js';
 import { CallLog, LIST, parseCalls } from './js/deputies.js';
 import { channel } from './js/tube.js';
 import { find, meant, head } from './js/pages.js';
+import { weatherman } from './js/weather.js';
+import { DayLog } from './js/recap.js';
+import { pathAlerts, metroAlerts, subwayAlerts } from './js/alerts.js';
 import { Board, device, network, scramble } from './js/reports.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url)), PORT = process.env.PORT || 8000;
@@ -51,12 +54,18 @@ async function reports(req) {
 const onAir = channel(YOUTUBE, async (u, more) => (await fetch(u, { headers: { 'accept-language': 'en', ...more } })).text());
 // NJ Transit's feeds, with the login from the environment: NJT_USERNAME=... NJT_PASSWORD=... node server.mjs
 const kept = new Map(), njt = new NjtRelay(process.env, { get: async k => kept.get(k), put: async (k, v) => void kept.set(k, v) });
+// The weather, asked for every ten minutes at most, and the day's diary for Hudson's recap, kept in memory until the server stops
+const weather = weatherman(async u => { const r = await fetch(u, { headers: { accept: 'application/geo+json', 'user-agent': 'train-map-weather/1.0' }, signal: AbortSignal.timeout(10000) }); if (!r.ok) throw new Error('the weather service answered ' + r.status); return r.json(); });
+const days = new DayLog(); async function look() { const read = (p, f) => relay(p).then(b => f(JSON.parse(b))).catch(() => null); const [PATH, MN, SUB, j] = await Promise.all([read('/api/alerts', pathAlerts), read('/api/mnr-alerts', metroAlerts), read('/api/subway-alerts', subwayAlerts), njt.get('trains').catch(() => null)]); if (PATH || MN || SUB) days.note({ PATH, MN, SUB, NJT: j?.body?.rows || null }, Date.now() / 1000); }
+if (!process.env.TEST) { look(); setInterval(look, 180000); }
 http.createServer(async (req, res) => {
   const send = (code, type, body) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache' }); res.end(body); };
   try {
     const path = new URL(req.url, 'http://x').pathname;
     if (path === '/api/x') return send(200, 'application/json', '{"on":false,"state":"off"}');
     if (path === '/api/live') return send(200, 'application/json', JSON.stringify(await onAir()));
+    if (path === '/api/weather') return send(200, 'application/json', JSON.stringify(await weather()));
+    if (path === '/api/recap') return send(200, 'application/json', JSON.stringify({ ...days.see(Date.now() / 1000), rides: { day: diary.d.date ? { date: diary.d.date, list: diary.worst() } : null, last: diary.d.last || null } }));
     if (path === '/api/waits') return send(200, 'application/json', JSON.stringify(await waits()));
     if (path === '/api/calls') return send(200, 'application/json', JSON.stringify(await calls()));
     if (path === '/api/reports') { const a = await reports(req); return send(a.status, 'application/json', JSON.stringify(a)); }
