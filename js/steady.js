@@ -8,6 +8,14 @@
   if (window.AbortSignal) add(AbortSignal, 'timeout', function (ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; });
   if (window.CanvasRenderingContext2D) add(CanvasRenderingContext2D.prototype, 'roundRect', function (x, y, w, h, r) { r = Math.min(Array.isArray(r) ? r[0] : r || 0, w / 2, h / 2); this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); });
 
+  // On some Macs, Safari's usual 2D drawings can't be read or handed to the graphics chip, which left the trains black. Try a small one; if it fails, keep them all in memory
+  (function () {
+    var P = HTMLCanvasElement.prototype, get = P.getContext, fine = false;
+    try { var c = document.createElement('canvas'); c.width = c.height = 8; var g = c.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(0, 0, 8, 8); fine = g.getImageData(4, 4, 1, 1).data[0] > 128; } catch (e) { /* that is the answer */ }
+    if (fine) return;
+    P.getContext = function (kind, how) { return get.call(this, kind, kind === '2d' ? Object.assign({ willReadFrequently: true }, how) : how); };
+  })();
+
   var KEY = 'pathwaze-again', up = false;
   // Load the page again by itself, at most twice in ten minutes. false: it has been tried enough, so say so instead
   function again(why) {
