@@ -11,7 +11,7 @@ const GAP = 700, MOST = 40, SOON = 20; // seconds that may lie between two looks
 
 // 2: suspended or severe, 1: delays, 0: not trouble (planned work, elevators, one late train, a line that doesn't run today)
 export function trouble(sys, a) {
-  const s = `${a.title} ${a.text}`; if (sys === 'SUB' || sys === 'MN') { if (/^planned|station notice|boarding/i.test(a.kind || '') || sys === 'MN' && /\d ?[ap]\.?m\.? train\b/i.test(s)) return 0; return /severe|suspended/i.test(a.kind) ? 2 : /^delays?$/i.test((a.kind || '').trim()) ? 1 : 0; }
+  const s = `${a.title} ${a.text}`; if (sys === 'SUB' || sys === 'MN') { if (/^planned|station notice|boarding/i.test(a.kind || '') || sys === 'MN' && /\d ?[ap]\.?m\.? train\b/i.test(s)) return 0; if (/schedule|no scheduled|extra service/i.test(a.kind || '') || /\bha(ve|s) resumed\b/i.test(a.title)) return 0; return /severe|suspended/i.test(a.kind) ? 2 : /^delays?$/i.test((a.kind || '').trim()) || sys === 'SUB' && /\bwith (severe |major |minor )?delays\b/i.test(a.title) ? 1 : 0; } // the subway files delays under what it does about them, too
   if (sys !== 'PATH' || /\b(elevator|escalator|planned|scheduled (work|maintenance)|track ?work|maintenance|construction|schedule|survey|fare|lost|parking|weekend)\b/i.test(s)) return 0;
   return /\bsuspen(d|sion)|no (train|path)? ?service\b/i.test(s) ? 2 : /\b(delay|late|single.?track|disabled|signal|switch|police|medical|bypass|skipp|problem|power)/i.test(s) ? 1 : 0;
 }
@@ -19,10 +19,10 @@ const PATHS = { NWK_WTC: /NWK\W{0,5}WTC|WTC\W{0,5}NWK/i, JSQ_33: /JSQ\W{0,5}33|3
 const linesIn = (sys, a) => (sys === 'SUB' ? [...(a.lines || [])].sort() : Object.entries(sys === 'MN' ? METRO : PATHS).filter(([, r]) => r.test(`${a.title} ${a.text} ${typeof a.lines === 'string' ? a.lines : ''}`)).map(([k]) => k));
 
 export class DayLog {
-  constructor(o) { this.d = o?.day ? o : { day: null, last: null }; this.was = new Map(); }
+  constructor(o) { this.d = o?.day ? o : { day: null, last: null }; } // d is all it knows: the server may forget everything else between two looks
   // feeds: { PATH, SUB, MN: alerts, or null when that feed didn't answer; NJT: its trains' rows, or null }
   note(feeds, t) {
-    const date = dateOf(t); if (this.d.day?.date !== date) { if (this.d.day?.seen > 0) this.d.last = this.close(this.d.day); this.d.day = { date, from: t, to: t, seen: 0, at: {}, l: {}, late: null }; this.was.clear(); }
+    const date = dateOf(t); if (this.d.day?.date !== date) { if (this.d.day?.seen > 0) this.d.last = this.close(this.d.day); this.d.day = { date, from: t, to: t, seen: 0, at: {}, l: {}, late: null }; this.d.was = {}; }
     const D = this.d.day; D.to = t; D.seen++;
     for (const sys of ['PATH', 'SUB', 'MN']) {
       if (!feeds[sys]) continue; const since = t - (D.at[sys] ?? t), step = since > 0 && since < GAP ? since : 0; D.at[sys] = t; const done = new Set();
@@ -33,8 +33,8 @@ export class DayLog {
     }
     const keys = Object.keys(D.l); if (keys.length > MOST) for (const k of keys.sort((p, q) => score(D.l[q]) - score(D.l[p])).slice(MOST)) if (D.l[k].b < t) delete D.l[k];
     if (feeds.NJT) { // a train counts once two looks in a row agree about how late it is
-      const now = new Map(); for (const r of feeds.NJT) { if (!(r.late > 0) || r.late > 14400 || r.at && t - r.at > 900) continue; now.set(r.no, r.late); const b = this.was.get(r.no); if (b !== undefined && Math.abs(b - r.late) < 900 && Math.min(b, r.late) > (D.late?.secs || 599)) D.late = { no: r.no, secs: Math.min(b, r.late), at: t, next: r.next || '' }; }
-      this.was = now;
+      const now = {}, was = this.d.was || {}; for (const r of feeds.NJT) { if (!(r.late > 0) || r.late > 14400 || r.at && t - r.at > 900) continue; now[r.no] = r.late; const b = was[r.no]; if (b !== undefined && Math.abs(b - r.late) < 900 && Math.min(b, r.late) > (D.late?.secs || 599)) D.late = { no: r.no, secs: Math.min(b, r.late), at: t, next: r.next || '' }; }
+      this.d.was = now;
     }
     return this;
   }
