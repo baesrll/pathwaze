@@ -26,7 +26,7 @@ const branch = a => { const l = [...new Set(`${a.title} ${a.text}`.match(/\b(Har
 export function title(a) { const l = linesOf(a); return l.length === 1 ? LINES[l[0]].name : a.of === 'SUB' && l.length > 1 && l.length < 6 ? `${l.map(x => LINES[x].badge).join(', ')} trains` : (a.of === 'MN' && branch(a)) || NAME[a.of]; }
 // Without web addresses, and without anything X would turn into a mention or a hashtag
 const calm = s => s.replace(/\bhttps?:\S+/gi, '').replace(/@(?=\w)/g, 'at ').replace(/[#$](?=[a-z])/gi, '').replace(/\s+/g, ' ').trim();
-export const said = (a, most) => { const s = calm(reading(a, most)), l = s.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(x => !/\w\.(com|info|org|net|gov|nyc)\b/i.test(x)); return l.join(' ') || s; };
+export const said = (a, most) => { const s = calm(reading(a, most)), l = s.replace(/([.!?])\s+(?=[A-Z])/g, '$1\n').split('\n').filter(x => !/\w\.(com|info|org|net|gov|nyc)\b/i.test(x)); return l.join(' ') || s; };
 const hurt = a => /\b(struck|injur|person|police|medical|passed away|death)/i.test(`${a.title} ${a.text}`); // no small talk about somebody who got hurt
 // X counts a link as 23, and emoji as two
 export const long = s => [...s.replace(new RegExp(ADDRESS.replace(/[.]/g, '\\.'), 'g'), 'x'.repeat(23))].reduce((n, c) => { const p = c.codePointAt(0); return n + (p <= 0x10ff || p >= 0x2000 && p <= 0x200d || p >= 0x2010 && p <= 0x201f || p >= 0x2032 && p <= 0x2037 ? 1 : 2); }, 0);

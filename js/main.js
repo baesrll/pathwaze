@@ -58,11 +58,18 @@ const style = line => { const [a, b] = LINES[line].colors; return `style="--c1:$
 
 /* ---------- load ---------- */
 let bytes = 0;
-async function load(name) {
-  const r = await fetch(`data/${name}.json`); if (!r.ok) throw new Error(name);
-  const parts = [], rd = r.body.getReader();
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); bytes += value.length; const el = $('load'); if (el) el.textContent = Math.round(bytes / 1024) + ' KB'; }
-  return JSON.parse(await new Blob(parts).text());
+const rest = s => new Promise(ok => setTimeout(ok, s * 1000));
+async function load(name) { // a poor connection gets a few tries, further and further apart
+  for (let n = 0; ; n++) try { return await load1(name); } catch (e) { if (n > 4) throw e; console.warn(`${name}: ${e.message}, trying again`); await rest(Math.min(20, 1.5 * 2 ** n)); }
+}
+async function load1(name) {
+  const stop = new AbortController(); let idle; const alive = () => { clearTimeout(idle); idle = setTimeout(() => stop.abort(), 20000); }; alive(); // nothing at all for 20 seconds: ask again
+  try {
+    const r = await fetch(`data/${name}.json`, { signal: stop.signal }); if (!r.ok) throw new Error('answered ' + r.status);
+    const parts = [], rd = r.body.getReader();
+    for (;;) { const { done, value } = await rd.read(); if (done) break; alive(); parts.push(value); bytes += value.length; const el = $('load'); if (el) el.textContent = Math.round(bytes / 1024) + ' KB'; }
+    return JSON.parse(await new Blob(parts).text());
+  } finally { clearTimeout(idle); }
 }
 async function start() {
   let hosting = 'auto'; { const q = new URLSearchParams(location.search).get('host'); try { hosting = localStorage.getItem('pathwaze-hosting') || 'auto'; } catch {} if (['auto', 'hudson', 'brooks'].includes(q)) hosting = q; }
@@ -118,31 +125,20 @@ async function start() {
     $('clock').innerHTML = `<b>${clock(t).replace(' ', '</b> <span>')}</span>`;
     $('date').textContent = new Date(t * 1000).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric' });
   }
-  async function pull() {
-    const e = document.hidden ? null : await poll();
-    if (e) { events = e; liveAt = now(); refresh(); }
-    setTimeout(pull, events && now() - liveAt < 120 ? 15000 : 45000);
+  // Ask for something over and over. Whatever goes wrong, it asks again; and at once when the computer wakes up, the tab comes back or the internet does
+  const asking1 = [];
+  function repeat(ask, gap) { // ask() resolves to false when there was no answer, or nothing to ask for
+    let timer, busy = false, at = 0;
+    const run = async () => { clearTimeout(timer); if (busy) return; busy = true; try { if (!document.hidden && await ask() !== false) at = now(); } catch (e) { console.warn(e.message); } busy = false; clearTimeout(timer); timer = setTimeout(run, gap() * 1000); };
+    asking1.push(() => { if (timer && now() - at > 20) run(); }); return run;
   }
-
-  async function pullMN() {
-    if (!document.hidden) { const f = await pollMetroNorth(); if (f) { mnFeed = f; mnFeedAt = now(); mnDirty = true; refresh(); } else if (!mnLive()) mnDirty = true; }
-    setTimeout(pullMN, mnLive() ? 20000 : 60000);
-  }
-
-  async function pullNJ() {
-    if (!document.hidden) { const f = await pollNJT(); if (f?.rows) { njFeed = f; njFeedAt = now(); njDirty = true; refresh(); } else if (!njLive()) njDirty = true; }
-    setTimeout(pullNJ, njLive() ? 15000 : 120000);
-  }
-
-  async function pullBuses() {
-    if (!document.hidden && onBus()) { const f = await pollBuses(); if (f?.trains.length) { busFeed = f; busFeedAt = now(); busDirty = true; refresh(); } }
-    setTimeout(pullBuses, busFresh() ? 20000 : 60000);
-  }
-
-  async function pullSub() {
-    if (!document.hidden) { const f = await pollSubway(); if (f) { subFeed = f; subFeedAt = now(); subDirty = true; refresh(); if (!tracked) recall(); } else if (!subLive()) subDirty = true; }
-    setTimeout(pullSub, subLive() ? 25000 : 60000);
-  }
+  const askNow = () => { if (!document.hidden) for (const f of asking1) f(); };
+  document.addEventListener('visibilitychange', askNow); for (const e of ['online', 'pageshow']) addEventListener(e, askNow);
+  const pull = repeat(async () => { const e = await poll(); if (!e) return false; events = e; liveAt = now(); refresh(); }, () => events && now() - liveAt < 120 ? 15 : 45);
+  const pullMN = repeat(async () => { const f = await pollMetroNorth(); if (f) { mnFeed = f; mnFeedAt = now(); mnDirty = true; refresh(); } else if (!mnLive()) mnDirty = true; return !!f; }, () => mnLive() ? 20 : 60);
+  const pullNJ = repeat(async () => { const f = await pollNJT(); if (f?.rows) { njFeed = f; njFeedAt = now(); njDirty = true; refresh(); } else if (!njLive()) njDirty = true; return !!f; }, () => njLive() ? 15 : 120);
+  const pullBuses = repeat(async () => { if (!onBus()) return false; const f = await pollBuses(); if (f?.trains.length) { busFeed = f; busFeedAt = now(); busDirty = true; refresh(); } return !!f; }, () => busFresh() ? 20 : 60);
+  const pullSub = repeat(async () => { const f = await pollSubway(); if (f) { subFeed = f; subFeedAt = now(); subDirty = true; refresh(); if (!tracked) recall(); } else if (!subLive()) subDirty = true; return !!f; }, () => subLive() ? 25 : 60);
 
   let notices = null, mnNotices = null, subNotices = null, njNotices = null;
   // The tracked train outlives the panel view: it stays marked while you look at other things, and across a reload.
@@ -159,7 +155,7 @@ async function start() {
   function carryOn() { // a monorail goes straight into its next lap: stay with it
     while (tracked?.then && now() >= tracked.end) { const n = future.find(x => x.id === tracked.then); if (!n) return; long.set(n.id, long.get(tracked.id)); tracked = { ...n, lost: false }; keep(); }
   }
-  async function pullAlerts() { if (!document.hidden) [notices, mnNotices, subNotices, njNotices] = await Promise.all([alerts(), mn ? mtaAlerts('mnr-alerts') : null, sub ? mtaAlerts('subway-alerts') : null, nj ? njtAlerts() : null]); njDirty = true; setTimeout(pullAlerts, notices || mnNotices || subNotices ? 90000 : 300000); }
+  const pullAlerts = repeat(async () => { [notices, mnNotices, subNotices, njNotices] = await Promise.all([alerts(), mn ? mtaAlerts('mnr-alerts') : null, sub ? mtaAlerts('subway-alerts') : null, nj ? njtAlerts() : null]); njDirty = true; }, () => notices || mnNotices || subNotices ? 90 : 300);
 
   /* ---------- riders' reports ---------- */
   const riders = createRiders({ now, keen: () => /report|station|train/.test(mode.name) && !document.hidden, change: fresh => { if (mono?.know(riders.spotted())) refresh(); $('say').hidden = riders?.state() !== 'ready' || MUTE(sys); if (fresh) layout(); if (html) render(); } });
@@ -208,7 +204,7 @@ async function start() {
   }
   function settled(was) {
     if (placeOf(was) !== placeOf(sys)) { if (plat) unstand(); if (far() && scene.underground()) dive(false); around = null; bot.wear(worn = wearing()); }
-    if (slotOf(was) !== slotOf(sys)) { trips[slotOf(was)] = [from, to]; [from, to] = trips[slotOf(sys)]; } if (far()) { freshWaits(); freshCalls(); }
+    setTimeout(askNow); if (slotOf(was) !== slotOf(sys)) { trips[slotOf(was)] = [from, to]; [from, to] = trips[slotOf(sys)]; } if (far()) { freshWaits(); freshCalls(); }
     $('under').hidden = far(); $('say').hidden = riders.state() !== 'ready' || MUTE(sys); need(sys); refresh();
   }
   function visit(k, name = 'home') { const was = sys; clearSearch(); stream.chosen(); sys = k; if (was !== k) settled(was); go(name); if (name === 'home' || was !== k) frameUp(); } // open a railroad's page
@@ -1176,11 +1172,14 @@ async function start() {
   const clampXY = () => { if (far()) return; goal.x = Math.min(105000, Math.max(-125000, goal.x)); goal.y = Math.min(118000, Math.max(-160000, goal.y)); };
   const pan = (ax, ay, bx, by) => { if (racing) return; const a = scene.pick(ax, ay), A = a && { ...a }, b = scene.pick(bx, by); if (!A || !b) return; const dx = A.x - b.x, dy = A.y - b.y; if (Math.hypot(dx, dy) > view.dist) return; goal.x = view.x += dx; goal.y = view.y += dy; clampXY(); scene.nudge(); };
   let pressed = null; // a label under the finger: opens on a tap, but never blocks a drag or pinch
-  const down = e => { if (e.target !== map) { e.preventDefault(); } if (!P.size) pressed = e.target.closest('#labels button'); map.setPointerCapture(e.pointerId); P.set(e.pointerId, XY(e)); if (P.size === 1) { moved = 0; spin = e.button === 2 || e.ctrlKey || e.shiftKey; } else moved = 99; two = null; map.classList.add('drag'); };
+  const down = e => { if (e.target !== map) { e.preventDefault(); } if (!P.size) pressed = e.target.closest('#labels button'); try { map.setPointerCapture(e.pointerId); } catch {} P.set(e.pointerId, XY(e)); if (P.size === 1) { moved = 0; spin = e.button === 2 || e.ctrlKey || e.shiftKey; } else moved = 99; two = null; map.classList.add('drag'); };
   map.addEventListener('pointerdown', down); $('labels').addEventListener('pointerdown', down);
-  for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault()); // iOS page zoom
+  let pinch0 = null; for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => { // Safari: keeps the page itself from zooming, and on a Mac this is how it tells of two fingers on the trackpad
+    e.preventDefault(); if (g === 'gestureend' || P.size || !(map.contains(e.target) || $('labels').contains(e.target))) return void (pinch0 = null); if (g === 'gesturestart' || !pinch0) return void (pinch0 = { s: e.scale || 1, r: e.rotation || 0, turn: 0 });
+    const f = pinch0.s / (e.scale || 1), d = (e.rotation || 0) - pinch0.r; pinch0.s = e.scale || 1; pinch0.r = e.rotation || 0; pinch0.turn += d; if (plat) return void scene.stroll((f - 1) * 40); zoomAt(f, e); if (Math.abs(pinch0.turn) > 10) { around = null; goal.yaw += d * Math.PI / 180; }
+  });
   map.addEventListener('pointermove', e => {
-    const o = P.get(e.pointerId); if (!o) return; const n = XY(e); moved += Math.hypot(n[0] - o[0], n[1] - o[1]);
+    const o = P.get(e.pointerId); if (!o) return; if (e.pointerType === 'mouse' && !e.buttons) return lift(e); /* let go outside the window */ const n = XY(e); moved += Math.hypot(n[0] - o[0], n[1] - o[1]);
     if (plat) { const q = [...P.values()], pinch = p => Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (P.size === 1) scene.look((o[0] - n[0]) * .0034, (n[1] - o[1]) * .0034); else { const a = pinch(q); P.set(e.pointerId, n); scene.stroll((a - pinch([...P.values()])) * -.12); } P.set(e.pointerId, n); return; }
     if (P.size === 1) { if (moved > 6) { if (spin) { around = null; goal.yaw -= (n[0] - o[0]) * .006; pitch(goal.pitch - (n[1] - o[1]) * .005); } else { unlock(); pan(...o, ...n); } P.set(e.pointerId, n); } return; }
     P.set(e.pointerId, n); const [a, b] = [...P.values()], q = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), r: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
@@ -1192,11 +1191,12 @@ async function start() {
     } two = q;
   });
   const lift = e => { if (!P.delete(e.pointerId)) return; two = null; if (!P.size) map.classList.remove('drag'); if (e.type === 'pointerup' && moved < 7 && !P.size) tap(...XY(e)); };
-  map.addEventListener('pointerup', lift); map.addEventListener('pointercancel', lift); map.addEventListener('contextmenu', e => e.preventDefault());
+  map.addEventListener('pointerup', lift); map.addEventListener('pointercancel', lift); for (const el of [map, $('labels')]) el.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('blur', () => { P.clear(); two = null; map.classList.remove('drag'); }); // switched to another program in the middle of a drag
+  const zoomAt = (f, e) => { const p = scene.pick(...XY(e)), d = goal.dist; zoom(f); if (p && !lock) { const k = 1 - goal.dist / d; goal.x += (p.x - goal.x) * k; goal.y += (p.y - goal.y) * k; clampXY(); } }; // toward the pointer
   const wheel = e => {
     e.preventDefault(); if (plat) return scene.stroll(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 16 : e.deltaY)) * .06);
-    const f = Math.exp(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 16 : e.deltaY)) * (e.ctrlKey ? .01 : .0035)), p = scene.pick(...XY(e)), d = goal.dist; zoom(f);
-    if (p && !lock) { const k = 1 - goal.dist / d; goal.x += (p.x - goal.x) * k; goal.y += (p.y - goal.y) * k; clampXY(); }
+    zoomAt(Math.exp(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 16 : e.deltaY)) * (e.ctrlKey ? .01 : .0035)), e);
   };
   for (const el of [map, $('labels')]) el.addEventListener('wheel', wheel, { passive: false }); // over a label too
   map.addEventListener('keydown', e => {
@@ -1333,12 +1333,36 @@ async function start() {
   let hashAt = 0, hash = ''; const top = (() => { try { return self === self.top; } catch { return false; } })();
 
   const pos = new Map(); let shown = [], last = performance.now(), tick = 0;
-  let slow = 0, drawn1 = ''; const long = new Map();
+  let drawn1 = ''; const long = new Map();
+  // One part of the show that trips must not stop the trains: it is left out, and if it keeps tripping it sits out a minute
+  const trips1 = {}, safely = (k, f) => { const x = trips1[k]; if (x && x.till > performance.now()) return; try { return f(); } catch (e) { const y = trips1[k] ||= { n: 0, till: 0 }; if (!(y.n++ % 20)) { console.error(k + ':', e); if (y.n > 20) y.till = performance.now() + 60000; } } };
+  // How sharp the picture is: as sharp as the screen, a step less while it can't keep up, and back up when it can. If less sharp isn't smoother either, it isn't the graphics
+  const SHARP = [2, 1.5, 1.2, 1, .8], pace = { i: 0, n: 0, sum: 0, from: 0, was: 0, fine: 0, hold: 0, sad: 0 };
+  function keepUp(ms, gap) {
+    if (gap > 1000 || document.hidden || !pace.from) { pace.n = pace.sum = 0; pace.from = ms + 6000; return; } if (ms < pace.from) return; // still loading, or just back
+    pace.sum += gap; if (++pace.n < 50 && pace.sum < 4000) return; const avg = pace.sum / pace.n, set = i => { pace.i = i; scene.sharp(SHARP[i]); pace.from = ms + 700; pace.fine = 0; }; pace.n = pace.sum = 0;
+    if (pace.was) { const was = pace.was; pace.was = 0; if (avg > was * .9) { set(pace.i - pace.step); pace.hold = ms + 300000; return; } }
+    if (avg > 30 && ms > pace.hold) {
+      const real = Math.min(devicePixelRatio, 2), back = pace.rose && ms - pace.rose < 30000; let i = back ? pace.i + 1 : Math.max(pace.i + 1, 3); while (i < SHARP.length && SHARP[i] >= real) i++; // one clear step down to see if it helps, then up again bit by bit
+      if (i < SHARP.length) { if (back) pace.calm = ms + 600000; else { pace.was = avg; pace.step = i - pace.i; } set(i); }
+    }
+    else if (avg < 19 && pace.i && ms > (pace.calm || 0)) { if (++pace.fine > 10) { set(pace.i - 1); pace.rose = ms; } } else pace.fine = 0;
+    if (avg > 90 && ++pace.sad === 4 && !stream.on() && !phone.matches && scene.soft()) { let told; try { told = localStorage.getItem('pathwaze-soft'); localStorage.setItem('pathwaze-soft', '1'); } catch {} if (!told) hint('The map is slow because this browser isn’t using your graphics chip. Turn on graphics acceleration in its settings, then restart it.', 14000); }
+  }
+  let falls = 0;
   function frame(ms) {
-    requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000), gone = ms - last > 1500; last = ms; if (gone) pos.clear(); // back from another tab: everything goes straight to its place
-    slow = dt > .034 ? slow + 1 : Math.max(0, slow - 2); if (slow > 45) { slow = -1e9; scene.lighter(); } // older phones: fewer pixels, smoother motion
+    requestAnimationFrame(frame); const gap = ms - last; if (gap < 9.5) return; // fast screens: 60 to 100 pictures a second are plenty
+    keepUp(ms, gap); try { draw(ms); falls = 0; } catch (e) { last = ms; if (!(falls++ % 300)) console.error(e); if (falls === 240) steady.again('the map got stuck') || hint('The map got stuck. Reload the page to start it again.'); }
+  }
+  scene.lost(gone => { // the graphics chip was reset: a driver update, sleep, or another program that needed it
+    clearTimeout(scene.t1); if (!gone) { hint(''); pace.from = 0; layout(); return; } hint('One moment, the picture is starting again');
+    const wait = () => { scene.t1 = setTimeout(() => document.hidden ? wait() : steady.again('the graphics did not come back') || hint('The picture did not come back. Reload the page to see the map.'), 8000); }; wait();
+  });
+  { let q; const other = () => { q?.removeEventListener?.('change', other); q = matchMedia(`(resolution:${devicePixelRatio}dppx)`); q.addEventListener?.('change', other); layout(); }; q = matchMedia(`(resolution:${devicePixelRatio}dppx)`); q.addEventListener?.('change', other); } // moved to a screen that is sharper, or less
+  function draw(ms) {
+    const dt = Math.min(.1, (ms - last) / 1000), gone = ms - last > 1500; last = ms; if (gone) pos.clear(); // back from another tab: everything goes straight to its place
     carryOn(); const t = calm.matches ? Math.floor(now() / 5) * 5 : now(), follow = tracked && !done(tracked) ? tracked.id : null;
-    if (ms - tick > 1000) { tick = ms; refresh(); resolve(); render(); moveStrips(); setPins(); setCrews(); setFlags(); setDown(); newsTick(t); airDown(); setShows(t); stream.tick(); if (mono) scene.park(beds = mono.asleep(t)); if (!jersey && nj && !far() && (view.x < -14000 && view.y < 40000 || view.y < -24000)) loadJersey(); }
+    if (ms - tick > 1000) { tick = ms; for (const [k, f] of [['trains', refresh], ['tracking', resolve], ['panel', render], ['lines', moveStrips], ['pins', setPins], ['crews', setCrews], ['flags', setFlags], ['breakdowns', setDown], ['news', () => newsTick(t)], ['on air', airDown], ['shows', () => setShows(t)], ['stream', stream.tick]]) safely(k, f); if (mono) scene.park(beds = mono.asleep(t)); if (!jersey && nj && !far() && (view.x < -14000 && view.y < 40000 || view.y < -24000)) loadJersey(); }
     const now1 = seenNow(); if (now1 !== drawn1) { drawn1 = now1; scene.only(now1); ranking(); } // another page: draw its tracks and names
     shown = []; const seen = new Set();
     const race2 = racing && raceFrame(t, ms); if (race2) shown.push(...race2);
@@ -1359,10 +1383,10 @@ async function start() {
     if (plat) { const o = scene.models.where(plat.k), c = shown.filter(x => !LINES[x.line].sys && x.path.endsWith(':' + plat.d) && seqs[x.path].includes(plat.k)).map(x => { const p = scene.at(x.path, x.s); return [Math.hypot(p.x - o.x, p.z - o.z), x]; }).sort((a, b) => a[0] - b[0])[0], tr = c && c[0] < 420 && trains.find(x => x.id === c[1].id); sound.frame(tr, tr && c[1].s, tr && seqs[tr.path], now(), { at: plat.k, near: tr ? Math.max(0, 1 - c[0] / 420) ** 1.5 : 0 }); }
     else { const quiet = stream.on() && mode.name !== 'train', tr = f && !quiet ? tracked : null; sound.frame(tr, tr && f.s, tr && seqs[tr.path], now()); }
     const line = mode.line; scene.mark(q && !stream.wide() && { ...q, t: calm.matches ? 0 : ms / 1000 });
-    copsFrame(); ridesFrame(); paradeFrame(t, ms); folksFrame(t, ms); santaFrame(t, ms); if (rideOn.on() && (mode.name !== 'home' || !far() || around || racing || sleighing || watching || boom || marching || asking || plat)) endRide(true); rideOn.frame(ms, dt, calm.matches); fireworks(t, ms); scene.peek(around?.sight === 'barn'); scene.frame(dt, line ? shown.filter(x => x.line === line || x.id === follow) : shown, mode.name === 'station' && mode.id, calm.matches);
+    safely('police', copsFrame); safely('rides', ridesFrame); safely('parade', () => paradeFrame(t, ms)); safely('people', () => folksFrame(t, ms)); safely('santa', () => santaFrame(t, ms)); if (rideOn.on() && (mode.name !== 'home' || !far() || around || racing || sleighing || watching || boom || marching || asking || plat)) endRide(true); safely('ride along', () => rideOn.frame(ms, dt, calm.matches)); safely('fireworks', () => fireworks(t, ms)); scene.peek(around?.sight === 'barn'); scene.frame(dt, line ? shown.filter(x => x.line === line || x.id === follow) : shown, mode.name === 'station' && mode.id, calm.matches);
     if (f) long.set(f.id, f.len); // as drawn, so the camera can aim at the front
-    drawLabels(f);
-    stream.frame();
+    safely('labels', () => drawLabels(f));
+    safely('stream picture', stream.frame);
     if (top && ms - hashAt > 700) { hashAt = ms; const h = `#c=${Math.round(view.x)},${Math.round(view.y)},${Math.round(view.dist)},${view.yaw.toFixed(3)},${view.pitch.toFixed(3)}`; if (h !== hash) { hash = h; try { history.replaceState(history.state, '', h); } catch {} } }
   }
   const homes = { ALL: { x: 4200, y: 1600, dist: Math.min(60000, 27000 * Math.max(1, .95 / wide)), yaw: 0, pitch: .6 }, PATH: home, MN: { x: 50000, y: 49000, dist: Math.min(420000, 165000 * Math.max(1, 1.1 / wide)), yaw: 0, pitch: .5 }, NJT: { x: -21000, y: 5000, dist: Math.min(230000, 118000 * Math.max(1, .95 / wide)), yaw: 0, pitch: .5 }, BUS: { x: -2500, y: 3500, dist: Math.min(90000, 34000 * Math.max(1, .95 / wide)), yaw: 0, pitch: .6 }, TAXI: { x: 6350, y: 2500, dist: Math.min(26000, 11500 * Math.max(1, .8 / wide)), yaw: -.5, pitch: .72 }, SUB: { x: 9200, y: -1500, dist: Math.min(90000, 56000 * Math.max(1, .95 / wide)), yaw: 0, pitch: .55 }, WDW: { x: PLACE.x + 120, y: PLACE.y + 560, dist: Math.min(7000, 2900 * Math.max(1, 1.05 / wide)), yaw: -.25, pitch: .95 }, SKY: { x: PLACE.x + 3010, y: PLACE.y - 5080, dist: Math.min(9000, 4700 * Math.max(1, 1.02 / wide)), yaw: 0, pitch: .6 }, DIB: { x: PLACE.x + 1900, y: PLACE.y - 3500, dist: Math.min(30000, 15000 * Math.max(1, 1.02 / wide)), yaw: 0, pitch: .55 } };
@@ -1425,4 +1449,7 @@ async function start() {
   if (far()) { freshWaits(); freshCalls(); } pullAlerts(); refresh(); resolve(); go(first.name, {}, true); if (!opened) { if (first.name === 'home' || sys !== 'PATH') frameUp(); Object.assign(view, goal); } requestAnimationFrame(frame); pull();
   if (streaming) goStream({ full: false, wish, radio: { on: true, off: false }[query.get('radio')] }); // opened as a streaming program's browser source
 }
-start().catch(e => { console.error(e); $('view').innerHTML = '<p class="card note">The map could not load. Reload the page to try again. It needs a browser with WebGL turned on.</p>'; $('state').textContent = 'Not loaded'; });
+start().then(() => steady.up()).catch(e => {
+  console.error(e); const gl = /webgl|context/i.test(e.message); steady.up(); if (!gl && steady.again('it did not start')) return;
+  steady.say(gl ? 'The 3D map needs WebGL, and this browser has it turned off. In Chrome or Edge, open Settings, then System, turn on graphics acceleration and restart the browser. In Safari, install the newest version. Then open Pathwaze again.' : 'The map could not load. Check your internet connection, then reload the page.');
+});

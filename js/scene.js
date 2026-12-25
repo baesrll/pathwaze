@@ -295,7 +295,7 @@ export function createScene(canvas, net, city) {
   };
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(UP, 0), nd = new THREE.Vector2();
   faceMat.color.copy(C('#ffffff')); stems.material.color.copy(C('#ffffff'));
-  let sharp = 2;
+  let sharp = 2, fitted = '';
   const turns = {}; // where a path doubles back on itself, as at Hoboken: metres along it, or 0
   function reversal(path) {
     if (turns[path] !== undefined) return turns[path]; const hits = [], end = paths[path].s.at(-1);
@@ -338,7 +338,8 @@ export function createScene(canvas, net, city) {
     pathStyle(name) { style = name; }, metroStyle(name) { pulled = name === 'LOCO'; }, // LOCO: every Metro-North train has a locomotive in front
     // At Hoboken a train pulls in, then backs out: keep all its cars on one side of the turn.
     fold(t, len) { if (LINES[t.line].sys === 'SKY') return t.s; const turn = t.line === 'JSQ_33_HOB' && reversal(t.path); const S = !turn ? t.s : t.s <= turn ? Math.min(t.s, turn - 22 - len / 2) : Math.max(t.s, turn + 22 + len / 2), e = paths[t.path].s.at(-1); return len < e / 2 ? Math.max(len / 2, Math.min(e - len / 2, S)) : S; }, // the whole train stays on the track at either end
-    lighter() { sharp = 1; api.resize(); },
+    sharp(v) { sharp = v; api.resize(); }, soft: () => { try { const e = gl.getContext().getExtension('WEBGL_debug_renderer_info'); return !!e && /swiftshader|llvmpipe|software|basic render/i.test(gl.getContext().getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch { return false; } }, // soft: drawn by the processor, without a graphics chip
+    lost(f) { canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); f(true); }); canvas.addEventListener('webglcontextrestored', () => { fitted = ''; f(false); }); },
     built(x, y) { let n = 0; for (const i of [-150, 0, 150]) for (const j of [-150, 0, 150]) n += blocks.get(block(x + i, y + j)) || 0; return n; }, // buildings around a point
     on(t, s = t.s) { if (LINES[t.line].sys === 'SKY') { const q = api.at(t.path, s); q.h = skyway.middle(q.h); return q; } const by = apart.side(t.id), q = t.car && nj && seen1 ? nj.spot(t, seen1, s, by) : api.at(t.path, s, { lane: 0, stop: 0, w: 0, by }); q.h += apart.lift(t.id, q.x, q.z); return q; }, // where a train is drawn, wherever it had to move over to
     paths, view, goal, stops, apart, addLand, addTown, addRailroad, addResort, addBusLand, models, away: () => florida.visible,
@@ -346,7 +347,7 @@ export function createScene(canvas, net, city) {
       pal = PALS[name]; for (const k in tint) tint[k].value.copy(C(pal[k]));
       sky.copy(C(pal.sky)); U.uDeep.value.copy(C(pal.under)); inkMat.color.copy(C(pal.ink)); halo.material.color.copy(C(pal.ring)); glow.material.color.copy(C(pal.ring)); U.uLit.value = pal.lit; uGl.value = pal.glow;
     },
-    resize() { W = canvas.clientWidth; H = canvas.clientHeight; gl.setPixelRatio(Math.min(devicePixelRatio, sharp)); gl.setSize(W, H, false); cam.aspect = W / H; place(); },
+    resize() { W = canvas.clientWidth; H = canvas.clientHeight; const q = Math.min(devicePixelRatio, sharp, Math.sqrt(9e6 / Math.max(1, W * H))), k = [W, H, q].join(); /* on a 5K screen, not every last dot */ if (k !== fitted) { fitted = k; gl.setPixelRatio(q); gl.setSize(W, H, false); } /* setting it clears the picture */ cam.aspect = W / H; place(); },
     nudge: () => place(),
     pad(x, y) { cam.setViewOffset(W, H, -x, y, W, H); },
     underground(on) { if (on !== undefined) underGoal = on ? 1 : 0; return underGoal; },
