@@ -6,13 +6,15 @@ import { shopPaths, shopRuns, OUTSIDE } from './shopruns.js';
 
 // The twelve real trains, each named after its stripe. Which nine are out, and where, is a guess for each day that leans on the trains people have spotted.
 export const TRAINS = [['Red', '#d8252c'], ['Coral', '#f0736a'], ['Orange', '#f47b20'], ['Gold', '#c9992e'], ['Yellow', '#f7d117'], ['Peach', '#ffb38a'], ['Lime', '#9acd32'], ['Green', '#1f9d4d'], ['Teal', '#12a5a0'], ['Blue', '#1f5fd1'], ['Silver', '#aeb6c0'], ['Black', '#2a2d33']];
-// Six more in colors Disney has never had, as far as we could find (it once had a Pink and a Purple too). They are made up. They only come out on Saturdays and Sundays, when three of them run, one on each line, in place of three real ones.
+// Six more in colors Disney has never had, as far as we could find (it once had a Pink and a Purple too). They are made up. They only come out every other weekend, when three of them run, one on each line, in place of three real ones.
 export const NEW = [['Magenta', '#d81b8c'], ['Lavender', '#b9a0f2'], ['Mint', '#8ff0c4'], ['Sky', '#6cc9f7'], ['Navy', '#22357f'], ['Copper', '#a9552a']], ALL = [...TRAINS, ...NEW];
-// Nova, the design we made up (js/nova.js): four of the twelve colors have it each day, so at least one of them is always among the nine that run
+// Nova, the design we made up (js/nova.js), comes out on the same weekends: four of the twelve colors have it each day, so at least one of them is always among the nine that run
 export const novaDay = (no, date) => { const i = ALL.findIndex(x => x[0] === no); return i >= 0 && (i + Math.round(utcOf(date) / 864e5)) % 3 === 0; };
 // Christmas clothes (js/merry.js) for another four of the twelve, one of each design
 export const merryOn = (no, date) => { const i = ALL.findIndex(x => x[0] === no), n = i + Math.round(utcOf(date) / 864e5); return i >= 0 && n % 3 === 1 ? 1 + Math.floor(n / 3) % 4 : 0; };
-export const newOut = date => { const d = new Date(utcOf(date)).getUTCDay(); return d === 0 || d === 6; }; // date: a service day, so Sunday's trains still run after midnight
+const FIRST = Date.UTC(2027, 0, 2) / 864e5; // a Saturday when they are out. Every second weekend from there, both ways
+export const newOut = date => { const n = Math.round(utcOf(date) / 864e5) - FIRST; return (n % 14 + 14) % 14 < 2; }; // date: a service day, so Sunday's trains still run after midnight
+export const newNext = date => { const n = Math.round(utcOf(date) / 864e5) - FIRST; return (Math.ceil(n / 14) * 14 + FIRST) * 864e5; }; // the next Saturday they come out, as a UTC day
 // Park hours: the Magic Kingdom's opening and closing, then EPCOT's, Hollywood Studios' and Animal Kingdom's, in hours after midnight. The usual ones, and those reported for the 2026 holidays.
 const USUAL = [9, 22, 9, 21, 9, 21, 8, 18], PARKS = { 1223: [8, 23], 1224: [8, 23], 1225: [8, 23], 1226: [8, 23], 1227: [8, 23, , , 8.5], 1228: [8, 23, , , 8.5], 1229: [8, 23, , , 8.5], 1230: [8, 24, , , 8.5], 1231: [8, 25, 9, 25], 101: [9, 23], 102: [9, 23], 103: [9, 23, , , 8.5, , , 18], 104: [9, 23, , , , , , 19], 105: [9, 22, , , , , , 18], 106: [9, 21, , , , , , 18], 107: [9, 22, 10, , , , , 18], 108: [9, 22, , , , , , 19], 109: [9, 22, 10] }, HOLIDAYS = [20261223, 20270109];
 export const parkHours = date => { const on = +date >= HOLIDAYS[0] && +date <= HOLIDAYS[1], h = USUAL.map((h, i) => on && (PARKS[+date % 1e4]?.[i] ?? (i === 7 ? 20 : 0)) || h); return { M: h.slice(0, 2), E: h.slice(2, 4), H: h.slice(4, 6), A: h.slice(6) }; };
