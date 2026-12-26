@@ -83,12 +83,11 @@ export function sumUp(d) {
   const l = Object.entries(d.parks), full = l.map(([k, p]) => ({ k, r: typical(p) })).filter(x => x.r !== null).sort((a, b) => b.r - a.r)[0] || null, all = f => l.flatMap(([k, p]) => p[f].map(x => ({ ...x, k })));
   return { full, line: all('tops').sort((a, b) => b.wait - a.wait)[0] || null, stops: l.reduce((n, [, p]) => n + p.n, 0), down: all('stops').sort((a, b) => b.secs - a.secs)[0] || null };
 }
-const GOT = [15, 20, 30, 40, 45, 50, 60, 70, 75, 80, 90, 100, 105, 120, 135, 150, 165, 180, 210, 240];
 // o: { day: { date, parks }, when: 'now', 'day' (it is over) or 'was' (yesterday), late, mono, tomorrow }. Gives scenes like the ones above
 export function parkScenes(o, said) {
   const s = sumUp(o.day), S = k => said[k] && [k, said[k][0]], out = [{ kind: 'open', words: [['rc-dis'], ['rc-dis-' + o.when]] }];
   if (s.full) out.push({ kind: 'crowd', q: { k: s.full.k }, r: s.full.r, words: [['rc-full-' + s.full.k]] });
-  if (s.line) { const l = S('rcr-' + s.line.s), n = GOT.filter(m => m <= s.line.wait).at(-1); if (l && n) out.push({ kind: 'line', q: s.line, words: [...pieces(S('rc-line'), l), ['rc-got-' + n]] }); }
+  if (s.line) { const l = S('rcr-' + s.line.s), n = Math.min(240, Math.floor(s.line.wait / 5) * 5); if (l && n > 5) out.push({ kind: 'line', q: s.line, words: [...pieces(S('rc-line'), l), ['rc-got-' + n]] }); }
   const q = s.down && said['rcr-' + s.down.s] ? s.down : null; if (q || o.when !== 'now') { const n = s.stops, c = n > 10 ? 'rc-stop-m' + [10, 15, 20, 25, 30].filter(m => m < n).at(-1) : 'rc-stop-' + n; if (n || o.when !== 'now') out.push({ kind: 'ride', q, n, words: [[c], ...(q && q.secs > 900 ? [...pieces(S('rc-ride'), S('rcr-' + q.s)), ['rc-for-' + near(FOR, q.secs / 60)]] : [])] }); }
   if (o.mono?.length) out.push({ kind: 'mono', words: [['rc-mono-' + Math.min(6, o.mono.length)]] }); if (o.tomorrow?.length) out.push({ kind: 'weather', words: [['rc-tomorrow'], ...o.tomorrow] });
   out.push({ kind: 'end', words: [[o.late ? 'rc-bye' : 'rc-bye2']] }); for (const x of out) x.words = x.words.filter(w => said[w[0]]); return out.filter(x => x.words.length);
