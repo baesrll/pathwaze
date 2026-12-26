@@ -595,7 +595,7 @@ async function start() {
   const njNote = () => njLive() ? 'Trains use NJ Transit’s live reports. Light rail follows the timetable.' : 'Scheduled times, not live. Delays won’t show here. Check with NJ Transit before you travel.';
   const njFleet = t => `<section class="card fleet"><h2>How many trains</h2><p class="note">NJ Transit has <b>${nj.daily(t).toLocaleString('en-US')} trips</b> on today’s timetable, light rail included. Tap a train on the map to see it up close. Which kind of train each one is drawn as is a guess.</p></section>`;
   const PARKAT = { w3: 'M', w5: 'E' }; // the stations that are at a park
-  const EST = 'Nobody publishes live monorail positions, so these trains follow typical park hours and ride times. The breakdowns and delays are made up, and so are the new colors that come out on weekends. Check with Disney before you travel.';
+  const EST = 'Nobody publishes live monorail positions, so these trains follow typical park hours and ride times. The breakdowns and delays are made up, and so are the new colors that come out every other weekend. Check with Disney before you travel.';
   // PATH trains out now, and those leaving their first station in the next quarter of an hour
   const SOON = 900, waiting = t => future.filter(x => !x.sys && !visible(x, t) && x.dep[0] > t).sort((a, b) => a.dep[0] - b.dep[0]);
   const pathNow = (run, t) => `<div class="tally"><p><b>${run.filter(x => !x.sys).length}</b>running now</p><p><b>${waiting(t).filter(x => x.dep[0] - t <= SOON).length}</b>starting in the next 15&nbsp;min</p></div>`;
