@@ -78,6 +78,13 @@ async function recap(env) {
   return json(await told.got);
 }
 
+// The day at the four parks, and the day before, for the Disney recap page. Shared for a minute. It keeps the diary of the rides going, like /api/waits does
+let parked = null;
+async function disney(env) {
+  if (!parked || Date.now() - parked.at > 60000) { const day = env.RIDES.get(env.RIDES.idFromName('day')), w = parked = { at: Date.now(), got: day.fetch('https://rides/').catch(() => null).then(() => day.fetch('https://days/')).then(r => r.json()) }; w.got.catch(() => { if (parked === w) parked = null; }); }
+  return json(await parked.got);
+}
+
 // Hudson's posts on X: the account's name and the last few, shared for half a minute between everyone
 let xs = null;
 async function onX(env) {
@@ -104,6 +111,7 @@ export default {
     if (pathname === '/api/waits') try { return await waits(env); } catch (e) { console.warn(e.message); return new Response('Wait times unavailable', { status: 502 }); }
     if (pathname === '/api/weather') try { return new Response(JSON.stringify(await weather()), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=120' } }); } catch (e) { console.warn(e.message); return new Response('Weather unavailable', { status: 502 }); }
     if (pathname === '/api/recap') { if (!env.DIARY) return new Response('Not found', { status: 404 }); try { return await recap(env); } catch (e) { console.warn(e.message); return new Response('Recap unavailable', { status: 502 }); } }
+    if (pathname === '/api/disney-recap') { if (!env.RIDES) return new Response('Not found', { status: 404 }); try { return await disney(env); } catch (e) { console.warn(e.message); return new Response('Recap unavailable', { status: 502 }); } }
     if (pathname === '/api/calls') try { return await calls(env); } catch (e) { console.warn(e.message); return new Response('Calls unavailable', { status: 502 }); }
     if (pathname === '/api/reports') return env.REPORTS ? reports(request, env) : new Response('Not found', { status: 404 });
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(pathname)?.[1];
@@ -192,8 +200,8 @@ export class Rides {
   hear() { return this.busy ||= (async () => { const l = await sheriff(), t = Date.now() / 1000; if (this.log.note(l, t) || t - (this.wrote || 0) > 1500) { this.wrote = t; await this.store.put('log', this.log.d); } })().finally(() => (this.busy = null)); }
   look() { return this.busy ||= (async () => { const { parks } = await lines(), t = Date.now() / 1000; this.last = { t, parks: { ...this.last?.parks, ...parks } }; this.day.note(parks, t); await this.store.put({ day: this.day.d, last: this.last }); })().finally(() => (this.busy = null)); }
   async fetch(request) {
-    if (new URL(request.url).hostname === 'worst') { const d = this.day.d; return Response.json({ day: d.date ? { date: d.date, list: this.day.worst() } : null, last: d.last || null }); } // only reads: it doesn't start the looking
-    const t = Date.now() / 1000; if (t - this.asked > 3600) { this.asked = t; await this.store.put('asked', t); }
+    if (new URL(request.url).hostname === 'worst') { const d = this.day.d; return Response.json({ day: d.date ? { date: d.date, list: this.day.worst() } : null, last: d.last ? { date: d.last.date, list: d.last.list } : null }); } // only reads: it doesn't start the looking
+    if (new URL(request.url).hostname === 'days') return Response.json(this.day.days()); const t = Date.now() / 1000; if (t - this.asked > 3600) { this.asked = t; await this.store.put('asked', t); }
     if (new URL(request.url).hostname === 'calls') {
       if (!await this.store.getAlarm()) { await this.store.put('job', 'calls'); await this.store.setAlarm(Date.now() + 3e5); }
       if (t - this.log.d.seen > 100) try { await this.hear(); } catch (e) { if (!this.log.d.seen) return new Response(e.message, { status: 502 }); console.warn(e.message); } return Response.json(this.log.see());

@@ -22,11 +22,13 @@ export const levelOf = r => r == null ? null : EDGE.filter(e => r > e).length;
 export class RideDay {
   constructor(o) { this.d = o?.parks ? o : { date: '', parks: {}, seen: {}, began: '' }; }
   note(parks, t) {
-    const { date } = florida(t), d = this.d; if (d.date !== date) { if (d.date) d.last = { date: d.date, list: this.worst() }; d.date = date; d.parks = {}; } d.began ||= date;
+    const { date } = florida(t), d = this.d; if (d.date !== date) { if (d.date) d.last = { date: d.date, list: this.worst(), parks: this.told() }; d.date = date; d.parks = {}; } d.began ||= date;
     for (const k in parks) {
-      const p = parks[k], l = PARKS[k] ? big(k, p) : [], o = d.parks[k] ||= { from: p.at, at: 0, up: false, r: {}, crowd: [] }; if (!l.length || p.at <= o.at || florida(p.at).date !== date) continue;
+      const p = parks[k], l = PARKS[k] ? big(k, p) : [], o = d.parks[k] ||= { from: p.at, at: 0, up: false, r: {}, crowd: [], top: {}, topped: p.at }; if (!l.length || p.at <= o.at || florida(p.at).date !== date) continue;
       const was = o.up; o.up = running(l); o.at = p.at; if (o.up) o.shut = 0; else if (was) o.shut = p.at; const off = l.filter(r => r[1] === null && o.r[r[2]]?.[0]), all = !o.up || off.length > 4 && off.length > l.length * .3; // so many at once is the park closing, or a storm
-      for (const [, w, s] of l) {
+      o.top ||= {}; o.topped ||= p.at; d.names ||= {};
+      for (const [name, w, s] of l) {
+        d.names[s] = name; if (w > (o.top[s]?.[0] || 0)) o.top[s] = [w, p.at]; // its longest line, and when
         const r = o.r[s] ||= [null, 0, 0, 0], on = w !== null; // open?, stopped at, times stopped, seconds stopped before, when it opened again, how long that stop was
         if (on) { if (r[0] === false && r[1]) { r[3] += p.at - r[1]; if (r[4] === 0) { r[4] = p.at; r[5] = p.at - r[1]; } r[1] = 0; } r[0] = true; d.seen[s] = date; } else if (r[0]) { r[0] = false; r[1] = p.at; if (was && !all) { r[2]++; r[4] = 0; } else r[4] = -1; }
       }
@@ -38,10 +40,18 @@ export class RideDay {
   worst(n = 3) {
     return Object.entries(this.d.parks).flatMap(([k, o]) => Object.entries(o.r).filter(([, r]) => r[2]).map(([s, r]) => ({ k, s, times: r[2], secs: Math.round(r[3] + (r[0] === false && r[1] ? Math.max(0, (o.shut || o.at) - r[1]) : 0)) }))).filter(x => x.secs > 900).sort((a, b) => b.secs - a.secs).slice(0, n);
   }
+  // the whole day, park by park, for the Disney recap: how crowded it was, the longest lines, and every ride that stopped
+  told() {
+    const d = this.d, name = s => d.names?.[s] || ''; return Object.fromEntries(Object.entries(d.parks).filter(([, o]) => o.at).map(([k, o]) => {
+      const stops = Object.entries(o.r).filter(([, r]) => r[2]).map(([s, r]) => ({ s, name: name(s), times: r[2], secs: Math.round(r[3] + (r[0] === false && r[1] ? Math.max(0, (o.shut || o.at) - r[1]) : 0)), down: r[0] === false && !o.shut })).filter(x => x.secs > 240).sort((a, b) => b.secs - a.secs);
+      return [k, { from: o.from, at: o.at, topped: o.topped || 0, crowd: o.crowd, tops: Object.entries(o.top || {}).map(([s, [wait, at]]) => ({ s, name: name(s), wait, at })).sort((a, b) => b.wait - a.wait).slice(0, 5), n: stops.length, stops: stops.slice(0, 8) }];
+    }));
+  }
+  days() { const d = this.d; return { day: d.date ? { date: d.date, parks: this.told() } : null, last: d.last?.parks ? { date: d.last.date, parks: d.last.parks } : null }; }
   // what goes to the page with a park's waits
   of(k) {
     const o = this.d.parks[k]; if (!o) return; const r = Object.entries(o.r), days = s => { const n = x => Date.UTC(+x.slice(0, 4), x.slice(4, 6) - 1, +x.slice(6)) / 864e5; return Math.round(n(this.d.date) - n(this.d.seen[s] || this.d.began)) + (this.d.seen[s] ? 0 : 1); };
-    return { from: o.from, since: Object.fromEntries(r.filter(([, x]) => x[0] === false && x[1]).map(([s, x]) => [s, x[1]])), times: Object.fromEntries(r.filter(([, x]) => x[2]).map(([s, x]) => [s, x[2]])), lost: Object.fromEntries(r.filter(([, x]) => x[0] === false && x[2] > 1 && x[3]).map(([s, x]) => [s, x[3]])), back: Object.fromEntries(r.filter(([, x]) => x[0] && x[2] && x[4] > 0).map(([s, x]) => [s, [x[4], x[5]]])), away: Object.fromEntries(r.filter(([s, x]) => x[0] === null && days(s) > 2).map(([s]) => [s, days(s)])), crowd: o.crowd };
+    return { from: o.from, since: Object.fromEntries(r.filter(([, x]) => x[0] === false && x[1]).map(([s, x]) => [s, x[1]])), times: Object.fromEntries(r.filter(([, x]) => x[2]).map(([s, x]) => [s, x[2]])), lost: Object.fromEntries(r.filter(([, x]) => x[0] === false && x[2] > 1 && x[3]).map(([s, x]) => [s, x[3]])), back: Object.fromEntries(r.filter(([, x]) => x[0] && x[2] && x[4] > 0).map(([s, x]) => [s, [x[4], x[5]]])), away: Object.fromEntries(r.filter(([s, x]) => x[0] === null && days(s) > 2).map(([s]) => [s, days(s)])), crowd: o.crowd, top: o.top || {} };
   }
   add(parks) { return Object.fromEntries(Object.entries(parks).map(([k, p]) => { const day = this.of(k); return [k, day ? { ...p, day } : p]; })); }
 }

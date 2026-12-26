@@ -17,7 +17,7 @@ import { pathAlerts, metroAlerts, subwayAlerts } from './js/alerts.js';
 import { Board, device, network, scramble } from './js/reports.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url)), PORT = process.env.PORT || 8000;
-const PUBLIC = /^\/(index\.html|privacy\.html|live\.html|live\.jpg|style\.css|manifest\.json|icon\.png|logo\.svg|(js|data|vendor|voice)\/[\w.-]+)$/;
+const PUBLIC = /^\/(index\.html|privacy\.html|live\.html|disney-recap\.html|disney-rides\.html|live\.jpg|style\.css|manifest\.json|icon\.png|logo\.svg|(js|data|vendor|voice)\/[\w.-]+)$/;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const cache = {};
 
@@ -65,14 +65,15 @@ http.createServer(async (req, res) => {
     if (path === '/api/x') return send(200, 'application/json', '{"on":false,"state":"off"}');
     if (path === '/api/live') return send(200, 'application/json', JSON.stringify(await onAir()));
     if (path === '/api/weather') return send(200, 'application/json', JSON.stringify(await weather()));
-    if (path === '/api/recap') return send(200, 'application/json', JSON.stringify({ ...days.see(Date.now() / 1000), rides: { day: diary.d.date ? { date: diary.d.date, list: diary.worst() } : null, last: diary.d.last || null } }));
+    if (path === '/api/recap') return send(200, 'application/json', JSON.stringify({ ...days.see(Date.now() / 1000), rides: { day: diary.d.date ? { date: diary.d.date, list: diary.worst() } : null, last: diary.d.last ? { date: diary.d.last.date, list: diary.d.last.list } : null } }));
+    if (path === '/api/disney-recap') { await waits().catch(() => {}); return send(200, 'application/json', JSON.stringify(diary.days())); }
     if (path === '/api/waits') return send(200, 'application/json', JSON.stringify(await waits()));
     if (path === '/api/calls') return send(200, 'application/json', JSON.stringify(await calls()));
     if (path === '/api/reports') { const a = await reports(req); return send(a.status, 'application/json', JSON.stringify(a)); }
     const nj = /^\/api\/njt-([a-z-]+)$/.exec(path)?.[1]; if (nj && Object.hasOwn(ASK, nj)) { const { status, body } = await njt.get(nj), raw = body instanceof Uint8Array; return send(status, raw ? 'application/x-protobuf' : 'application/json', raw ? body : JSON.stringify(body)); }
     if (FEEDS[path]) return send(200, BINARY.has(path) ? 'application/x-protobuf' : 'application/json', await relay(path));
     const p = find(path), to = !p && meant(path); if (p) return send(200, TYPES['.html'], head(await readFile(join(ROOT, 'index.html'), 'utf8'), p)); if (to) { res.writeHead(302, { location: to + new URL(req.url, 'http://x').search }); return res.end(); }
-    const file = path === '/live' ? '/live.html' : path;
+    const file = ['/live', '/disney-recap', '/disney-rides'].includes(path) ? path + '.html' : path;
     if (!PUBLIC.test(file)) return send(404, 'text/plain', 'Not found');
     send(200, TYPES[extname(file)] || 'application/octet-stream', await readFile(join(ROOT, normalize(file))));
   } catch (e) { send(req.url.startsWith('/api/') ? 502 : 404, 'text/plain', req.url.startsWith('/api/') ? 'Feed unavailable' : 'Not found'); }

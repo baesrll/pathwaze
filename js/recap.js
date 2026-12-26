@@ -70,3 +70,31 @@ export function scenes(o, said) {
   if (o.mono?.length) out.push({ kind: 'mono', words: [['rc-mono-' + Math.min(6, o.mono.length)]] }); if (o.tomorrow?.length) out.push({ kind: 'weather', words: [['rc-tomorrow'], ...o.tomorrow] });
   out.push({ kind: 'end', words: [[r.late8 ? 'rc-bye' : 'rc-bye2']] }); for (const s of out) s.words = s.words.filter(w => said[w[0]]); return out.filter(s => s.words.length);
 }
+
+/* ---------- the Disney recap: the four parks' day ---------- */
+const KEYS = ['M', 'E', 'H', 'A'], num = v => Number.isFinite(v), ride = x => x && /^[\w-]+$/.test(x.s) && typeof x.name === 'string';
+export function readParks(j) { // checks what the relay sent: { day, last }, each { date, parks }
+  const one = d => { if (!d || !/^\d{8}$/.test(d.date) || typeof d.parks !== 'object' || !d.parks) return null; const parks = {}; for (const k of KEYS) { const p = d.parks[k]; if (p && num(p.at) && num(p.from)) parks[k] = { from: p.from, at: p.at, topped: +p.topped || p.from, n: +p.n || 0, crowd: (p.crowd || []).filter(c => Array.isArray(c) && num(c[0]) && num(c[1])), tops: (p.tops || []).filter(x => ride(x) && x.wait > 0), stops: (p.stops || []).filter(x => ride(x) && x.secs > 0) }; } return Object.keys(parks).length ? { date: d.date, parks } : null; };
+  return j && typeof j === 'object' ? { day: one(j.day), last: one(j.last) } : null;
+}
+export const typical = p => (p.crowd.length > 2 ? p.crowd.reduce((n, c) => n + c[1], 0) / p.crowd.length / 100 : null); // how crowded a park was all day, next to its average: 1 is a usual day
+// The day in short: the most crowded park, the longest line, how many rides stopped and the one that was down longest
+export function sumUp(d) {
+  const l = Object.entries(d.parks), full = l.map(([k, p]) => ({ k, r: typical(p) })).filter(x => x.r !== null).sort((a, b) => b.r - a.r)[0] || null, all = f => l.flatMap(([k, p]) => p[f].map(x => ({ ...x, k })));
+  return { full, line: all('tops').sort((a, b) => b.wait - a.wait)[0] || null, stops: l.reduce((n, [, p]) => n + p.n, 0), down: all('stops').sort((a, b) => b.secs - a.secs)[0] || null };
+}
+const GOT = [15, 20, 30, 40, 45, 50, 60, 70, 75, 80, 90, 100, 105, 120, 135, 150, 165, 180, 210, 240];
+// o: { day: { date, parks }, when: 'now', 'day' (it is over) or 'was' (yesterday), late, mono, tomorrow }. Gives scenes like the ones above
+export function parkScenes(o, said) {
+  const s = sumUp(o.day), S = k => said[k] && [k, said[k][0]], out = [{ kind: 'open', words: [['rc-dis'], ['rc-dis-' + o.when]] }];
+  if (s.full) out.push({ kind: 'crowd', q: { k: s.full.k }, r: s.full.r, words: [['rc-full-' + s.full.k]] });
+  if (s.line) { const l = S('rcr-' + s.line.s), n = GOT.filter(m => m <= s.line.wait).at(-1); if (l && n) out.push({ kind: 'line', q: s.line, words: [...pieces(S('rc-line'), l), ['rc-got-' + n]] }); }
+  const q = s.down && said['rcr-' + s.down.s] ? s.down : null; if (q || o.when !== 'now') { const n = s.stops, c = n > 10 ? 'rc-stop-m' + [10, 15, 20, 25, 30].filter(m => m < n).at(-1) : 'rc-stop-' + n; if (n || o.when !== 'now') out.push({ kind: 'ride', q, n, words: [[c], ...(q && q.secs > 900 ? [...pieces(S('rc-ride'), S('rcr-' + q.s)), ['rc-for-' + near(FOR, q.secs / 60)]] : [])] }); }
+  if (o.mono?.length) out.push({ kind: 'mono', words: [['rc-mono-' + Math.min(6, o.mono.length)]] }); if (o.tomorrow?.length) out.push({ kind: 'weather', words: [['rc-tomorrow'], ...o.tomorrow] });
+  out.push({ kind: 'end', words: [[o.late ? 'rc-bye' : 'rc-bye2']] }); for (const x of out) x.words = x.words.filter(w => said[w[0]]); return out.filter(x => x.words.length);
+}
+// Which day to tell about: today once the parks have been open a while, else yesterday
+export function pickParks(r, t) {
+  if (!r) return null; const near = x => (x && [dateOf(t), dateOf(t - 86400)].includes(x.date) ? x : null), has = x => near(x) && Object.values(x.parks).some(p => p.tops.length); const d = has(r.day) ? r.day : has(r.last) ? r.last : null; if (!d) return null;
+  const today = d.date === dateOf(t), late = hourOf(t) >= SOON; return { d, today, late, when: !today ? 'was' : late ? 'day' : 'now' };
+}
